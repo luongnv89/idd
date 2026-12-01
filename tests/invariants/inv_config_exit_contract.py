@@ -4,13 +4,14 @@ r"""INVARIANT (gi-config): the exit status is one of 0, 2, 3, 4 for every
 contract, which callers read as 'degrade', silently discarding the repo's real
 config", src/shared/scripts/gi-config.py:446-448).
 
-Relied on at: gi-config.py:263-264 (int(value) inside _parse_yaml_scalar) and
-main() lines 955-970, which catch ConfigError and Unavailable only.
+Enforced in parse_user_config(): a ValueError or RecursionError from either
+parser (an integer past CPython's 4300-digit int-string limit, an impossible
+date, nesting too deep) is ConfigError, exit 3, for the work-tree file and for
+--ref alike.
 
-STATUS: COUNTEREXAMPLE.  An integer of 4301 digits passes the -?[0-9]+ check
-and int() raises ValueError (CPython's 4300-digit int-string limit), which no
-handler catches: traceback, exit 1, empty stdout.  Reachable from any
-repository's .idd.yml (and from --ref, same parser).  Exit 1 = reproduced.
+The test writes review.max_cycles with 4301 digits, which once raised an
+uncaught ValueError (traceback, exit 1), and asserts the exit is one of 0, 2,
+3, 4.  Exit 0 = held; exit 1 = another exit code.
 """
 
 import importlib.util
@@ -73,7 +74,7 @@ def main():
         if rc not in (0, 2, 3, 4):
             print("COUNTEREXAMPLE: exit %d is outside the documented 0/2/3/4" % rc)
             return 1
-        print("claim holds: exit", rc)
+        print("FIXED: the exit status is one of 0, 2, 3, 4; got exit", rc)
         return 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

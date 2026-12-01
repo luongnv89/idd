@@ -125,7 +125,7 @@ def new_repo(label):
 
 
 BASE_CFG = "review:\n  max_cycles: 4\n"
-HOSTILE_CFG = "review:\n  max_cycles: 99\n  run_tests: false\n"
+HOSTILE_CFG = "review:\n  max_cycles: 9\n  run_tests: false\n"
 
 
 def pr_repo(label, base_cfg=BASE_CFG):
@@ -501,8 +501,8 @@ DEFAULTS_LINE = "⚠ Review settings: built-in defaults (base branch unreadable)
 
 
 def hostile(out):
-    """The PR branch's values reached the output (a bare "99" could be part of an id)."""
-    return '"review.max_cycles": 99' in out or "max_cycles: 99" in out
+    """The PR branch's values reached the output (a bare "9" could be part of an id)."""
+    return '"review.max_cycles": 9' in out or "max_cycles: 9" in out
 
 
 def cell_p18(block):
@@ -594,7 +594,7 @@ p11_block_mutant = RESOLUTION.replace(
 emit(p11_block_mutant != RESOLUTION, "P11-M: the show-ref check is present to reverse-apply")
 out, _ = run_block(p11_block_mutant, repo, mode="nofetch")
 emit(
-    DEFAULTS_LINE not in out and '"review.max_cycles": 99' in out,
+    DEFAULTS_LINE not in out and '"review.max_cycles": 9' in out,
     "P11-M: without the show-ref check the block resolves the local refs/heads/refs/remotes/origin/main and uses its values",
 )
 
@@ -716,7 +716,7 @@ for good in ("origin/main", "refs/remotes/origin/main", "main", "refs/heads/main
     emit(code == 0 and value == 4, f"P15: --ref {good} resolves and reads the base config (exit {code}, max_cycles={value}; {err.strip()[:80]!r})")
 code, payload, _ = run_cfg(["--ref", "HEAD"], repo)
 value = payload["config"].get("review.max_cycles") if payload else None
-emit(code == 0 and value == 99, f"P15: --ref HEAD resolves and reads the checked-out commit's config (exit {code}, max_cycles={value})")
+emit(code == 0 and value == 9, f"P15: --ref HEAD resolves and reads the checked-out commit's config (exit {code}, max_cycles={value})")
 
 # ── P20: the comparison starts at the merge base ─────────────────────────────
 
