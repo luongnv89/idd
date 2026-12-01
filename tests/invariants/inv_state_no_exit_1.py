@@ -2,27 +2,24 @@
 """INVARIANT (gi-state.py): "There is deliberately no verdict exit code 1 ... every non-zero code
   keeps its usual meaning" -- every refused input exits 3 (or 4), never a Python traceback with
   exit 1; and "--read ... Never fails: absence and corruption are both answers".
-RELIED ON AT: src/shared/scripts/gi-state.py:15, :28-29, :74-75 (contract), :419-421 and
-  :441-444 (only json.JSONDecodeError is caught), :329 (os.kill on an unranged pid),
-  :387-388 (strict UTF-8 write of text that may hold a lone surrogate), :1697 (--pid only
-  checked for < 0), :1728-1736 (main catches InputError / WriteError / OSError only).
-STATUS: COUNTEREXAMPLE (five minimal inputs, each exits 1 with a traceback).
-  1. --init, stdin {"limit": <4301-digit integer>}        -> ValueError (int digit limit) is not
-     a JSONDecodeError.
-  2. --init, stdin {"queue": [[[[ ... 200000 deep           -> RecursionError.
-  3. --init, stdin {"invocation": "<backslash>ud800"}       -> UnicodeEncodeError in _atomic_write
-     (valid JSON; no state file and no temp file are left behind -- checked below).
-  4. --read on a state file holding a 4301-digit integer   -> ValueError: "--read never fails"
-     is refuted for this corruption shape (deep nesting does the same).
-  5. --lock --pid 4294967296 is accepted (exit 0); every later --lock, WITH --force too,
-     dies in os.kill with OverflowError.  The lock can then only leave by --unlock.
-EXPECTED: exit 3 for 1-3 and 5 (invalid input), and for 4 the documented
-  {"corrupt": true, ...} answer with exit 0.
-CONSEQUENCE: crash with traceback instead of exit 3/0.  Callers read any non-zero exit other
-  than 3 as "degrade to the prose procedure", so a refused write is performed by hand.  Case 5
-  wedges --lock/--force-unlock for the directory.  Reachability: 1-3 need an unusual stdin
-  (3 is one malformed escape in an issue title away); 4 needs a corrupt file; 5 needs an
-  absurd --pid (the documented "$PPID" never is).
+RELIED ON AT: src/shared/scripts/gi-state.py (contract in the docstring; _parse_json, the one
+  parse boundary behind _read_stdin_json and _read_json_file; PID_MAX in _pid_known and the
+  --pid range check in main).
+RULE: input the state machinery cannot store or print -- an integer past Python's 4300-digit
+  limit, nesting too deep to parse, a lone surrogate -- is refused at the parse boundary: exit 3
+  with one stderr line on stdin, the {"corrupt": true} answer at exit 0 for --read on a file.
+  --pid above the largest pid os.kill accepts is exit 3, and a lock that records such a pid is
+  read as having no known owner, so it never wedges --lock or --lock --force.
+CHECKS (the five original inputs, each must not exit 1):
+  1. --init, stdin {"limit": <4301-digit integer>}        -> exit 3, nothing written.
+  2. --init, stdin {"queue": [[[[ ... 200000 deep           -> exit 3, nothing written.
+  3. --init, stdin {"invocation": "<backslash>ud800"}       -> exit 3, nothing written.
+  4. --read on a state file holding a 4301-digit integer   -> exit 0, {"corrupt": true}.
+  5. --lock --pid 4294967296                                -> exit 3; later --lock and
+     --lock --force exit 0.
+  Sibling inputs pinning the same fix on disk: --read on a state file holding a lone-surrogate
+  escape answers corrupt at exit 0, and a lock file that already records pid 4294967296 is
+  held (exit 3) for a plain --lock and reclaimed by --lock --force, never a traceback.
 """
 import importlib.util
 import json
@@ -56,7 +53,13 @@ def cli(script, args, stdin=b"", cwd=None, env=None):
 import tempfile
 
 SURROGATE = chr(92) + "ud800"  # the six characters of a lone-surrogate JSON escape
-hits = []
+failures = []
+
+
+def last_line(err, out):
+    return err.strip().splitlines()[-1][:110] if err.strip() else out[:80]
+
+
 with tempfile.TemporaryDirectory(prefix="inv-state-") as tmp:
     d = os.path.join(tmp, "idd")
     cases = [
@@ -69,30 +72,47 @@ with tempfile.TemporaryDirectory(prefix="inv-state-") as tmp:
     ]
     for label, args, stdin in cases:
         code, out, err = cli("gi-state.py", args, stdin)
-        print(f"{label}: exit {code}; {err.strip().splitlines()[-1][:110] if err.strip() else out[:80]}")
-        if code == 1:
-            hits.append(label)
-    leftovers = os.listdir(d) if os.path.isdir(d) else []
+        print(f"{label}: exit {code}; {last_line(err, out)}")
+        if code != 3 or "Traceback" in err or len(err.strip().splitlines()) != 1:
+            failures.append(f"{label} (exit {code})")
+    leftovers = sorted(os.listdir(d)) if os.path.isdir(d) else []
     print("   files left after the three refused --init calls:", leftovers)
+    if leftovers:
+        failures.append(f"refused --init left {leftovers}")
 
     os.makedirs(d, exist_ok=True)
-    with open(os.path.join(d, "run-state.json"), "w") as fh:
-        fh.write('{"run_id": "a", "limit": ' + "1" * 4301 + "}")
-    code, out, err = cli("gi-state.py", ["--read", "--dir", d])
-    print(f"4 --read corrupt state: exit {code}; {err.strip().splitlines()[-1][:110] if err.strip() else out[:80]}")
-    if code == 1:
-        hits.append("4 --read")
-    os.unlink(os.path.join(d, "run-state.json"))
+    state_path = os.path.join(d, "run-state.json")
+    for label, body in (
+        ("4 --read 4301-digit integer", '{"run_id": "a", "limit": ' + "1" * 4301 + "}"),
+        ("4b --read lone surrogate", '{"run_id": "a", "mode": "' + SURROGATE + '"}'),
+    ):
+        with open(state_path, "w") as fh:
+            fh.write(body)
+        code, out, err = cli("gi-state.py", ["--read", "--dir", d])
+        print(f"{label}: exit {code}; {last_line(err, out)}")
+        if code != 0 or not json.loads(out or "{}").get("corrupt"):
+            failures.append(f"{label} (exit {code})")
+    os.unlink(state_path)
 
     first = cli("gi-state.py", ["--lock", "--dir", d, "--pid", "4294967296"])
     second = cli("gi-state.py", ["--lock", "--dir", d, "--pid", "1"])
     forced = cli("gi-state.py", ["--lock", "--force", "--dir", d, "--pid", "1"])
     print(f"5 --lock --pid 4294967296: exit {first[0]}; next --lock: exit {second[0]}; "
-          f"--lock --force: exit {forced[0]}; {forced[2].strip().splitlines()[-1][:80] if forced[2].strip() else ''}")
-    if second[0] == 1 or forced[0] == 1:
-        hits.append("5 --pid overflow")
+          f"--lock --force: exit {forced[0]}")
+    if first[0] != 3 or second[0] != 0 or forced[0] != 0:
+        failures.append("5 --pid overflow")
+    cli("gi-state.py", ["--unlock", "--force", "--dir", d])
 
-if hits:
-    print("COUNTEREXAMPLE: exit 1 (traceback) on:", "; ".join(hits))
+    with open(os.path.join(d, "run.lock"), "w") as fh:
+        json.dump({"run_id": "old", "pid": 4294967296, "host": "h",
+                   "started_at": "2999-01-01T00:00:00Z"}, fh)
+    held = cli("gi-state.py", ["--lock", "--dir", d, "--pid", "1"])
+    taken = cli("gi-state.py", ["--lock", "--force", "--dir", d, "--pid", "1"])
+    print(f"5b lock on disk with pid 4294967296: --lock exit {held[0]}; --lock --force exit {taken[0]}")
+    if held[0] != 3 or taken[0] != 0:
+        failures.append("5b recorded pid overflow")
+
+if failures:
+    print("COUNTEREXAMPLE: wrong exit (1 is a traceback) on:", "; ".join(failures))
     sys.exit(1)
-print("HOLDS: no input exited 1")
+print("FIXED: no input exits 1; unusable JSON is exit 3 on stdin and a corrupt answer on --read")

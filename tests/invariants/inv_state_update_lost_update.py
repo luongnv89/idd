@@ -1,22 +1,16 @@
 #!/usr/bin/env python3
-"""INVARIANT (gi-state.py): --update is a read-modify-write of run-state.json and relies on there
-  being exactly ONE writer at a time; a checkpoint that exited 0 is in the file afterwards.
-RELIED ON AT: src/shared/scripts/gi-state.py:1298-1308 (run_update: load_state -> merge_patch ->
-  _atomic_write with no guard; _lock_guard at :349-372 serializes lock-path mutations only).
-  gi-progress.py takes an flock around the same shape of read-modify-write (its lines 947-961).
-STATUS: COUNTEREXAMPLE (deterministic interleaving of the REAL run_update in two threads).
-METHOD: both threads call the real run_update on one directory.  The only instrumentation is a
-  barrier placed after merge_patch returns, so both have read the state before either writes.
-  If the read-modify-write were serialized the barrier would time out and both updates would
-  land (exit 0).  A second, uninstrumented section races real CLI processes and reports how
-  many of 8 concurrent --update calls survived (informational, timing-dependent).
-OBSERVED: both calls return 0, the file holds only one of the two skip_list entries.
-EXPECTED: skip_list == [1, 2] in some order (or the loser refused).
-CONSEQUENCE: checkpoint silently lost (a processed[] / skip_list[] / lane-phase write vanishes
-  although it exited 0), so a resume re-picks or re-runs work.  Reachability: needs two
-  concurrent --update calls on the same --dir; the documented flow has one orchestrator
-  writing, and nothing in the script enforces that (state writes do not check the run lock
-  either: see inv_state_writes_not_lock_gated.py).
+"""INVARIANT (gi-state.py): --update is a read-modify-write of run-state.json with exactly ONE
+  writer at a time; a checkpoint that exited 0 is in the file afterwards.
+RELIED ON AT: src/shared/scripts/gi-state.py (run_update and run_init hold _state_guard, the
+  lock directory's flock that also serializes every lock-path mutation, across load, merge,
+  write and the heartbeat).
+RULE: two concurrent --update calls on one --dir are serialized: each reads the state the other
+  wrote, so both entries land.
+CHECKS: both threads call the real run_update on one directory.  The only instrumentation is a
+  barrier placed after merge_patch returns.  With the read-modify-write serialized, the first
+  thread waits at the barrier while the second is blocked on the guard, the barrier times out,
+  and both updates land with exit 0: skip_list == [1, 2].  A second, uninstrumented section
+  races 8 real CLI processes and requires all 8 entries to survive, each with exit 0.
 """
 import importlib.util
 import json
@@ -89,9 +83,9 @@ with tempfile.TemporaryDirectory(prefix="inv-state-") as tmp:
     final = json.loads(paths["state"].read_text())["skip_list"]
     print("interleaved real run_update x2: exit codes", codes, "-> skip_list on disk:", final,
           "(serialized by a guard)" if serialized else "")
-    lost = codes == {1: 0, 2: 0} and sorted(final) != [1, 2]
+    lost = not (codes == {1: 0, 2: 0} and sorted(final) == [1, 2])
 
-    # Informational: the same race with real, uninstrumented CLI processes.
+    # The same race with real, uninstrumented CLI processes.
     env = {k: v for k, v in os.environ.items() if not k.startswith("IDD_")}
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     procs = [subprocess.Popen([sys.executable, "-B", os.path.join(SCRIPTS, "gi-state.py"),
@@ -103,10 +97,10 @@ with tempfile.TemporaryDirectory(prefix="inv-state-") as tmp:
         p.stdin.close()
     rcs = [p.wait() for p in procs]
     survived = [n for n in json.loads(paths["state"].read_text())["skip_list"] if n >= 100]
-    print(f"8 concurrent real --update processes: exit codes {rcs}; "
-          f"{len(survived)}/8 entries survived (timing-dependent, informational)")
+    print(f"8 concurrent real --update processes: exit codes {rcs}; {len(survived)}/8 entries survived")
+    cli_lost = rcs != [0] * 8 or sorted(survived) != list(range(100, 108))
 
-if lost:
-    print("COUNTEREXAMPLE: two --update calls both exited 0, one skip_list entry was lost")
+if lost or cli_lost:
+    print("COUNTEREXAMPLE: concurrent --update calls exited 0 and an entry was lost")
     sys.exit(1)
-print("HOLDS: both updates are on disk")
+print("FIXED: --update is serialized; every checkpoint that exited 0 is on disk")

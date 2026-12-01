@@ -1,21 +1,17 @@
 #!/usr/bin/env python3
 """INVARIANT (gi-state.py): "--unlock releases the lock (only this run's, unless --force)" -- a
   process that does not own the lock cannot release a live run's lock without --force.
-RELIED ON AT: src/shared/scripts/gi-state.py:63 (docstring), :1543-1573 (_run_unlock_locked),
-  :1385-1399 (_resolve_run_id reads the id from the SHARED state file);
-  src/skills/auto-pilot/references/preflight.md:118 and :153-158;
-  src/skills/auto-pilot/SKILL.source.md:317 ("Release the run lock on every exit path -- every
-  row above", and one of those rows is "Run lock held by a live run").
-STATUS: COUNTEREXAMPLE.
-TRACE: run A takes the lock with a live pid and writes its state (lock -> init, as documented).
-  Run B's --lock is refused (exit 3, held by a live run).  B then runs the plain documented
-  release, gi-state.py --unlock: the "this run's id" is read from run-state.json, which is A's,
-  so it matches A's lock and the lock is released.  B's next --lock is "acquired" while A is
-  still alive.  The ownership test here is run id only; --resume's _owns_lock (lines 1071-1082)
-  also requires the owner pid and host, --unlock does not (it has no --pid check at all).
-CONSEQUENCE: mutual exclusion fails open without --force; two /auto-pilot runs can mutate one
-  working tree.  Reachable from the documented CLI by any second run that follows "release on
-  every exit path" after being refused.
+RELIED ON AT: src/shared/scripts/gi-state.py (docstring, --unlock; _run_unlock_locked and
+  _live_foreign_owner); src/skills/auto-pilot/references/preflight.md (*Release on every exit
+  path*); src/skills/auto-pilot/SKILL.source.md (*Stop Conditions*).
+RULE: the run id alone does not prove ownership, because a run refused by --lock reads the live
+  run's id from the shared state file.  While the lock names a live owner pid on this host,
+  --unlock without --force releases it only for that --pid.
+CHECKS: run A takes the lock with a live pid and writes its state (lock -> init, as documented).
+  Run B's --lock is refused (exit 3).  B then runs the plain --unlock: it must exit 3 and leave
+  A's lock byte-identical, so B's next --lock is still refused.  Control: A's own
+  --unlock --pid <A's pid> releases the lock.  The refusal names the live run and offers no
+  --force hint: the refused run has no lock to release.
 """
 import importlib.util
 import json
@@ -50,21 +46,33 @@ import tempfile
 
 with tempfile.TemporaryDirectory(prefix="inv-state-") as tmp:
     d = os.path.join(tmp, "idd")
+    lock_path = os.path.join(d, "run.lock")
     live = str(os.getpid())  # run A's owner: this process, alive for the whole trace
     a_lock = cli("gi-state.py", ["--lock", "--dir", d, "--pid", live])
     a_init = cli("gi-state.py", ["--init", "--dir", d], b"{}")
     b_lock = cli("gi-state.py", ["--lock", "--dir", d, "--pid", "1"])
+    lock_before = open(lock_path, "rb").read()
     b_unlock = cli("gi-state.py", ["--unlock", "--dir", d])
+    lock_after = open(lock_path, "rb").read() if os.path.exists(lock_path) else None
     b_relock = cli("gi-state.py", ["--lock", "--dir", d, "--pid", "1"])
+    a_unlock = cli("gi-state.py", ["--unlock", "--dir", d, "--pid", live])
     assert a_lock[0] == 0 and a_init[0] == 0, (a_lock, a_init)
     assert b_lock[0] == 3, ("precondition: B must be refused", b_lock)
-    released = b_unlock[0] == 0 and json.loads(b_unlock[1]).get("status") == "released"
-    stolen = b_relock[0] == 0 and json.loads(b_relock[1]).get("status") == "acquired"
-    print("A --lock --pid <live>   ->", a_lock[0], a_lock[1].strip())
-    print("B --lock --pid 1        ->", b_lock[0], b_lock[2].strip())
-    print("B --unlock (no --force) ->", b_unlock[0], b_unlock[1].strip())
-    print("B --lock --pid 1        ->", b_relock[0], b_relock[1].strip())
-if released and stolen:
-    print("COUNTEREXAMPLE: a non-owner released a live run's lock without --force and took it")
+    print("A --lock --pid <live>      ->", a_lock[0], a_lock[1].strip())
+    print("B --lock --pid 1           ->", b_lock[0], b_lock[2].strip())
+    print("B --unlock (no --force)    ->", b_unlock[0], b_unlock[2].strip())
+    print("B --lock --pid 1           ->", b_relock[0], b_relock[2].strip())
+    print("A --unlock --pid <live>    ->", a_unlock[0], a_unlock[1].strip())
+failures = []
+if b_unlock[0] != 3 or "no lock to release" not in b_unlock[2]:
+    failures.append("B's plain --unlock was not refused with exit 3")
+if lock_after != lock_before:
+    failures.append("B's --unlock changed or removed A's lock file")
+if b_relock[0] != 3:
+    failures.append("B took the lock while A was alive")
+if a_unlock[0] != 0 or json.loads(a_unlock[1]).get("status") != "released":
+    failures.append("control: the owner's --unlock --pid did not release its own lock")
+if failures:
+    print("COUNTEREXAMPLE:", "; ".join(failures))
     sys.exit(1)
-print("HOLDS: the non-owner could not release the live lock")
+print("FIXED: --unlock without --force releases a live lock only for its owner pid")

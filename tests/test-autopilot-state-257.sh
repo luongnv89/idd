@@ -296,11 +296,13 @@ if [ "$st" = "0" ] \
 else
   fail "AC1 (#260): durable lane merge lost or corrupted a sibling (exit $st)"
 fi
+# The batch above is not drained (lane 50 returned, 51 planned), so an empty
+# lanes patch must refuse it and keep both lanes.
 run_status out st bash -c "printf '%s' '{\"lanes\":[]}' | python3 '$STATE' --update --dir '$D1'"
-if [ "$st" = "0" ] && [ "$(printf '%s' "$out" | python3 -c 'import json,sys;print(len(json.load(sys.stdin)["lanes"]))')" = "0" ]; then
-  pass "AC1 (#260): an empty lanes patch clears a fully drained batch"
+if [ "$st" = "3" ] && [ "$(python3 "$STATE" --read --dir "$D1" | python3 -c 'import json,sys;print(len(json.load(sys.stdin)["lanes"]))')" = "2" ]; then
+  pass "AC1 (#260): an empty lanes patch refuses a batch that is not drained"
 else
-  fail "AC1 (#260): a completed lane batch could not be cleared"
+  fail "AC1 (#260): an empty lanes patch dropped lanes that were not completed (exit $st)"
 fi
 
 # ───────────────────────────────────────────────────────────
@@ -670,13 +672,13 @@ if [ "$st" = "3" ] && [ -f "$D5/run.lock" ]; then
 else
   fail "AC3: --unlock released another run's lock (exit $st)"
 fi
-run_status out st python3 "$STATE" --unlock --dir "$D5" --run-id runG
+run_status out st python3 "$STATE" --unlock --dir "$D5" --run-id runG --pid $$
 if [ "$st" = "0" ] && [ ! -f "$D5/run.lock" ]; then
   pass "AC3: --unlock releases this run's own lock"
 else
   fail "AC3: --unlock did not release the lock (exit $st)"
 fi
-run_status out st python3 "$STATE" --unlock --dir "$D5" --run-id runG
+run_status out st python3 "$STATE" --unlock --dir "$D5" --run-id runG --pid $$
 if [ "$st" = "0" ] && [ "$(printf '%s' "$out" | jkey status)" = "absent" ]; then
   pass "AC3: releasing an absent lock is exit 0, not an error"
 else
@@ -853,7 +855,7 @@ extra="$(cd "$D7" && ls | grep -cv '^run-state.json$' || true)"
 # --unlock is a mutating mode too: a dry run must not release a real lock.
 D12="$(new_dir d12)"
 python3 "$STATE" --lock --dir "$D12" --run-id r257 --pid $$ >/dev/null
-run_status out st python3 "$STATE" --unlock --dir "$D12" --run-id r257 --dry-run
+run_status out st python3 "$STATE" --unlock --dir "$D12" --run-id r257 --pid $$ --dry-run
 if [ "$st" = "0" ] && [ "$(printf '%s' "$out" | jkey status)" = "would_release" ] \
    && [ -f "$D12/run.lock" ]; then
   pass "AC4: --unlock --dry-run reports the release and leaves the lock in place"
@@ -988,7 +990,7 @@ D15="$(new_dir d15)"
 python3 "$STATE" --lock --dir "$D15" --pid $$ >/dev/null
 printf '{}' | python3 "$STATE" --init --dir "$D15" >/dev/null
 run1="$(python3 "$STATE" --read --dir "$D15" | jkey run_id)"
-python3 "$STATE" --unlock --dir "$D15" >/dev/null
+python3 "$STATE" --unlock --dir "$D15" --pid $$ >/dev/null
 run_status out st python3 "$STATE" --lock --dir "$D15" --pid $$
 run2="$(printf '%s' "$out" | jkey lock.run_id)"
 if [ "$st" = "0" ] && [ -n "$run1" ] && [ "$run1" != "$run2" ]; then

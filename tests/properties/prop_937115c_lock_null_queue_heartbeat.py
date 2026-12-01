@@ -235,8 +235,15 @@ def only_the_owner_has_its_heartbeat_refreshed(rnd):
         lock_file = Path(directory) / "run.lock"
         lock_file.write_text(state_mod._render_json(lock), encoding="utf-8")
         before = lock_file.read_bytes()
+        state_before = (Path(directory) / "run-state.json").read_bytes()
         done = _cli(directory, "--update", "--pid", str(caller_pid), payload={"mode": "balanced"})
-        assert done.returncode == 0, f"--update failed: {done.stderr.strip()}"
+        # A lock naming a live (or unverifiable, foreign-host) owner other than
+        # the caller refuses the write itself: exit 3, state and lock unchanged.
+        refused = (
+            not owner and done.returncode == 3 and "does not own it" in done.stderr
+            and (Path(directory) / "run-state.json").read_bytes() == state_before
+        )
+        assert done.returncode == 0 or refused, f"--update failed: {done.stderr.strip()}"
         shown = f"({relation}) lock {lock!r}, checkpoint by run {run_id} --pid {caller_pid}"
         if owner:
             after = json.loads(lock_file.read_text(encoding="utf-8"))

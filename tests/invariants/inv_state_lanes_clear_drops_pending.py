@@ -1,20 +1,15 @@
 #!/usr/bin/env python3
 """INVARIANT (gi-state.py): '"lanes": []' clears a COMPLETED batch -- a lane that still owes its
   run-log line (log_pending) or is still in flight is never dropped, and "completed" is terminal.
-RELIED ON AT: src/shared/scripts/gi-state.py:36-37 and :849-852 (docstrings: "[] clears the
-  completed batch"), :886-887 (the clear, unconditional);
-  src/skills/auto-pilot/references/phases/phase-0-lock-resume.md:196 ("clears a fully drained
-  batch") and phase-5-merge.md:569-571 ("Clear lanes only after every lane completed cleanly").
-STATUS: COUNTEREXAMPLE.
-MINIMAL INPUT: one lane walked legally to log_pending with telemetry.run_log; patch {"lanes": []}.
-OBSERVED: accepted; lanes == [] -- the persisted run-log object is gone, and the same issue can
-  be re-added at "planned", so "completed is terminal" / "completed only after logged" hold per
-  lane lifetime only.
-EXPECTED: exit 3 while any lane is outside completed (or at least outside
-  completed/failed/blocked_dirty with its log written).
-CONSEQUENCE: record silently dropped -- the exactly-once runs.jsonl line for that lane is never
-  written and a resume has no trace of the in-flight lane.  Reachable from the documented CLI in
-  one call; only caller discipline prevents it.
+RELIED ON AT: src/shared/scripts/gi-state.py (docstring and merge_patch: the empty-lanes clear);
+  src/skills/auto-pilot/references/phases/phase-0-lock-resume.md (*Step 1.0b*) and
+  phase-5-merge.md ("Clear lanes only after every lane completed cleanly"; failed and
+  blocked_dirty lanes are retained for resume).
+RULE: an empty lanes patch is accepted only when every recorded lane is at completed; otherwise
+  it exits 3 naming the lanes that are not, and nothing is written.
+CHECKS: one lane walked legally to log_pending with telemetry.run_log; the patch {"lanes": []}
+  must be refused and leave the lane and its run-log object in place.  Control: the same lane
+  walked on to logged -> completed is cleared by {"lanes": []}.
 """
 import importlib.util
 import json
@@ -45,6 +40,8 @@ def cli(script, args, stdin=b"", cwd=None, env=None):
                        input=stdin, capture_output=True, cwd=cwd, env=e)
     return p.returncode, p.stdout.decode("utf-8", "replace"), p.stderr.decode("utf-8", "replace")
 
+import copy
+
 st = load("gi-state")
 NOW = "2026-01-01T00:00:00Z"
 s = st.normalize_init({}, now=NOW)
@@ -55,16 +52,26 @@ for lane in ({"issue": 5, "phase": "planned", "branch": "fix/5-x"},
              {"issue": 5, "phase": "log_pending", "telemetry": {"run_log": {"issue": 5}}}):
     s = st.merge_patch(s, {"lanes": [lane]}, now=NOW)
 print("lanes before:", json.dumps(s["lanes"], sort_keys=True))
+failures = []
+before = copy.deepcopy(s)
 try:
     out = st.merge_patch(s, {"lanes": []}, now=NOW)
+    print('patch {"lanes": []} -> lanes after:', out["lanes"])
+    failures.append("a log_pending lane and its telemetry.run_log were dropped by []")
 except st.InputError as exc:
-    print("HOLDS: refused --", exc)
-    sys.exit(0)
-print('patch {"lanes": []} -> lanes after:', out["lanes"])
-again = st.merge_patch(out, {"lanes": [{"issue": 5, "phase": "planned", "branch": "fix/5-x"}]},
-                       now=NOW)
-print("issue 5 re-added   ->", json.dumps(again["lanes"], sort_keys=True))
-if out["lanes"] == []:
-    print("COUNTEREXAMPLE: a log_pending lane and its telemetry.run_log were dropped by []")
+    print('patch {"lanes": []} -> refused:', exc)
+    if "not completed: 5" not in str(exc):
+        failures.append(f"refused for the wrong reason: {exc}")
+if s != before:
+    failures.append("the refused patch mutated the state")
+done = s
+for lane in ({"issue": 5, "phase": "logged"}, {"issue": 5, "phase": "completed"}):
+    done = st.merge_patch(done, {"lanes": [lane]}, now=NOW)
+cleared = st.merge_patch(done, {"lanes": []}, now=NOW)
+print("control: completed batch cleared ->", cleared["lanes"])
+if cleared["lanes"] != []:
+    failures.append("control: a completed batch was not cleared")
+if failures:
+    print("COUNTEREXAMPLE:", "; ".join(failures))
     sys.exit(1)
-print("HOLDS")
+print('FIXED: "lanes": [] clears only a batch whose every lane is completed')

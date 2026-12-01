@@ -1,18 +1,15 @@
 #!/usr/bin/env python3
 """INVARIANT (gi-state.py): "Free text -- title, outcome -- never reaches a command, so it is only
-  length-bounded" (docstring lines 34-35): every free-text field written to run-state.json has
-  an upper bound.
-RELIED ON AT: src/shared/scripts/gi-state.py:129-131 (TITLE_MAX), :491-493 (the only
-  truncation, title), :513-517 / :549-556 / :645-647 (outcome, started_at copied unbounded),
-  :869-871 (mode, invocation, report_path unbounded).
-STATUS: COUNTEREXAMPLE.
-MINIMAL INPUT: --update {"current": {"issue": 1, "title": "t"*1000000, "outcome": "o"*1000000}}.
-OBSERVED: exit 0; title stored at 500 characters, outcome stored at 1,000,000.
-EXPECTED: outcome truncated or refused like title.
-CONSEQUENCE: low -- the documented bound does not exist for outcome (nor for
-  processed[].outcome, lanes[].outcome, invocation, mode, report_path), so one oversized value
-  bloats every later checkpoint and every --read.  outcome is skill-chosen in the documented
-  flow, so reachability is a caller bug rather than hostile input.
+  length-bounded" (docstring, --update): every title and outcome written to run-state.json is
+  cut to FREE_TEXT_MAX (500) characters.
+RELIED ON AT: src/shared/scripts/gi-state.py (FREE_TEXT_MAX; _normalize_record_fields for title,
+  _normalize_current, _normalize_lane and _normalize_processed for outcome).
+RULE: title and outcome are display-only, so an oversized value is truncated rather than
+  refused, in current, in every lane and in every processed entry.  invocation, mode and
+  report_path are outside this documented bound.
+CHECKS: --update {"current": {"issue": 1, "title": "t"*1000000, "outcome": "o"*1000000}} exits 0
+  with both stored at 500 characters.  Sibling input: a lane and a processed entry carrying a
+  1,000,000-character outcome are stored at 500 too.
 """
 import importlib.util
 import json
@@ -53,9 +50,19 @@ with tempfile.TemporaryDirectory(prefix="inv-state-") as tmp:
     code, out, err = cli("gi-state.py", ["--update", "--dir", d], patch)
     cur = json.loads(out)["current"] if code == 0 else {}
     size = os.path.getsize(os.path.join(d, "run-state.json"))
+    sibling = json.dumps({
+        "lanes": [{"issue": 2, "branch": "fix/2-x", "phase": "planned", "outcome": "l" * 1000000}],
+        "processed": [{"issue": 3, "outcome": "p" * 1000000, "pr": None}],
+    }).encode()
+    code2, out2, err2 = cli("gi-state.py", ["--update", "--dir", d], sibling)
+    state2 = json.loads(out2) if code2 == 0 else {}
 print("exit", code, "len(title) =", len(cur.get("title") or ""),
       "len(outcome) =", len(cur.get("outcome") or ""), "state file bytes =", size)
-if code == 0 and len(cur["title"]) == 500 and len(cur["outcome"]) > 500:
-    print("COUNTEREXAMPLE: outcome is not length-bounded (title is)")
+lane_len = len((state2.get("lanes") or [{}])[0].get("outcome") or "")
+proc_len = len((state2.get("processed") or [{}])[0].get("outcome") or "")
+print("exit", code2, "len(lanes[0].outcome) =", lane_len, "len(processed[0].outcome) =", proc_len)
+if not (code == 0 and len(cur["title"]) == 500 and len(cur["outcome"]) == 500
+        and code2 == 0 and lane_len == 500 and proc_len == 500):
+    print("COUNTEREXAMPLE: a title or outcome is stored past the 500-character bound")
     sys.exit(1)
-print("HOLDS")
+print("FIXED: title and outcome are cut to 500 characters in current, lanes and processed")
