@@ -3,28 +3,23 @@ r"""INVARIANT: parsing an issue body takes time proportional to its size, so the
 dependency gate always returns promptly on any body GitHub can store (65536
 characters). The gate is run unattended by /auto-pilot on bodies anyone can write.
 
-RELIED ON AT: src/shared/scripts/gi-deps.py:38
-    local_segment = CROSS_REPO_TOKEN_RE.sub("", line)      # \S+/\S+#\d+   (line 27)
-On a marker line holding one long run of non-space characters with many "/" and
-no "#digits", the two greedy \S+ runs backtrack against each other from every
-start position: cubic time in the length of the run.
+RELIED ON AT: src/shared/scripts/gi-deps.py CROSS_REPO_TOKEN_RE and
+BARE_ISSUE_RE.  The cross-repo token is two runs of name characters around one
+"/" before "#digits", and it starts only where no name character, "/" or "#"
+precedes it; neither run can trade characters with the other, and each run is
+tried from one start at most, so the scan is linear.  Seen references are kept
+in a set, so many distinct numbers stay linear too.
 
-STATUS: COUNTEREXAMPLE (measured on the real extract_dependency_issue_numbers,
-same process, same machine; input "depends on " + "a/" * n, i.e. 2n characters):
-the time grows about 8x per doubling of n. Measured here on each run for
-n = 150, 300, 600 and printed; a typical run gives ~0.01 s, ~0.08 s, ~0.6 s,
-which extrapolates (cubic) to minutes at n = 4000 (an 8 KB line) and to about a day at
-the 64 KB body limit. Expected: linear growth (2x per doubling).
+STATUS: FIXED (regression test).  The old pattern \S+/\S+#\d+ backtracked two
+greedy runs against each other from every start: on "depends on " + "a/" * n
+the time grew about 8x per doubling (cubic; about a day at the 64 KB limit).
+This measures the real extract_dependency_issue_numbers on that input for
+n = 150, 300, 600 and fails when doubling multiplies the time by more than 5
+twice in a row; then it parses sibling shapes at the 64 KB body limit (one
+long run, "a/a#" repeats, a "#1/#1/..." chain, a chain of distinct numbers,
+a 65,000-digit number) and fails when any takes longer than 2 s.
 
-CONSEQUENCE: denial of service of the unattended merge gate: one issue body
-with a long slash-separated token on a "Depends on" line (a long URL path list
-is enough to hurt; a crafted line hangs it) stalls gi-deps.py, and with it the
-/auto-pilot run that invoked it, with no timeout in the script.
-Reachability: trivial for anyone who can file or edit an issue.
-
-The check is deliberately small (about 1 s of CPU): it fails when doubling the
-input multiplies the time by more than 5 twice in a row. Exit 0 = growth looks
-linear; exit 1 = superlinear growth reproduced.
+Exit 0 = growth is linear and every 64 KB shape parses promptly.
 """
 
 import importlib.util
@@ -90,13 +85,29 @@ def main():
         print(f"line of {2 * n + 11:5d} chars ('depends on ' + 'a/' * {n}): {seconds:.4f} s")
     ratios = [times[i + 1] / times[i] for i in range(len(times) - 1)]
     print("time ratio per doubling:", [round(r, 1) for r in ratios], "(linear would be ~2, cubic ~8)")
-    per_unit = times[-1] / sizes[-1] ** 3
-    for n in (4000, 32768):
-        print(f"cubic extrapolation to a {2 * n}-char line: ~{per_unit * n ** 3:,.0f} s")
     if all(ratio > 5 for ratio in ratios):
         print("COUNTEREXAMPLE: parse time is superlinear (about cubic) in the line length")
         return 1
-    print("holds: growth is not superlinear at these sizes")
+    shapes = {
+        "'a/' * 32768": "depends on " + "a/" * 32768,
+        "'a' * 65536": "depends on " + "a" * 65536,
+        "'a/a#' * 16384": "depends on " + "a/a#" * 16384,
+        "'#1/' * 21845": "depends on " + "#1/" * 21845,
+        "'#<i>/' for 11000 i": "depends on " + "".join("#%d/" % i for i in range(11000)),
+        "'#' + '9' * 65000": "depends on #" + "9" * 65000,
+    }
+    slow = []
+    for label, body in shapes.items():
+        started = time.perf_counter()
+        deps.dependency_refs(body)
+        elapsed = time.perf_counter() - started
+        print(f"64 KB shape {label:22s}: {elapsed:.4f} s")
+        if elapsed > 2:
+            slow.append(label)
+    if slow:
+        print("COUNTEREXAMPLE: a 64 KB body took longer than 2 s:", slow)
+        return 1
+    print("FIXED: parse time is linear, and every 64 KB shape parses promptly")
     return 0
 
 

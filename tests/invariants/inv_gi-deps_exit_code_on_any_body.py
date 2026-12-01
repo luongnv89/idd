@@ -1,30 +1,22 @@
 #!/usr/bin/env python3
 r"""INVARIANT: gi-deps.py answers for every issue body: its exit status is 0 (parsed)
-or 2 (usage); it never exits 1 with a traceback. read_body() exists precisely
-for that: "That would exit 1 with a traceback: a code this script does not
-otherwise use, and one a caller has no way to tell from a real answer" (lines
-50-53).
+or 2 (usage); it never exits 1 with a traceback, a code a caller has no way to
+tell from a real answer.
 
-RELIED ON AT: src/shared/scripts/gi-deps.py:40  number = int(match.group(1)).
-CPython refuses to convert a decimal string longer than 4300 digits
+RELIED ON AT: src/shared/scripts/gi-deps.py dependency_refs, which keeps each
+number as text (ASCII digits, leading zeros dropped) and never calls int() on
+it: CPython refuses to convert a decimal string longer than 4300 digits
 (sys.get_int_max_str_digits(), Python >= 3.11 and the 3.7-3.10 security
 backports), raising ValueError.
 
-STATUS: COUNTEREXAMPLE.
-Minimal input: "Depends on #" followed by 4301 digits ("9" * 4301).
-Observed: ValueError: Exceeds the limit (4300 digits) for integer string
-conversion, exit 1, no output.
-Expected: exit 0 (the token is not a plausible issue number; ignore it or report
-it), with every other dependency on the body still printed.
+STATUS: FIXED (regression test).  An issue body is attacker-controlled, and one
+such line used to make the parser fail for the whole body, so the real
+"Depends on #N" lines beside it went unreported too.  Input: "Depends on #12",
+then "Depends on #" followed by 4301 digits ("9" * 4301).  This runs the real
+CLI and requires exit 0 with "12" and then the long number on stdout: the
+oversized reference is reported, never dropped, so the gate fails safe.
 
-CONSEQUENCE: an issue body is attacker-controlled (anyone can file or edit an
-issue on a public repository). One such line makes the parser fail for the whole
-body, so real "Depends on #N" lines beside it are not reported either. What the
-caller does with exit 1 decides the direction: a caller that "degrades" on any
-non-zero exit re-parses by prose; one that only checks for output sees none.
-Reachability: trivial for the issue author; 4.3 KB of digits fits in a body.
-
-Exit 0 = the body is parsed with exit 0; exit 1 = counterexample reproduced.
+Exit 0 = the body is parsed with exit 0 and both references are printed.
 """
 
 import importlib.util
@@ -71,11 +63,14 @@ def main():
     body = "Depends on #12\nDepends on #" + digits + "\n"
     code, out, err = cli("gi-deps", [], body.encode())
     print(f"stdin: 'Depends on #12' + newline + 'Depends on #' + '9' * {len(digits)}")
-    print(f"exit={code} stdout={out.strip()!r} stderr-last={last_line(err)[:120]!r}")
+    print(f"exit={code} stdout={out.strip()[:40]!r}... ({len(out)} chars) stderr-last={last_line(err)[:120]!r}")
     if code != 0:
         print("COUNTEREXAMPLE: exit", code, "with a traceback; expected exit 0 and '12' on stdout")
         return 1
-    print("holds for this probe")
+    if out.split() != ["12", digits]:
+        print("COUNTEREXAMPLE: expected '12' and the 4301-digit number on stdout")
+        return 1
+    print("FIXED: any body parses with exit 0, and an oversized reference is reported, not dropped")
     return 0
 
 

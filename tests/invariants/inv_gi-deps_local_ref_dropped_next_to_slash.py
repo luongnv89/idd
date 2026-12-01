@@ -1,28 +1,24 @@
 #!/usr/bin/env python3
 r"""INVARIANT: every local "#N" on a "Depends on" / "Blocked by" line is reported;
-only cross-repo "org/repo#N" tokens are ignored (module docstring lines 4-6;
-docs/idd-methodology.md:217 "Multiple dependencies on one line are allowed").
+only cross-repo "org/repo#N" tokens are ignored (gi-deps.py module docstring;
+docs/idd-methodology.md "Multiple dependencies on one line are allowed").
 The merge gate treats empty output with exit 0 as "no dependencies", so a
-dropped reference fails OPEN.
+dropped reference would fail OPEN.
 
-RELIED ON AT: src/shared/scripts/gi-deps.py:27 CROSS_REPO_TOKEN_RE = \S+/\S+#\d+
-(both runs greedy over ANY non-space character, so a comma-glued neighbour is
-swallowed) and line 28 BARE_ISSUE_RE = (?<![\w/])#(\d+) (a "#N" right after "/"
-is never local).
+RELIED ON AT: src/shared/scripts/gi-deps.py CROSS_REPO_TOKEN_RE, which strips
+only an owner/repo#N token made of name characters ([\w.-]) and never starts
+right after a name character, "/" or "#", so a comma-glued neighbour is not
+swallowed; and BARE_ISSUE_RE, which takes a local #N together with every /#M
+glued to it.
 
-STATUS: COUNTEREXAMPLE (case 1 already known from the property-test pass, see
-.../props/properties/suspect_8dc3de6_local_ref_glued_to_cross_repo.py; recorded
-here in invariant-artifact form with two more members of the same family).
-  1. "Depends on: acme/lib#15,#7"  -> []      expected [7]
-  2. "Depends on #7,acme/lib#15"   -> []      expected [7]
-  3. "Depends on #7/#8"            -> [7]     expected [7, 8]
+STATUS: FIXED (regression test; case 1 first surfaced in the property-test
+pass, suspect_8dc3de6_local_ref_glued_to_cross_repo.py).  This runs the real
+CLI on each line and requires exactly the local numbers:
+  1. "Depends on: acme/lib#15,#7"  -> [7]
+  2. "Depends on #7,acme/lib#15"   -> [7]
+  3. "Depends on #7/#8"            -> [7, 8]
 
-CONSEQUENCE: /auto-pilot's Phase 5 dependency gate sees no (or fewer)
-dependencies and may merge the PR before issue #7 / #8 is merged. Reachability:
-a hand-written marker line that separates references with "," or "/" and no
-space; exit status is 0, so nothing signals the loss.
-
-Exit 0 = every local reference reported; exit 1 = counterexample reproduced.
+Exit 0 = every local reference reported; exit 1 = one was dropped.
 """
 
 import importlib.util
@@ -83,7 +79,7 @@ def main():
         print(f"COUNTEREXAMPLE: {violations} of {len(CASES)} marker lines lost a local dependency "
               "with exit 0 -- the gate fails open")
         return 1
-    print("holds for these probes")
+    print("FIXED: a local reference glued to its neighbour by ',' or '/' is still reported")
     return 0
 
 

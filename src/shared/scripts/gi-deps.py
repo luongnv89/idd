@@ -4,10 +4,13 @@
 Reads the issue body on stdin and prints one local issue number per line, in
 first-appearance order, deduplicated. Cross-repo references (`org/repo#N`) MUST
 be ignored per SPEC §2 — only issues in the current repository can gate a merge.
+A reference glued to its neighbour still counts: `acme/lib#15,#7` reports 7,
+and `#7/#8` reports 7 and 8. A number is printed as written, without leading
+zeros, however long it is. Parsing takes time linear in the body's length.
 
 Exit codes
-  0  parsed — including the normal case of a body with no dependency markers,
-     which is not an error and prints nothing
+  0  parsed, for any body — including the normal case of a body with no
+     dependency markers, which is not an error and prints nothing
   2  usage error (an unrecognized option). `python3` also returns 2 when the
      script path itself does not resolve, so a caller cannot distinguish the
      two — and must not: both mean nothing was parsed. Empty output is only
@@ -22,26 +25,39 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+import unicodedata
 
 MARKER_RE = re.compile(r"(?i)\b(?:depends\s+on|blocked\s+by)\b")
-CROSS_REPO_TOKEN_RE = re.compile(r"\S+/\S+#\d+")
-BARE_ISSUE_RE = re.compile(r"(?<![\w/])#(\d+)")
+# owner/repo#N, made of name characters only. It starts only where no name
+# character, `/` or `#` precedes it, so each run of name characters is tried
+# from one start at most and the scan stays linear in the line's length.
+CROSS_REPO_TOKEN_RE = re.compile(r"(?<![\w.#/-])[\w.-]+/[\w.-]+#\d+")
+# A local #N, with every /#M glued to it (#7/#8).
+BARE_ISSUE_RE = re.compile(r"(?<![\w/])#\d+(?:/#\d+)*")
 
 
-def extract_dependency_issue_numbers(body: str) -> list[int]:
-    """Return unique local issue numbers from Depends on / Blocked by lines."""
-    found: list[int] = []
-    seen: set[int] = set()
+def dependency_refs(body: str) -> list[str]:
+    """Unique local issue numbers from Depends on / Blocked by lines, as text:
+    ASCII digits without leading zeros. Text, because int() refuses a number
+    longer than 4300 digits, and such a reference must still be reported."""
+    found: list[str] = []
+    seen: set[str] = set()
     for line in body.splitlines():
         if not MARKER_RE.search(line):
             continue
-        local_segment = CROSS_REPO_TOKEN_RE.sub("", line)
-        for match in BARE_ISSUE_RE.finditer(local_segment):
-            number = int(match.group(1))
-            if number not in seen:
-                seen.add(number)
-                found.append(number)
+        local_segment = CROSS_REPO_TOKEN_RE.sub(" ", line)
+        for run in BARE_ISSUE_RE.finditer(local_segment):
+            for digits in re.findall(r"\d+", run.group()):
+                ref = "".join(str(unicodedata.decimal(c)) for c in digits).lstrip("0") or "0"
+                if ref not in seen:
+                    seen.add(ref)
+                    found.append(ref)
     return found
+
+
+def extract_dependency_issue_numbers(body: str) -> list[int]:
+    """dependency_refs() as integers, for in-process callers."""
+    return [int(ref) for ref in dependency_refs(body)]
 
 
 def read_body() -> str:
@@ -71,8 +87,8 @@ def main(argv: list[str] | None = None) -> int:
         epilog="Example: printf '%s' \"$issue_body\" | python3 gi-deps.py",
     )
     parser.parse_args(argv)
-    for n in extract_dependency_issue_numbers(read_body()):
-        print(n)
+    for ref in dependency_refs(read_body()):
+        print(ref)
     return 0
 
 
