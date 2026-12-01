@@ -545,3 +545,6 @@ jobs:
 
       - name: test-durable-workflows-690
         run: bash tests/test-durable-workflows-690.sh
+
+      - name: test-bug-properties
+        run: bash tests/test-bug-properties.sh

@@ -273,6 +273,20 @@ git ls-files 'tests/*.sh' | xargs -n1 bash   # run all
 
 `tests/README.md`, `tests/README-sprint2.md`, and `tests/README-sprint3.md` are something else: manual, human-driven test cases that do need a scratch GitHub repo.
 
+### Property tests for fixed bugs
+
+A regression test pins the one input a bug was reported with. `tests/properties/prop_<fix>_<slug>.py` states the general rule that bug broke and checks it on seeded random inputs, using the stdlib harness `tests/lib/proptest.py`. `tests/test-bug-properties.sh` runs every file.
+
+Each file declares `FIX` (the fix's commit on `main`) and `FILES` (the files that commit changed and the property exercises), loads code only through `load()` or `proptest.ROOT`, and has a property for each side of the fix: the bad input is refused, the good input is still accepted. A property fails only through `assert`, so the harness can tell a falsified rule (exit 1) from a property that could not run (exit 2).
+
+After adding or changing one, check that it fails without the fix:
+
+```bash
+python3 tests/properties/verify_revert.py tests/properties/prop_<fix>_<slug>.py
+```
+
+The tool undoes the fix in a temp copy of the tree and expects exit 1 there. It reverse-applies the commit's diff; where the code has been refactored since, the file's `REVERT_SUBS` undoes the fix by hand. It needs the full git history, so CI does not run it. A fix that is still in review has no commit on `main` yet: the review's red-at-base check covers it, and its property file follows once the fix is merged.
+
 ### Anchor markers (assert on contracts, not on sentences)
 
 Most of this repo is prose, so a test that asserts a skill's behavior has to
