@@ -220,10 +220,15 @@ def load_run_rows(path: Path) -> list[dict] | None:
     no-schema-migration tolerance every runs.jsonl reader shares. Returns None
     when nothing anywhere parsed to a row.
     """
+
+    def append_order(candidate: Path) -> tuple[str, int, str]:
+        # gi-runlog's segment order: stamp, then the numeric -N suffix.
+        stamp, _, suffix = candidate.name[len(path.stem) + 1 : -len(".jsonl")].partition("-")
+        return (stamp, len(suffix), suffix)
+
     segments = sorted(
-        candidate
-        for candidate in path.parent.glob(f"{path.stem}-*.jsonl")
-        if candidate.is_file()
+        (candidate for candidate in path.parent.glob(f"{path.stem}-*.jsonl") if candidate.is_file()),
+        key=append_order,
     )
     rows: list[dict] = []
     for candidate in (*segments[-MAX_RUN_SEGMENTS:], path):

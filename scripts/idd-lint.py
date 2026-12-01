@@ -49,6 +49,7 @@ import re
 import statistics
 import subprocess
 import sys
+import unicodedata
 from datetime import datetime, timezone
 from typing import Callable, NamedTuple
 from pathlib import Path
@@ -60,9 +61,11 @@ MARKER_RE = re.compile(r"<!--\s*(?:gitissue|idd):normalized\s+v(\d+)\s*-->")
 SECTION_RE = re.compile(r"^## +(.+?)\s*$")
 CONFIDENCE_RE = re.compile(r"\((?:high|medium) confidence\)|\(needs review\)")
 CHECKBOX_RE = re.compile(r"^\s*[-*] \[[ xX]\] \S", re.MULTILINE)
-DEP_MARKER_RE = re.compile(r"(?i)\b(?:depends on|blocked by)\b")
-CROSS_REPO_TOKEN_RE = re.compile(r"\S+/\S+#\d+")
-BARE_ISSUE_RE = re.compile(r"(?<![\w/])#(\d+)")
+# Dependency markers: a mirror of src/shared/scripts/gi-deps.py, so the lint
+# and the merge gate read one set of references.
+DEP_MARKER_RE = re.compile(r"(?i)\b(?:depends\s+on|blocked\s+by)\b")
+CROSS_REPO_TOKEN_RE = re.compile(r"(?<![\w.#/-])[\w.-]+/[\w.-]+#\d+")
+BARE_ISSUE_RE = re.compile(r"(?<![\w/])#\d+(?:/#\d+)*")
 PART_MARKER_RE = re.compile(r"\bpart of:?\s*(#\d+)", re.IGNORECASE)
 LIST_ITEM_RE = re.compile(r"^[-*] +(.*\S)")
 CONSTRAINT_LABEL_RE = re.compile(r"^(?:\[[ xX]\] )?\*\*(?:Non-goal|Invariant|Limit):\*\*")
@@ -272,12 +275,13 @@ def _check_issue_dependencies(context: IssueLintContext) -> list[Finding]:
     for line in context.body.splitlines():
         if not DEP_MARKER_RE.search(line):
             continue
-        local_segment = CROSS_REPO_TOKEN_RE.sub("", line)
-        for match in BARE_ISSUE_RE.finditer(local_segment):
-            ref = f"#{match.group(1)}"
-            if ref not in seen_dep:
-                seen_dep.add(ref)
-                deps.append(ref)
+        local_segment = CROSS_REPO_TOKEN_RE.sub(" ", line)
+        for run in BARE_ISSUE_RE.finditer(local_segment):
+            for digits in re.findall(r"\d+", run.group()):
+                ref = "#" + ("".join(str(unicodedata.decimal(c)) for c in digits).lstrip("0") or "0")
+                if ref not in seen_dep:
+                    seen_dep.add(ref)
+                    deps.append(ref)
     return [info("I08", f"dependency markers found: {', '.join(deps)} (§2)")] if deps else []
 
 
@@ -842,10 +846,15 @@ def load_run_rows(path: Path) -> list[dict] | None:
     no-schema-migration tolerance every runs.jsonl reader shares. Returns None
     when nothing anywhere parsed to a row.
     """
+
+    def append_order(candidate: Path) -> tuple[str, int, str]:
+        # gi-runlog's segment order: stamp, then the numeric -N suffix.
+        stamp, _, suffix = candidate.name[len(path.stem) + 1 : -len(".jsonl")].partition("-")
+        return (stamp, len(suffix), suffix)
+
     segments = sorted(
-        candidate
-        for candidate in path.parent.glob(f"{path.stem}-*.jsonl")
-        if candidate.is_file()
+        (candidate for candidate in path.parent.glob(f"{path.stem}-*.jsonl") if candidate.is_file()),
+        key=append_order,
     )
     rows: list[dict] = []
     for candidate in (*segments[-MAX_RUN_SEGMENTS:], path):
