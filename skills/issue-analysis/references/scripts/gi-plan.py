@@ -256,10 +256,7 @@ def render_plan(payload: object, issue_file: str | None = None) -> str:
             raise InvalidInput(f"--issue is not UTF-8: {exc}") from exc
         if not text.strip():
             raise CannotComplete("--issue file is empty")
-        try:
-            body = _issue(json.loads(text)).get("body") or ""
-        except ValueError as exc:
-            raise InvalidInput(f"--issue is not JSON: {exc}") from exc
+        body = _issue(_json(text, "--issue")).get("body") or ""
     if not isinstance(body, str):
         raise InvalidInput("`body` must be the issue body as a string")
     if not isinstance(option, dict):
@@ -422,7 +419,8 @@ def _first_line(body: str) -> str:
 
 def check(payload: object, args: argparse.Namespace) -> dict:
     issue = _issue(payload)
-    labels = {item.get("name") if isinstance(item, dict) else item for item in issue.get("labels", [])}
+    names = (item.get("name") if isinstance(item, dict) else item for item in issue.get("labels", []))
+    labels = {name for name in names if isinstance(name, str)}
     rows = _markers(issue.get("comments", []))
     live = body_hash(issue.get("body") or "")
     def writer(row: dict) -> bool:
@@ -525,10 +523,16 @@ def _stdin() -> object:
     raw = buffer.read() if buffer is not None else sys.stdin.read().encode()
     if not raw.strip():
         raise CannotComplete("stdin is empty")
+    return _json(raw, "stdin")
+
+
+def _json(raw: str | bytes, where: str) -> object:
     try:
-        return json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError) as exc:
-        raise InvalidInput(f"stdin is not UTF-8 JSON: {exc}") from exc
+        value = json.loads(raw.decode("utf-8") if isinstance(raw, bytes) else raw)
+        json.dumps(value, ensure_ascii=False).encode("utf-8")  # a lone surrogate can be neither hashed nor printed
+    except (ValueError, RecursionError) as exc:
+        raise InvalidInput(f"{where} is not UTF-8 JSON: {exc}") from exc
+    return value
 
 
 def _screen(value: str | None, pattern: re.Pattern, flag: str, empty_ok: bool = False) -> None:

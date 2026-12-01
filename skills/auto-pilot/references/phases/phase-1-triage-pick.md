@@ -292,7 +292,12 @@ file names here — `/issue-triage` already computed the group.
 Apply all four eligibility checks independently to every proposed member, then
 run *Step 1.2b* for each. A rejected member is removed before any spawn; another
 eligible member of the same group may fill the slot. A group with fewer than two
-survivors degrades to one ordinary issue without creating a parallel worktree.
+survivors degrades to one ordinary issue without creating a parallel worktree,
+and so does any group, keeping its first member in `summary.suggested_order`,
+when the host's workers lack absolute-path Read/Edit/Write
+tools or a Bash tool that runs one quoted command at a time: print
+`⚠ Parallel resolver absolute-path isolation unavailable — using the sequential
+path`.
 Explicit-list batch resolution does not consume triage
 `parallel_groups`.
 

@@ -80,7 +80,7 @@ Exit codes
   2  usage error
   3  invalid input — unparsable JSON on stdin, a payload with no numeric
      `.rate.remaining`, a negative `--max-minutes`, an `--attempt` below 1, a
-     `--threshold` or a `--wait` chunk too large to compute with, or a
+     `--threshold`, `--max-minutes` or `--wait` chunk too large to compute with, or a
      malformed instant, which includes an impossible date and one outside the
      years `datetime` can represent — a millisecond `reset` is how that
      arrives in the wild (stderr: `✗ gi-ratelimit: <why>`). Stop.
@@ -102,7 +102,7 @@ import json
 import re
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 # `/auto-pilot`'s preflight has always stopped below 200 remaining calls and
 # warned between 200 and 500. Those are one number and a ratio, not two magic
@@ -125,6 +125,9 @@ DEFAULT_CHUNK_S = 300
 BACKOFF_BASE_S = 2
 BACKOFF_MAX_DELAY_S = 16
 BACKOFF_MAX_ATTEMPTS = 4
+
+# The longest budget: the span of years `datetime` can represent.
+MAX_MINUTES = (datetime.max - datetime.min) // timedelta(minutes=1)
 
 TS_FMT = "%Y-%m-%dT%H:%M:%SZ"
 # The same instant format `gi-state.py` writes into `.idd/run-state.json`.
@@ -433,8 +436,8 @@ def _read_stdin() -> str:
 def _parse_json(raw: str) -> object:
     try:
         return json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise InvalidInput(f"stdin is not valid JSON — {exc.msg}") from exc
+    except (ValueError, RecursionError) as exc:  # also too deep, or a number past 4300 digits
+        raise InvalidInput(f"stdin is not valid JSON — {exc}") from exc
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -561,8 +564,8 @@ def main(argv: list[str] | None = None) -> int:
         else:
             if args.started_at is None:
                 raise InvalidInput("--budget requires --started-at")
-            if args.max_minutes < 0:
-                raise InvalidInput("--max-minutes must be >= 0 (0 = unbounded)")
+            if not 0 <= args.max_minutes <= MAX_MINUTES:
+                raise InvalidInput(f"--max-minutes must be 0..{MAX_MINUTES} (0 = unbounded)")
             started_at = parse_instant(args.started_at, "--started-at")
             result = budget(started_at, args.max_minutes, now)
     except InvalidInput as exc:

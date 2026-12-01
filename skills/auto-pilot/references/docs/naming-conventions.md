@@ -1,7 +1,7 @@
 <!-- Generated from /docs/naming-conventions.md. Do not edit. Edit source and run ./scripts/build.sh. -->
 # Naming Conventions
 
-Standard conventions for naming branches, commits, pull requests, and issues across all IDD Stack skills. These conventions follow industry-standard practices (Conventional Commits, Gitflow-inspired prefixes) to ensure readability, automation compatibility, and clean git history.
+Naming conventions for branches, commits, pull requests, and issues across IDD Stack skills, following Conventional Commits and Gitflow-inspired prefixes.
 
 ## Why These Conventions Matter
 
@@ -75,7 +75,7 @@ If the user has configured `resolve.branch_prefix` in `.idd.yml` to a string oth
 - `branch_prefix: "auto"` (default) → type-based: `fix/42-description`
 - `branch_prefix: "issue-"` → fixed: `issue-42-description`
 
-The prefix is used **verbatim**, then `{N}-{short-description}`. It must be lowercase letters and digits joined by single `-` or `/`, optionally ending in one; any other prefix (uppercase, a space, a leading `-`) is invalid config and a stop. No separator is inserted that the user did not write, so a prefix meant to create a path component must end in one: `"team/"` → `team/42-description`. Custom prefixes fall outside the six-prefix grammar the lint validates — expected, since configuring a prefix is opting out of the default convention.
+The prefix is used **verbatim**, then `{N}-{short-description}`. It must be lowercase letters and digits joined by single `-` or `/`, optionally ending in one; any other prefix (uppercase, a space, a leading `-`) is invalid config and a stop. No separator is added, so a prefix meant as a path component must end in one: `"team/"` → `team/42-description`. Custom prefixes fall outside the six-prefix grammar the lint validates — expected, since a custom prefix opts out of the default convention.
 
 ---
 

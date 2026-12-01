@@ -28,8 +28,9 @@ missing the field the caller wanted.
 Exit codes
   0  payload printed (from cache or from a fresh fetch)
   2  usage error
-  3  invalid input — a non-numeric issue number, a malformed field list, or a
-     negative TTL (stderr: `✗ gi-issue: <why>`). Stop.
+  3  invalid input — an issue number that is not 1-18 digits, a malformed
+     field list, a `--repo` that is not UTF-8, or a negative TTL (stderr:
+     `✗ gi-issue: <why>`). Stop.
   4  cannot complete — `gh` is missing or unauthenticated, the issue does not
      exist, or the payload is unparsable (stderr: `⚠ gi-issue: <reason>`).
      Callers fall back to calling `gh issue view` directly.
@@ -93,7 +94,10 @@ def cache_path(root: Path, number: int, fields: list[str], repo: str | None) -> 
     # A short digest keeps the filename bounded whatever the field list is;
     # the issue number stays in the clear so a human can find and delete one.
     scope = f"{repo or ''}|{key}"
-    digest = hashlib.sha256(scope.encode("utf-8")).hexdigest()[:12]
+    try:
+        digest = hashlib.sha256(scope.encode("utf-8")).hexdigest()[:12]
+    except UnicodeEncodeError as exc:
+        raise InvalidInput("--repo is not valid UTF-8") from exc
     return root / f"issue-{number}-{digest}.json"
 
 
@@ -114,7 +118,7 @@ def read_cache(path: Path, ttl: int) -> tuple[dict | None, int]:
         return None, age
     try:
         loaded = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         # A truncated or half-written entry is a miss, never an error: the
         # authoritative copy is one network call away.
         return None, age
@@ -167,7 +171,7 @@ def fetch(number: int, fields: list[str], repo: str | None) -> dict:
         )
     try:
         loaded = json.loads(proc.stdout)
-    except json.JSONDecodeError as exc:
+    except (ValueError, RecursionError) as exc:
         raise Unavailable(f"gh printed unparsable JSON — {exc}") from exc
     if not isinstance(loaded, dict):
         raise Unavailable("gh issue view did not return a JSON object")
@@ -215,10 +219,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        if not args.number.isdecimal():
-            # isdigit() accepts superscripts and other Unicode digits that int()
-            # then rejects, raising out of main() as exit 1 with a traceback.
-            raise InvalidInput(f"issue must be a number, got {args.number!r}")
+        if not args.number.isdecimal() or len(args.number) > 18:
+            # isdigit() accepts superscripts that int() rejects, and int()
+            # refuses more than 4300 digits: either would escape as exit 1.
+            raise InvalidInput(f"issue must be 1-18 digits, got {args.number[:40]!r}")
         number = int(args.number)
         if args.ttl < 0:
             raise InvalidInput("--ttl must be >= 0")
