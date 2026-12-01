@@ -178,11 +178,6 @@ def _canonical_cached(text: str) -> tuple[str, ...]:
     return tuple(tokens)
 
 
-def canonical_tokens(text: str) -> list[str]:
-    """Return NFKC/case-folded alphanumeric tokens, preserving order."""
-    return list(_canonical_cached(text))
-
-
 @lru_cache(maxsize=4096)
 def _stop_words(extra_words: tuple[str, ...]) -> frozenset[str]:
     extra: set[str] = set()
@@ -209,6 +204,12 @@ def _active_cached(
 def _evidence_cached(
     text: str, stop_words: frozenset[str], minimum: int
 ) -> tuple[str | None, ...]:
+    """Canonical sequence with ignored tokens retained as phrase barriers.
+
+    Dropping ignored tokens before phrase matching would join their neighbours.
+    Adding a stop word could then create a new phrase and *raise* a score, the
+    inverse of the option's contract. ``None`` prevents that silent adjacency.
+    """
     return tuple(
         token if len(token) >= minimum and token not in stop_words else None
         for token in _canonical_cached(text)
@@ -217,18 +218,6 @@ def _evidence_cached(
 
 def active_tokens(text: str, stop_words: frozenset[str], minimum: int) -> list[str]:
     return list(_active_cached(text, stop_words, minimum))
-
-
-def evidence_sequence(
-    text: str, stop_words: frozenset[str], minimum: int
-) -> list[str | None]:
-    """Canonical sequence with ignored tokens retained as phrase barriers.
-
-    Dropping ignored tokens before phrase matching would join their neighbours.
-    Adding a stop word could then create a new phrase and *raise* a score, the
-    inverse of the option's contract. ``None`` prevents that silent adjacency.
-    """
-    return list(_evidence_cached(text, stop_words, minimum))
 
 
 @lru_cache(maxsize=4096)
