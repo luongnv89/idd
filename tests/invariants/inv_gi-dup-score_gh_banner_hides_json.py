@@ -1,31 +1,23 @@
 #!/usr/bin/env python3
 r"""INVARIANT: leading non-JSON output on gh's stdout (a shell/tool banner) never
-hides the JSON issue array that follows it -- "skipping leading non-JSON banner
-lines ... Exit 4 stays reserved for output that still has no JSON"
-(_parse_gh_json docstring).
+hides the JSON issue array that follows it. Exit 4 stays reserved for output
+that still has no JSON.
 
-RELIED ON AT: src/shared/scripts/gi-dup-score.py:520-533 (_parse_gh_json, used by
-_gh_issue_list at 545) and its copy src/shared/scripts/gi-backlog.py:115-121
-(used by fetch at 140). Both start parsing at the first line whose first
-non-blank character is "{" or "[" -- and the test stripped[:1] in "{[" is also
-true for a BLANK line, because the empty string is "in" every string.
+RELIED ON AT: src/shared/scripts/gi-gh.py parse_json(), the one banner-tolerant
+read both consumers bind as _parse_gh_json: gi-dup-score.py (_gh_issue_list)
+and gi-backlog.py (fetch). It tries each line whose first non-blank character
+is "{" or "[" (a blank line is not a candidate), and when the text from that
+line on does not parse -- a banner such as "[mise] ..." -- it moves to the next
+candidate; the first suffix that parses through to the end wins.
 
-STATUS: COUNTEREXAMPLE (already known from the property-test pass; recorded here
-in invariant-artifact form; see .../props/properties/
-suspect_7c66a77_bracket_or_blank_led_banner.py).
-Minimal inputs (gh stdout), expected result [{"number": 7}] for each:
+STATUS: REGRESSION TEST. Inputs (gh stdout), expected [{"number": 7}] from both
+consumers for each:
   1. '[mise] gh@2.97.0\n[{"number": 7}]\n'   banner that itself starts with "["
   2. '\nmise gh@2.97.0\n[{"number": 7}]\n'   blank line before a banner
-Observed: gi-dup-score raises Unavailable("gh printed unparsable JSON ...") and
-gi-backlog raises Unavailable likewise, i.e. exit 4, for both inputs.
+Checks: gi-dup-score._gh_issue_list and gi-backlog.fetch, each with gh stubbed
+to print the input, return the array instead of raising Unavailable (exit 4).
 
-CONSEQUENCE: the duplicate scorer and the shared backlog snapshot degrade (exit 4)
-on a healthy backlog whenever the banner is bracket-led or preceded by a blank
-line; the caller falls back to prose duplicate detection / a direct gh call. No
-wrong data is produced (fails closed), but the fix it belongs to is incomplete.
-Reachability: any shell wrapper that prints "[tool] ..." before gh's output.
-
-Exit 0 = the array is recovered in every case; exit 1 = counterexample reproduced.
+Exit 0 = the array is recovered in every case; exit 1 = a parse lost it again.
 """
 
 import importlib.util
@@ -99,9 +91,10 @@ def main():
         print(f"    gi-backlog.fetch            -> {got_backlog!r}   (expected {WANT!r} from both)")
         violations += (got_dup != WANT) + (got_backlog != WANT)
     if violations:
-        print(f"COUNTEREXAMPLE: {violations} of {2 * len(CASES)} parses lost the array behind the banner")
+        print(f"REGRESSION: {violations} of {2 * len(CASES)} parses lost the array behind the banner")
         return 1
-    print("holds: the array was recovered in every case")
+    print("FIXED: a bracket-led or blank-line-led banner no longer hides gh's JSON array in "
+          "gi-dup-score or gi-backlog")
     return 0
 
 

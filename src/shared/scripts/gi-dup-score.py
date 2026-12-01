@@ -35,7 +35,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import TypedDict, cast
 
-_RUN_GH = runpy.run_path(str(Path(__file__).with_name("gi-gh.py")))["run_gh"]
+_GH = runpy.run_path(str(Path(__file__).with_name("gi-gh.py")))
+_RUN_GH, _parse_gh_json = _GH["run_gh"], _GH["parse_json"]
 
 ScoreConfig = TypedDict(
     "ScoreConfig",
@@ -504,22 +505,6 @@ def load_issue_file(path: str, limit: int) -> tuple[list[ScoreTarget], bool]:
         raise InvalidInput(f"{path} must hold a JSON array")
     issues: list[ScoreTarget] = [entry for entry in value if isinstance(entry, dict)]
     return issues[:limit], len(issues) > limit
-
-
-def _parse_gh_json(raw: str) -> object:
-    """Parse JSON from gh stdout, skipping leading non-JSON banner lines.
-
-    Shells that decorate captured output (for example mise) prepend a line
-    that is not JSON. ``json.loads`` skips whitespace but not those lines, so
-    a valid issue list after a banner would otherwise be rejected as
-    unparsable. Exit 4 stays reserved for output that still has no JSON.
-    """
-    lines = raw.splitlines(keepends=True)
-    for index, line in enumerate(lines):
-        stripped = line.lstrip()
-        if stripped[:1] in "{[":
-            return json.loads("".join(lines[index:]))
-    raise json.JSONDecodeError("Expecting value", raw, 0)
 
 
 def _gh_issue_list(limit: int, repo: str | None, fields: str) -> list[ScoreTarget]:
