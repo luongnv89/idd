@@ -40,24 +40,28 @@ internal = sys.argv[1] == "internal"
 skill_args = sys.argv[2:]
 
 URL_RE = re.compile(r"https?://[^\s<>'\"\)]+")
+# Each token pattern starts with its literal and checks the boundary after it:
+# "not preceded by a word character or a slash", written as a lookbehind over
+# the literal. A pattern that starts with the lookbehind is tried at every
+# character; one that starts with the literal lets the engine jump to it.
 # (pattern, message) for tokens the build must have rewritten.
 UNRESOLVED = (
-    (re.compile(r"(?<![\w/])shared/agents/([a-z][a-z0-9-]+\.md)"), "unresolved 'shared/agents/{}'"),
-    (re.compile(r"(?<![\w/])docs/([a-z][a-z0-9-]+\.md)"), "unresolved 'docs/{}'"),
-    (re.compile(r"(?<![\w/])shared/scripts/([a-z][a-z0-9-]+\.py)"), "unresolved 'shared/scripts/{}'"),
-    (re.compile(r"(?<![\w/])skills/([a-z][a-z0-9-]+)/SKILL\.md"), "bare 'skills/{}/SKILL.md'"),
+    (re.compile(r"shared/agents/(?<![\w/]shared/agents/)([a-z][a-z0-9-]+\.md)"), "unresolved 'shared/agents/{}'"),
+    (re.compile(r"docs/(?<![\w/]docs/)([a-z][a-z0-9-]+\.md)"), "unresolved 'docs/{}'"),
+    (re.compile(r"shared/scripts/(?<![\w/]shared/scripts/)([a-z][a-z0-9-]+\.py)"), "unresolved 'shared/scripts/{}'"),
+    (re.compile(r"skills/(?<![\w/]skills/)([a-z][a-z0-9-]+)/SKILL\.md"), "bare 'skills/{}/SKILL.md'"),
     (re.compile(r"\{\{skill:([a-z][a-z0-9-]*)\}\}"), "unresolved '{{{{skill:{}}}}}' token"),
 )
 # (pattern, references/ subdirectory, kind) for bundled files that must exist.
 BUNDLED = (
-    (re.compile(r"(?<![\w/])references/agents/([a-z][a-z0-9-]+\.md)"), "agents", "agent"),
-    (re.compile(r"(?<![\w/])references/docs/([a-z][a-z0-9-]+\.md)"), "docs", "doc"),
-    (re.compile(r"(?<![\w/])references/scripts/([a-z][a-z0-9-]+\.py)"), "scripts", "script"),
+    (re.compile(r"references/agents/(?<![\w/]references/agents/)([a-z][a-z0-9-]+\.md)"), "agents", "agent"),
+    (re.compile(r"references/docs/(?<![\w/]references/docs/)([a-z][a-z0-9-]+\.md)"), "docs", "doc"),
+    (re.compile(r"references/scripts/(?<![\w/]references/scripts/)([a-z][a-z0-9-]+\.py)"), "scripts", "script"),
 )
 # Internal inventories also require authored references, not only shared dirs.
 # Keep the established public verifier behavior (cross-skill prose exists there).
 LOCAL_REF_RE = re.compile(
-    r"(?<![\w/])references/([A-Za-z0-9_./-]+\.(?:md|py|sh|txt|ya?ml|json|toml))"
+    r"references/(?<![\w/]references/)([A-Za-z0-9_./-]+\.(?:md|py|sh|txt|ya?ml|json|toml))"
 )
 
 

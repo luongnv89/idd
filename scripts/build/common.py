@@ -21,15 +21,19 @@ OUTPUT_SKILL_MD = "SKILL.md"
 
 # Reference patterns. URL-aware: matches inside http(s):// URLs are excluded
 # at the rewriting stage by URL-prefix detection.
+# A path pattern starts with its literal and checks the boundary after it ("not
+# preceded by a word character or a slash", as a lookbehind over the literal):
+# a pattern that starts with the lookbehind is tried at every character, one
+# that starts with the literal lets the engine jump to it.
 SKILL_TOKEN_RE = re.compile(r"\{\{skill:([a-z][a-z0-9-]*)\}\}")
-SHARED_AGENT_RE = re.compile(r"(?<![\w/])shared/agents/([a-z][a-z0-9-]+\.md)")
-RUNTIME_DOC_RE = re.compile(r"(?<![\w/])docs/([a-z][a-z0-9-]+\.md)")
+SHARED_AGENT_RE = re.compile(r"shared/agents/(?<![\w/]shared/agents/)([a-z][a-z0-9-]+\.md)")
+RUNTIME_DOC_RE = re.compile(r"docs/(?<![\w/]docs/)([a-z][a-z0-9-]+\.md)")
 # Shared executable helpers. Directory-scoped like SHARED_AGENT_RE, not
 # filename-prefixed: a bare `scripts/X.py` token collides with the prose
 # mentions of this repo's own scripts/ directory that already sit inside the
 # closure read set, and every one of them would abort the build. Adding a new
 # script requires no change here — discovery is regex + filesystem only.
-SHARED_SCRIPT_RE = re.compile(r"(?<![\w/])shared/scripts/([a-z][a-z0-9-]+\.py)")
+SHARED_SCRIPT_RE = re.compile(r"shared/scripts/(?<![\w/]shared/scripts/)([a-z][a-z0-9-]+\.py)")
 # Same directory scope, but deliberately name-agnostic: any token at all under a
 # bare `shared/scripts/`. The Phase E scan uses it as a catch-all after
 # SHARED_SCRIPT_RE has done its rewriting, so a token that misses the naming
@@ -37,7 +41,7 @@ SHARED_SCRIPT_RE = re.compile(r"(?<![\w/])shared/scripts/([a-z][a-z0-9-]+\.py)")
 # instead of shipping verbatim into an installed SKILL.md that then tells the
 # agent to run a path existing nowhere. Still zero script names in this file —
 # adding a script requires no change here.
-ANY_SHARED_SCRIPT_RE = re.compile(r"(?<![\w/])shared/scripts/(\S+)")
+ANY_SHARED_SCRIPT_RE = re.compile(r"shared/scripts/(?<![\w/]shared/scripts/)(\S+)")
 # ...but documentation legitimately writes the directory without naming a file:
 # a placeholder (`shared/scripts/<name>.py`), a glob (`shared/scripts/*.py`), the
 # backtick-quoted directory (`shared/scripts/`), or the bare directory closing a
@@ -49,14 +53,14 @@ ANY_SHARED_SCRIPT_RE = re.compile(r"(?<![\w/])shared/scripts/(\S+)")
 # real instructions are written inside backticks, which is exactly where the
 # catch-all has to keep working.
 SCRIPT_TOKEN_NAMES_A_FILE_RE = re.compile(r"\w")
-BARE_SKILL_PATH_RE = re.compile(r"(?<![\w/])skills/([a-z][a-z0-9-]+)/SKILL\.md")
+BARE_SKILL_PATH_RE = re.compile(r"skills/(?<![\w/]skills/)([a-z][a-z0-9-]+)/SKILL\.md")
 # Shared references (issue #560): a file authored once at
 # src/shared/references/<name>.md and copied verbatim into every skill that
 # cites it as `references/<name>.md`. The lookbehind keeps longer paths out:
 # `shared/references/x.md`, `../references/x.md` and `references/docs/x.md`
 # never name a shared reference. Adding one requires no change here —
 # discovery is this citation plus the filesystem.
-SHARED_REFERENCE_CITE_RE = re.compile(r"(?<![\w./-])references/([a-z][a-z0-9-]*\.md)")
+SHARED_REFERENCE_CITE_RE = re.compile(r"references/(?<![\w./-]references/)([a-z][a-z0-9-]*\.md)")
 SHARED_REFERENCE_NAME_RE = re.compile(r"[a-z][a-z0-9-]*\.md")
 
 URL_RE = re.compile(r"https?://[^\s<>'\"\)]+")
@@ -75,7 +79,7 @@ STALE_DOC_URL_RE = re.compile(
 # precheck block; it deliberately matches both authoring styles (bulleted
 # `- ` references/… ` — desc` and bare ```text fence, one path per line).
 PRECHECK_HEADING_RE = re.compile(r"^\s{0,3}#{2,4}\s+Bundled dependency precheck\s*$")
-PRECHECK_REF_RE = re.compile(r"(?<![\w/])references/[A-Za-z0-9._/-]+\.[A-Za-z0-9]+")
+PRECHECK_REF_RE = re.compile(r"references/(?<![\w/]references/)[A-Za-z0-9._/-]+\.[A-Za-z0-9]+")
 
 BANNER_TMPL = (
     "<!-- Generated from /{rel}. Do not edit. "
