@@ -1019,6 +1019,56 @@ else
   fail "T33d: a log with no rules_hit row must skip the Rule hits section"
 fi
 
+# ── T34–T35: one reading shared with the scripts (gi-deps, gi-runlog) ──
+if python3 - "$LINT" "$REPO_ROOT/src/shared/scripts/gi-deps.py" <<'PY'
+import importlib.util, sys, time
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+lint, deps = load("idd_lint", sys.argv[1]), load("gi_deps", sys.argv[2])
+def i08(body):
+    found = lint._check_issue_dependencies(lint.IssueLintContext(body))
+    return found[0].message if found else ""
+long_ref = "9" * 5000
+bodies = ["Depends on #7/#8", "Blocked by acme/lib#15,#7", "Depends  on #007 and #" + long_ref,
+          "depends on x/y#3 #4", "no marker #5"]
+for body in bodies:
+    refs = deps.dependency_refs(body)
+    want = f"dependency markers found: {', '.join('#' + r for r in refs)} (§2)" if refs else ""
+    assert i08(body) == want, (body[:40], i08(body)[:80], want[:80])
+start = time.monotonic()
+i08("Depends on " + "a" * 20000 + "/" + "b" * 20000)
+assert time.monotonic() - start < 2, "I08 parse is not linear"
+PY
+then
+  pass "T34: I08 reports the dependency refs gi-deps.py parses (glued /#M, long numbers, linear)"
+else
+  fail "T34: I08 drifted from gi-deps.py's dependency parsing"
+fi
+SEG="$TMP/segments/.idd"
+mkdir -p "$SEG"
+printf '{"issue": 0}\n' > "$SEG/runs-20260101T000000Z.jsonl"
+for n in 1 2 3 4 5 6 7 8 9 10; do
+  printf '{"issue": %s}\n' "$n" > "$SEG/runs-20260101T000000Z-$n.jsonl"
+done
+printf '{"issue": 11, "note": "a\342\200\250b"}\n' > "$SEG/runs.jsonl"
+if python3 - "$LINT" "$SEG/runs.jsonl" <<'PY'
+import importlib.util, sys
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("idd_lint", sys.argv[1])
+lint = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(lint)
+rows = lint.load_run_rows(Path(sys.argv[2]))
+assert [r["issue"] for r in rows] == list(range(1, 12)), [r["issue"] for r in rows]
+PY
+then
+  pass "T35: run-log rows follow gi-runlog's segment order (stamp, then -N) and split on \\n only"
+else
+  fail "T35: run-log segments mis-ordered, or a U+2028 inside a record split it"
+fi
+
 # ───────────────────────────────────────────────────────────
 # Summary
 # ───────────────────────────────────────────────────────────
