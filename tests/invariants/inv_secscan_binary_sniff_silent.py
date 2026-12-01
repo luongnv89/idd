@@ -3,17 +3,16 @@ r"""INVARIANT (gi-secscan): an entry counted in "scanned" with no warning had it
 content checked by the secret-value rule -- callers are told to treat exit 0 as
 a pass when scanned is not 0 (src/shared/scripts/gi-secscan.py:58-60).
 
-Relied on at: gi-secscan.py:1189-1191.  A NUL in the first 8192 bytes makes
-_scan_stream return (True, None) without searching; scan() then counts the
-entry as scanned, adds no warning, and the sources record says
-decided_early: true with no reason.
+Enforced at: gi-secscan.py scan().  A NUL in the first 8192 bytes makes
+_scan_stream stop without searching (the documented binary skip); scan() then
+adds a `binary-unscanned` warning for that path, so the verdict is `warn`,
+never a silent `clean`.
 
-STATUS: COUNTEREXAMPLE (the skip itself is a documented design choice, lines
-201-204; what is not enforced is any signal to the caller).  A text file that
-starts with one NUL byte and then holds a live AWS key id gets verdict clean,
-exit 0, scanned 1, warnings [] -- the same key without the NUL blocks.  The
-same applies to any UTF-16 text file.  A reviewed branch controls file content,
-so this is an evasion the verdict gives no hint of.  Exit 1 = reproduced.
+This test scans a live AWS key id three ways: plain, after one leading NUL, and
+encoded as UTF-16.  It checks that the plain file blocks and that neither of the
+others is reported clean, counted as scanned, with no warning.  A reviewed
+branch controls file content, so a skip with no signal would be an evasion.
+Exit 0 = the rule holds; exit 1 = a skip was silent (regression).
 """
 
 import importlib.util
@@ -78,10 +77,10 @@ def main():
                   % (label, rc, data["verdict"], data["scanned"], data["warnings"]))
         silent = [k for k in ("NUL first", "UTF-16")
                   if out[k]["verdict"] == "clean" and out[k]["scanned"] == 1 and not out[k]["warnings"]]
-        if out["plain"]["verdict"] == "block" and silent:
-            print("COUNTEREXAMPLE: content never searched, yet counted as scanned and clean:", silent)
+        if out["plain"]["verdict"] != "block" or silent:
+            print("REGRESSION: content never searched, yet counted as scanned and clean:", silent)
             return 1
-        print("claim holds")
+        print("FIXED: an entry whose content was not searched carries a warning")
         return 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

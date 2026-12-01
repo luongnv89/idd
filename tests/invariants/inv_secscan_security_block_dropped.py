@@ -4,18 +4,20 @@ extra_secret_value_pattern either applies that pattern or fails the run
 (exit 3) -- the block is never silently ignored ("a scan configured wrongly has
 not run, so its silence means nothing", gi-secscan.py:133-136).
 
-Relied on at: src/shared/scripts/gi-secscan.py:684-685 (_SECTION_RE, _ENTRY_RE)
-and parse_security_config, lines 712-734, which skips every line it does not
-recognise.
+Enforced at: src/shared/scripts/gi-secscan.py parse_security_config and
+_parse_scalar.  A leading UTF-8 BOM is dropped, `security:` may carry a trailing
+comment (anything else after it is exit 3), and an unquoted value carrying a
+` #` comment is exit 3 rather than read as part of the regex.
 
-STATUS: COUNTEREXAMPLE.  Three ordinary YAML spellings make the parser drop or
-corrupt the block with exit 0, verdict clean and policy_source "file:...":
+This test scans a file holding an acme_live_ key under three ordinary YAML
+spellings of the same block:
   1. a trailing comment on the header     security: # scan policy
   2. a UTF-8 BOM before the header        (what Windows editors write)
   3. a trailing comment on an unquoted value  ...: acme_live_[A-Za-z0-9]+ # acme
-     (the comment becomes part of the regex, which then matches nothing)
-gi-config's parser refuses all three (ParseError), so the two readers of one
-file disagree.  Exit 1 = reproduced.
+and checks that none of them ends in exit 0 with verdict clean: the pattern
+either applies (block) or the run stops (exit 3).  gi-config's own reading is
+printed beside it for comparison.  Exit 0 = the rule holds; exit 1 = a spelling
+silently dropped the pattern (regression).
 """
 
 import importlib.util
@@ -92,14 +94,18 @@ def main():
                 other = "gi-config reads %r" % cfg._parse_config_mapping(text, "v.yml")
             except cfg.ParseError as exc:
                 other = "gi-config refuses: %s" % exc
+            try:
+                parsed = sec.parse_security_config(text)
+            except sec.InvalidInput as exc:
+                parsed = "refused: %s" % exc
             print("%-34s exit %d verdict %-5s parsed %r | %s"
-                  % (label, rc, verdict, sec.parse_security_config(text), other))
+                  % (label, rc, verdict, parsed, other))
             if label != VARIANTS[0][0] and rc == 0 and verdict == "clean":
                 dropped.append(label)
         if dropped:
-            print("COUNTEREXAMPLE: the configured secret pattern was silently not applied for:", dropped)
+            print("REGRESSION: the configured secret pattern was silently not applied for:", dropped)
             return 1
-        print("claim holds for %d spellings" % (len(VARIANTS) - 1))
+        print("FIXED: a security: block is applied or the run stops, for %d spellings" % (len(VARIANTS) - 1))
         return 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

@@ -1,36 +1,44 @@
 ; INVARIANT (gi-secscan, _scan_stream): on a line too long for the buffer, every
 ; byte interval of length <= _LINE_OVERLAP + 1 lies wholly inside at least one
-; window that pattern.search() is run on.  "A key whose prefix straddles the cut
-; is still matched" (comment at gi-secscan.py:206-209) relies on exactly this.
+; window that pattern.search() is run on.  "A built-in key straddling the cut is
+; still matched" (comment at gi-secscan.py:210-213) relies on exactly this.
 ;
 ; STATUS: PROVED for the window arithmetic below (4x unsat), TIGHT (5th query sat).
 ;
 ; What is modelled (file src/shared/scripts/gi-secscan.py):
-;   CHUNK   = 1 << 20                       line 199
-;   OVERLAP = 4096                          line 210
-;   carry is the byte range [a, b) of the stream (absolute offsets).
-;     line 1193  carry = b""                -> a = 0, b = 0
-;     line 1196  carry += chunk             -> b grows, a unchanged
-;     line 1197  *lines, carry = split(\n)  -> each complete line is one scanned
-;                                              window (line 1200); a moves to the
+;   CHUNK   = 1 << 20                       line 203
+;   OVERLAP = 4096                          line 214
+;   carry is the byte range [a, b) of the stream (absolute offsets); a is also
+;   where each search may start a match (_search's pos argument).
+;     line 1244  carry = b""                -> a = 0, b = 0
+;     line 1247  carry += chunk             -> b grows, a unchanged
+;     line 1248  *lines, carry = split(\n)  -> each complete line is one scanned
+;                                              window (line 1251); a moves to the
 ;                                              byte after the last newline
-;     line 1203  if len(carry) > _CHUNK     -> guard  b - a > CHUNK
-;     line 1209  pattern.search(carry)      -> window [a, b) is scanned
-;     line 1215  carry = carry[-OVERLAP:]   -> a := b - OVERLAP
-;     line 1219  final pattern.search(carry)-> window [a, N) is scanned at EOF
-;   An interval [s, e) is a candidate match span plus the context it needs
-;   (lookbehind bytes included), 0 <= s < e <= N, e - s <= L.
+;     line 1255  if windowed and len(carry) > _CHUNK
+;                                           -> guard  b - a > CHUNK (windowed:
+;                                              the built-in pattern only; with an
+;                                              operator pattern no line is trimmed,
+;                                              so each line is one window)
+;     line 1261  _search(pattern, lead, carry) -> window [a, b) is scanned
+;     line 1268  carry = carry[-OVERLAP:]   -> a := b - OVERLAP
+;     line 1267  lead = the _LEFT_CONTEXT bytes before that, readable by a
+;                lookbehind but never part of a match
+;     line 1272  final _search(...carry)    -> window [a, N) is scanned at EOF
+;   An interval [s, e) is a candidate match span, 0 <= s < e <= N, e - s <= L.
+;   Lookbehind context of up to _LEFT_CONTEXT bytes before s is present in every
+;   window that starts its matches at or before s, because lead carries it.
 ;   Loop invariant  Inv(a, cov) := cov or s >= a
 ;   ("already wholly inside a scanned window, or not yet cut into").
 ;
 ; What this does NOT prove:
 ;   * that pattern.search finds a match whenever the match span is inside the
-;     window (regex semantics; windows are decoded with errors="replace", and a
-;     NEGATIVE lookbehind sees less left context after a trim -- that direction
-;     is a real counterexample, see inv_secscan_chunk_position_fp.py);
+;     window (regex semantics; windows are decoded with errors="replace");
+;     that the kept left context gives the same verdict at every cut position
+;     is checked on the real code by inv_secscan_chunk_position_fp.py;
 ;   * anything for a span longer than OVERLAP + 1 bytes -- query 5 shows the
-;     bound is tight, and inv_secscan_long_match_straddle.py is the concrete
-;     miss for an operator-supplied pattern;
+;     bound is tight, which is why an operator-supplied pattern is never
+;     windowed (inv_secscan_long_match_straddle.py);
 ;   * that handle.read() returns what the model calls the stream.
 ;
 ; Run:  z3 inv_secscan_window_coverage.smt2     expected: unsat unsat unsat unsat sat sat sat
@@ -59,18 +67,18 @@
 (check-sat)
 (pop)
 
-; 2. Trim step (lines 1203-1215): Inv is preserved.
+; 2. Trim step (lines 1255-1268): Inv is preserved.
 ;    cov' = cov or [s,e) inside [a,b);  a' = b - OVERLAP.
 (push)
 (assert (= L (+ OVERLAP 1)))
 (assert (or cov (>= s a)))                       ; Inv before
-(assert (> (- b a) CHUNK))                       ; line 1203
+(assert (> (- b a) CHUNK))                       ; line 1255
 (assert (not (or (or cov (and (>= s a) (<= e b)))  ; cov'
                  (>= s (- b OVERLAP)))))          ; s >= a'
 (check-sat)
 (pop)
 
-; 3. Line split (line 1197-1200): the interval does not contain the newline at
+; 3. Line split (lines 1248-1251): the interval does not contain the newline at
 ;    p; its own line [ls, le) is scanned from max(a, ls).  Inv is preserved with
 ;    a' = p + 1.
 (declare-const p Int)
@@ -87,7 +95,7 @@
 (check-sat)
 (pop)
 
-; 4. EOF (line 1217-1219): with b = N every interval satisfying Inv is covered
+; 4. EOF (lines 1270-1272): with b = N every interval satisfying Inv is covered
 ;    by the final window [a, N).
 (push)
 (assert (= L (+ OVERLAP 1)))

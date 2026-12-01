@@ -3,17 +3,17 @@ r"""INVARIANT (gi-secscan): the verdict for a file does not depend on where
 _scan_stream happens to cut an over-long line -- the same bytes one position
 left or right give the same verdict.
 
-Relied on at: src/shared/scripts/gi-secscan.py:1203-1215 (scan the carry, then
-keep the last _LINE_OVERLAP bytes) together with the sk- token-boundary
-lookbehind at line 179 ("sk- must start a token: kebab-case names (risk-...)
-contain it mid-word", lines 175-176).
+Enforced at: src/shared/scripts/gi-secscan.py _scan_stream and _search.  When
+an over-long line is trimmed to the last _LINE_OVERLAP bytes, the _LEFT_CONTEXT
+bytes before them are kept as context only: the next search starts after them,
+so the sk- token-boundary lookbehind ("sk- must start a token: kebab-case
+names (risk-...) contain it mid-word") still sees the "ri" in front of "sk-".
 
-STATUS: COUNTEREXAMPLE.  A one-line file holding the harmless kebab-case word
-risk-aaaaaaaaaaaaaaaaaaaaaaaa is clean, but when the trim at line 1215 lands
-between "ri" and "sk-" the retained overlap starts with "sk-aaaa..." -- the
-left context the negative lookbehind needs has been cut away, so the next
-search reports a secret.  Exit 1 = reproduced (block at the cut, clean one byte
-later); exit 0 = both placements give the same verdict.
+This test writes the harmless kebab-case word risk-aaaaaaaaaaaaaaaaaaaaaaaa
+into a one-line file longer than the buffer, with "sk-" exactly at the trim
+point, one byte after it, and one to four bytes before it.  It checks that
+every placement gives the same verdict, clean.  Exit 0 = the rule holds;
+exit 1 = a placement blocked (regression).
 """
 
 import importlib.util
@@ -70,7 +70,9 @@ def main():
     tmp = scratch()
     try:
         results = {}
-        for label, sk_at in (("sk- exactly at the cut", cut), ("one byte later", cut + 1)):
+        placements = [("sk- exactly at the cut", cut), ("one byte later", cut + 1)]
+        placements += [("%d bytes before the cut" % d, cut - d) for d in (1, 2, 3, 4)]
+        for label, sk_at in placements:
             body = b"." * (sk_at - 2) + word
             body += b"." * (end + 10 - len(body))
             assert b"\n" not in body and body[sk_at:sk_at + 3] == b"sk-"
@@ -83,11 +85,12 @@ def main():
             print("%-24s offset of 'sk-' = %d  ->  exit %d, verdict %s  %s"
                   % (label, sk_at, rc, verdict, results[label][2] or ""))
         verdicts = {v[1] for v in results.values()}
-        if len(verdicts) > 1:
-            print("COUNTEREXAMPLE: identical content ('.' * k + %r), shifted by one byte, "
+        if verdicts != {"clean"}:
+            print("REGRESSION: identical content ('.' * k + %r), shifted by one byte, "
                   "changes the verdict; the blocked word is not a secret" % word.decode())
             return 1
-        print("claim holds: both placements give verdict %s" % verdicts.pop())
+        print("FIXED: the verdict does not depend on where a long line is cut "
+              "(%d placements, all clean)" % len(placements))
         return 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
