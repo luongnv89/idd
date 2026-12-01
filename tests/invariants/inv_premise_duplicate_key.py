@@ -1,18 +1,16 @@
 #!/usr/bin/env python3
 """INVARIANT (gi-premise.py): the ledger parser never loses a failure -- "a misspelled failures
-  must never read as nothing failed"; every malformed top level is exit 3, never "not blocked".
-RELIED ON AT: src/shared/scripts/gi-premise.py:31-33 and :116-121 (missing / unknown key
-  checks), :191 (json.loads keeps the LAST value of a repeated key, silently).
-STATUS: COUNTEREXAMPLE.
-MINIMAL INPUT (one line of stdin):
-  {"failures":[{"cycle":1,"premise_id":"A"},{"cycle":2,"premise_id":"A"}],"revisions":[],"failures":[]}
-OBSERVED: exit 0, {"blocked": false, "blocking_premises": [], ...} -- the two failures under A
-  are discarded because the key appears twice.
-EXPECTED: exit 3 (a repeated top-level key is a ledger "you built wrong"), or blocked: true.
-CONSEQUENCE: gate fails open on a malformed ledger of exactly the class the script says it
-  stops on.  Reachability: needs the caller to emit a repeated key -- e.g. a ledger assembled by
-  text concatenation or an "append the restored failures" step that writes a second "failures"
-  member.  A JSON library never produces it, an LLM writing JSON by hand can.
+  must never read as nothing failed"; every malformed ledger is exit 3, never "not blocked".
+RULE: gi-premise parses stdin with an object_pairs_hook that refuses a key repeated in any
+  object, so a repeated "failures" member is exit 3 instead of the last value silently winning.
+STATUS: FIXED (regression test).
+INPUTS (one line of stdin each):
+  repeated top-level key:
+    {"failures":[{"cycle":1,"premise_id":"A"},{"cycle":2,"premise_id":"A"}],"revisions":[],"failures":[]}
+  repeated key inside a failure (sibling input, pins the nested case):
+    {"failures":[{"cycle":1,"premise_id":"A"},{"cycle":2,"premise_id":"A","premise_id":"B"}],"revisions":[]}
+CHECKS: the control (each key once) is exit 0 with blocked true; both repeated-key ledgers are
+  exit 3 with a one-line "repeated key" reason on stderr and nothing on stdout.
 """
 import importlib.util
 import json
@@ -45,11 +43,16 @@ def cli(script, args, stdin=b"", cwd=None, env=None):
 
 stdin = (b'{"failures":[{"cycle":1,"premise_id":"A"},{"cycle":2,"premise_id":"A"}],'
          b'"revisions":[],"failures":[]}')
+nested = (b'{"failures":[{"cycle":1,"premise_id":"A"},{"cycle":2,"premise_id":"A","premise_id":"B"}],'
+          b'"revisions":[]}')
 control = cli("gi-premise.py", [], b'{"failures":[{"cycle":1,"premise_id":"A"},{"cycle":2,"premise_id":"A"}],"revisions":[]}')
-code, out, err = cli("gi-premise.py", [], stdin)
-print("control (key once) :", control[0], control[1].strip())
-print("repeated 'failures':", code, out.strip() or err.strip())
-if control[0] == 0 and json.loads(control[1])["blocked"] and code == 0 and not json.loads(out)["blocked"]:
-    print("COUNTEREXAMPLE: a repeated top-level key silently dropped two failures; the gate reads not blocked")
+print("control (key once)        :", control[0], control[1].strip())
+ok = control[0] == 0 and json.loads(control[1])["blocked"]
+for label, data in (("repeated 'failures'", stdin), ("repeated nested key", nested)):
+    code, out, err = cli("gi-premise.py", [], data)
+    print(f"{label:<26}:", code, out.strip() or err.strip())
+    ok = ok and code == 3 and not out.strip() and "repeated key" in err
+if not ok:
+    print("COUNTEREXAMPLE: a repeated key was not refused with exit 3")
     sys.exit(1)
-print("HOLDS")
+print("FIXED: a key repeated anywhere in the ledger is exit 3, so no failure is silently dropped")

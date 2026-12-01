@@ -1,20 +1,13 @@
 #!/usr/bin/env python3
 """INVARIANT (gi-premise.py): "This script never exits 1" -- any stdin is answered with exit 0, or
   refused with exit 3 ("never read this as not blocked"), or 4.
-RELIED ON AT: src/shared/scripts/gi-premise.py:52-58 (contract), :190-200 (only
-  UnicodeDecodeError / ValueError / OSError are caught around json.loads and decide).
-STATUS: COUNTEREXAMPLE.
-MINIMAL INPUT: stdin = 200,000 "[" characters (any JSON nested deeper than the interpreter's
-  stack allows; a few thousand on interpreters with a 1000-frame recursion limit).
-OBSERVED: exit 1, Python traceback (RecursionError is not a ValueError), empty stdout.
-EXPECTED: exit 3 "stdin is not UTF-8 JSON".
-CONSEQUENCE: crash with traceback instead of exit 3.  The call site reads exit 2/4 (and any
-  other non-zero) as "gi-premise unavailable -- checking the ledger by hand", so the
-  deterministic gate is bypassed rather than stopped.  Reachability: the ledger is built by the
-  orchestrator; it needs a pathologically nested value (for example a diagnostics entry holding
-  nested JSON output pasted as structure rather than as a string).  Also searched without
-  finding another exit-1 path: 4301-digit integers (ValueError -> exit 3), lone surrogates,
-  NaN/Infinity, non-UTF-8 bytes, wrong JSON types in every field (all exit 0 or 3).
+RULE: the parse boundary catches RecursionError with the UTF-8 and JSON errors, so JSON nested
+  deeper than the interpreter's stack is exit 3 "stdin is not UTF-8 JSON" with one stderr line.
+STATUS: FIXED (regression test).
+INPUTS: stdin = 200,000 "[" characters (any JSON nested deeper than the interpreter's stack
+  allows), plus the other probes that already stayed inside the contract: 4301-digit integers,
+  lone surrogates, NaN, non-UTF-8 bytes, wrong JSON types in every field, empty input.
+CHECKS: every probe exits 0, 3 or 4; the deep array is exactly exit 3 with no traceback.
 """
 import importlib.util
 import json
@@ -63,7 +56,9 @@ for label, stdin in probes.items():
     print(f"{label}: exit {code}; {tail}")
     if code not in (0, 3, 4):
         hits.append(label)
+    if label == "200000-deep array" and (code != 3 or "Traceback" in err):
+        hits.append(label + " (expected exit 3)")
 if hits:
-    print("COUNTEREXAMPLE: exit 1 with a traceback on:", ", ".join(hits))
+    print("COUNTEREXAMPLE: outside the 0/3/4 contract on:", ", ".join(hits))
     sys.exit(1)
-print("HOLDS")
+print("FIXED: gi-premise never exits 1; JSON nested too deeply is exit 3")
