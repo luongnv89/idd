@@ -77,7 +77,7 @@ Exit codes
      set, or no capability mapped), `planned` (--plan), or `ran`. Read
      `status` and `result`, never the exit status. This script never exits 1.
   2  usage error
-  3  invalid input — the base-ref recipe is not valid JSON of the shape above,
+  3  invalid input — the base-ref recipe is not valid UTF-8 JSON of the shape above,
      or its app_url is not loopback. Nothing was launched. Stop and fix it.
   4  cannot complete — git missing, the ref is not exactly one listed ref, no
      process groups on this platform, the launch failed or never became
@@ -160,6 +160,15 @@ def _keys(obj: object, allowed: set[str], where: str) -> dict:
     return obj
 
 
+def _plain(value: str, where: str, url: bool = False) -> str:
+    """`value`, refused when argv, the environment or (url) a request line cannot carry it."""
+    bad = r"[\x00-\x20\x7f]" if url else r"\x00"
+    if re.search(bad, value) or any("\ud800" <= c <= "\udfff" for c in value):
+        what = "a space, a control byte" if url else "a NUL"
+        raise InvalidRecipe(f"{where} holds {what} or a lone surrogate")
+    return value
+
+
 def _argv(value: object, where: str) -> list[str]:
     if (
         not isinstance(value, list)
@@ -168,7 +177,7 @@ def _argv(value: object, where: str) -> list[str]:
         or not value[0]
     ):
         raise InvalidRecipe(f"{where} must be a non-empty array of strings (argv, not a shell string)")
-    return list(value)
+    return [_plain(a, where) for a in value]
 
 
 def _timeout(obj: dict, key: str, default: int, where: str) -> int:
@@ -200,6 +209,7 @@ def validate(obj: object) -> dict:
     app_url = top.get("app_url", DEFAULT_APP_URL)
     if not isinstance(app_url, str):
         raise InvalidRecipe("recipe.app_url must be a string")
+    _plain(app_url, "recipe.app_url", url=True)
     probe = _split(app_url.replace("{port}", "1"), "recipe.app_url")
     if probe.scheme not in ("http", "https") or probe.hostname not in LOOPBACK_HOSTS:
         raise InvalidRecipe("recipe.app_url must be an http(s) URL on a loopback host")
@@ -209,6 +219,7 @@ def validate(obj: object) -> dict:
     ready_url = ready.get("url")
     if not isinstance(ready_url, str) or not (ready_url.startswith("/") or ready_url.startswith("{app_url}")):
         raise InvalidRecipe("recipe.launch.ready.url must start with / or {app_url}")
+    _plain(ready_url, "recipe.launch.ready.url", url=True)
     ready_probe = ready_url.replace("{app_url}", app_url.replace("{port}", "1"))
     ready_probe = app_url.replace("{port}", "1") + ready_probe if ready_probe.startswith("/") else ready_probe
     if _split(ready_probe, "recipe.launch.ready.url").hostname not in LOOPBACK_HOSTS:
@@ -363,11 +374,10 @@ def load_recipe(ref: str) -> tuple[dict, str] | None:
             f"⚠ legacy {LEGACY_RECIPE_PATH} found at {ref} — rename to {RECIPE_PATH}",
             file=sys.stderr,
         )
-    text = _git_out("show", f"{oid}:{path}")
     try:
-        obj = json.loads(text)
-    except ValueError as exc:
-        raise InvalidRecipe(f"{path} at {ref} is not JSON: {exc}") from exc
+        obj = json.loads(_git_out("show", f"{oid}:{path}"))  # strict UTF-8 decode
+    except (ValueError, RecursionError) as exc:
+        raise InvalidRecipe(f"{path} at {ref} is not UTF-8 JSON: {exc}") from exc
     return validate(obj), path
 
 
@@ -570,11 +580,13 @@ def execute(recipe: dict, verdict: dict, repo_root: str, common_dir: str) -> int
 
 
 def _read_changed(source: str) -> list[str]:
+    # Bytes, decoded as the file system does: a path need not be UTF-8.
     if source == "-":
-        text = sys.stdin.read()
+        raw = sys.stdin.buffer.read()
     else:
-        with open(source, encoding="utf-8") as fh:
-            text = fh.read()
+        with open(source, "rb") as fh:
+            raw = fh.read()
+    text = raw.decode("utf-8", "surrogateescape")
     return [line.strip() for line in text.splitlines() if line.strip()]
 
 
