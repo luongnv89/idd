@@ -85,7 +85,8 @@ import sys
 import tempfile
 
 SCHEMA = 1
-SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+# Matched with fullmatch: "$" would let a trailing newline through.
+SHA_RE = re.compile(r"[0-9a-f]{40}")
 PROFILES = ("light", "full")
 
 
@@ -161,7 +162,7 @@ def validate_record(record) -> dict:
             raise InvalidInput("tests must be an object or null")
         if not _is_count(tests.get("count")):
             raise InvalidInput("tests.count must be an integer >= 0")
-        if not isinstance(tests.get("sha"), str) or not SHA_RE.match(tests["sha"]):
+        if not isinstance(tests.get("sha"), str) or not SHA_RE.fullmatch(tests["sha"]):
             raise InvalidInput("tests.sha must be 40 lowercase hex characters")
         command = tests.get("command")
         if not isinstance(command, str) or not command.strip():
@@ -192,12 +193,12 @@ def validate_record(record) -> dict:
 def write(stdin_text: str) -> dict:
     try:
         record = json.loads(stdin_text)
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:  # RecursionError: nested too deep
         raise InvalidInput(f"stdin is not JSON: {exc}") from exc
     fields = validate_record(record)
 
     sha = _git("rev-parse", "HEAD").strip()
-    if not SHA_RE.match(sha):
+    if not SHA_RE.fullmatch(sha):
         raise CannotComplete(f"HEAD is not a full SHA: {sha!r}")
     if _git("status", "--porcelain=v1", "--untracked-files=all").strip():
         raise CannotComplete("working tree is not clean — no receipt for an uncommitted tree")
@@ -257,7 +258,7 @@ def _refuse(sha: str, path: str | None, reason: str) -> dict:
 
 
 def verify(sha: str) -> dict:
-    if not SHA_RE.match(sha):
+    if not SHA_RE.fullmatch(sha):
         raise InvalidInput("SHA must be 40 lowercase hex characters")
     path = os.path.join(store_dir(), f"{sha}.json")
     try:
@@ -271,13 +272,14 @@ def verify(sha: str) -> dict:
     try:
         with open(path, encoding="utf-8") as fh:
             receipt = json.load(fh)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return _refuse(sha, path, "unreadable or not JSON")
     if not isinstance(receipt, dict):
         return _refuse(sha, path, "not a JSON object")
 
     checks = (
-        (receipt.get("schema") == SCHEMA, "unknown schema"),
+        # type() is int: JSON true and 1.0 compare equal to 1 but are not schema 1.
+        (type(receipt.get("schema")) is int and receipt["schema"] == SCHEMA, "unknown schema"),
         (receipt.get("sha") == sha, "names a different commit"),
         (receipt.get("clean_tree") is True, "tree was not clean"),
         (receipt.get("review") == "clean", "review is not clean"),
@@ -292,7 +294,8 @@ def verify(sha: str) -> dict:
     here = executor()
     if not isinstance(who, dict):
         return _refuse(sha, path, "no executor identity")
-    if who.get("host") != here["host"] or who.get("uid") != here["uid"] or who.get("user") != here["user"]:
+    if (who.get("host") != here["host"] or who.get("user") != here["user"]
+            or type(who.get("uid")) is not type(here["uid"]) or who.get("uid") != here["uid"]):
         return _refuse(sha, path, "written by another user or host")
 
     tests = receipt.get("tests")
@@ -302,7 +305,7 @@ def verify(sha: str) -> dict:
             isinstance(tests, dict)
             and _is_count(tests.get("count"))
             and isinstance(tests.get("sha"), str)
-            and SHA_RE.match(tests["sha"])
+            and SHA_RE.fullmatch(tests["sha"])
             and isinstance(tests.get("command"), str)
             and tests["command"].strip()
         ):

@@ -32,10 +32,13 @@ Modes
             against the repo's branch naming convention because the resume
             gate can put them in shell words; phases and `run_id` are checked
             for the same reason. Free text — `title`, `outcome` — never reaches
-            a command, so it is only length-bounded. `lanes` is the durable
+            a command, so it is only length-bounded (cut to 500 characters).
+            `current` merges key by key within one issue; a patch naming
+            another issue starts a fresh record. `lanes` is the durable
             parallel-resolver queue: entries merge by issue, while `[]` clears
-            the completed batch. `queue` is `--init` only: it is the run's
-            recorded intent, and a patch that names it is refused.
+            a batch only once every lane is `completed`. `queue` is `--init`
+            only: it is the run's recorded intent, and a patch that names it
+            is refused.
             Phases are a closed vocabulary with a transition table per record
             (top level, `current`, each lane), and a phase that claims progress
             must carry its evidence: an integer `pr` for returned/review/fix/
@@ -43,7 +46,12 @@ Modes
             resolving lane, `telemetry.run_log` for log_pending/logged/
             completed. An unknown phase, an illegal edge, or a missing piece of
             evidence is refused at exit 3 before anything is written — the
-            state on disk is unchanged, under `--dry-run` too
+            state on disk is unchanged, under `--dry-run` too.
+            `--init` and `--update` read, check and write under the same
+            directory mutex as the lock, so two writers never lose an update.
+            While the lock names a live owner pid, only that owner (`--pid`)
+            may update the state or replace an existing one: a run refused by
+            `--lock` cannot touch the live run's state
   --lock    create `.idd/run.lock` with O_CREAT|O_EXCL; refuse a lock held
             by a live run, reclaim one that is stale. Mints a fresh run id, so
             a leftover state file from a finished run cannot lend its id to an
@@ -60,7 +68,9 @@ Modes
             Defaulting to the invoking process would be worse than useless: a
             one-shot shell exits as the lock is written, so the next run would
             read its own lock as dead
-  --unlock  release the lock (only this run's, unless --force)
+  --unlock  release the lock (only this run's, unless --force): the run id
+            must match, and a lock that names a live owner pid answers only to
+            that `--pid`
   --report  read `{run_id, markdown}` on stdin, write the final run report
 
 Exit codes
@@ -126,9 +136,14 @@ DEFAULT_TTL_S = 3600
 # pathological contention loop into an ordinary exit 3.
 RECLAIM_ATTEMPTS = 3
 
-# An issue title is unbounded reporter-authored text; the state file only needs
-# enough of it to name the issue in a resume line.
-TITLE_MAX = 500
+# Free text (an issue title is unbounded reporter-authored text, an outcome is a
+# caller's label) is cut to this length: the state file only needs enough of it
+# to name the issue in a resume line.
+FREE_TEXT_MAX = 500
+
+# The largest pid `os.kill` accepts (a signed 32-bit pid_t). A larger recorded
+# pid is not a liveness signal: checking it would raise instead of answering.
+PID_MAX = 2**31 - 1
 
 # Canonical emission order, so the file stays diffable between checkpoints.
 STATE_KEYS = (
@@ -312,7 +327,7 @@ def _pid_known(pid: object) -> bool:
     Absent, non-integer, or zero means the caller could not name a durable
     owner process — liveness is *unknown*, which is not the same as dead.
     """
-    return _is_int(pid) and pid > 0
+    return _is_int(pid) and 0 < pid <= PID_MAX
 
 
 def _pid_alive(pid: object) -> bool:
@@ -405,6 +420,27 @@ def _render_json(obj: object) -> str:
     return json.dumps(obj, indent=2, ensure_ascii=False) + "\n"
 
 
+def _parse_json(raw: str) -> object:
+    """`json.loads`, refusing what the state files can never store or print.
+
+    Raises ValueError (`json.JSONDecodeError` for malformed text) for an
+    integer past Python's digit limit, nesting too deep to parse or render, and
+    a lone surrogate, which no UTF-8 file or stdout can hold.
+    """
+    try:
+        parsed = json.loads(raw)
+        json.dumps(parsed, ensure_ascii=False).encode("utf-8")
+    except json.JSONDecodeError:
+        raise
+    except RecursionError as exc:
+        raise ValueError("nested too deeply") from exc
+    except UnicodeEncodeError as exc:
+        raise ValueError("holds a lone surrogate") from exc
+    except ValueError as exc:
+        raise ValueError(str(exc).split(":")[0]) from exc
+    return parsed
+
+
 def _read_json_file(path: Path) -> tuple[object | None, str | None]:
     """(parsed, error). `(None, None)` when the file does not exist."""
     try:
@@ -416,9 +452,11 @@ def _read_json_file(path: Path) -> tuple[object | None, str | None]:
     except UnicodeDecodeError as exc:
         return None, f"{path} is not valid UTF-8 — {exc.reason}"
     try:
-        parsed = json.loads(raw)
+        parsed = _parse_json(raw)
     except json.JSONDecodeError as exc:
         return None, f"{path} is not valid JSON — {exc.msg}"
+    except ValueError as exc:
+        return None, f"{path} is not usable JSON — {exc}"
     # JSON `null` is valid JSON and parses to Python None — the same pair
     # `(None, None)` that means "file does not exist". A lock (or state) file
     # that is literally `null` therefore has to be an error of its own, or
@@ -439,9 +477,11 @@ def _read_stdin_json() -> object:
     if not raw.strip():
         raise InputError("stdin is empty — this mode reads a JSON object on stdin")
     try:
-        return json.loads(raw)
+        return _parse_json(raw)
     except json.JSONDecodeError as exc:
         raise InputError(f"stdin is not valid JSON — {exc.msg}") from exc
+    except ValueError as exc:
+        raise InputError(f"stdin is not usable JSON — {exc}") from exc
 
 
 # --- validation -------------------------------------------------------------
@@ -489,8 +529,8 @@ def _normalize_record_fields(
             "name (see the naming-conventions reference)"
         )
     title = out.get("title")
-    if isinstance(title, str) and len(title) > TITLE_MAX:
-        out["title"] = title[:TITLE_MAX]
+    if isinstance(title, str):
+        out["title"] = title[:FREE_TEXT_MAX]
 
 
 def _normalize_current(value: object) -> dict[str, object] | None:
@@ -517,6 +557,8 @@ def _normalize_current(value: object) -> dict[str, object] | None:
         out[key] = value.get(key)
     # `title` and `outcome` are display-only — they are truncated and escaped
     # into JSON, never interpolated into a command — so they stay unconstrained.
+    if isinstance(out["outcome"], str):
+        out["outcome"] = out["outcome"][:FREE_TEXT_MAX]
     return {key: out[key] for key in sorted(out)}
 
 
@@ -554,6 +596,8 @@ def _normalize_lane(
         if value[key] is not None and not isinstance(value[key], str):
             raise InputError(f"lanes.{key} must be a string or null")
         out[key] = value[key]
+    if isinstance(out.get("outcome"), str):
+        out["outcome"] = out["outcome"][:FREE_TEXT_MAX]
     for key in ("lane_id", "event_id"):
         if isinstance(out.get(key), str) and not LANE_ID_RE.match(out[key]):
             raise InputError(f"lanes.{key} '{out[key]}' is not a safe identifier")
@@ -648,6 +692,8 @@ def _normalize_processed(value: object) -> list[dict[str, object]]:
         pr = entry.get("pr")
         if pr is not None and not _is_int(pr):
             raise InputError("processed.pr must be an integer or null")
+        if isinstance(outcome, str):
+            outcome = outcome[:FREE_TEXT_MAX]
         out.append({"issue": entry["issue"], "outcome": outcome, "pr": pr})
     return out
 
@@ -846,7 +892,8 @@ def merge_patch(
 ) -> dict[str, object]:
     """Apply one `--update` patch to `state` and return the merged result.
 
-    `current` merges key-by-key (an explicit null clears it), `lanes` merges
+    `current` merges key-by-key within one issue (an explicit null clears it, and
+    a patch naming another issue starts a fresh record), `lanes` merges
     key-by-key per issue (an empty list clears a completed batch), `processed`
     and `skip_list` append de-duplicated, `borrowed_skills` replaces the whole
     list (empty list = teardown complete), and every other key is replaced.
@@ -884,6 +931,19 @@ def merge_patch(
             patch["lanes"], mode=LaneNormalizationMode.PATCH
         )
         if not incoming_lanes:
+            # `[]` closes a drained batch. A lane short of `completed` still
+            # owes its run-log line or its recovery, and dropping it would lose
+            # that record and let the issue restart at `planned`.
+            open_lanes = [
+                str(lane["issue"])
+                for lane in _normalize_lanes(out.get("lanes") or [])
+                if lane.get("phase") != "completed"
+            ]
+            if open_lanes:
+                raise InputError(
+                    "lanes: [] clears only a batch whose every lane is completed "
+                    f"(not completed: {', '.join(open_lanes)})"
+                )
             out["lanes"] = []
         else:
             existing_lanes = _normalize_lanes(out.get("lanes") or [])
@@ -906,7 +966,14 @@ def merge_patch(
             out["current"] = None
         else:
             base = out.get("current")
-            merged = dict(base) if isinstance(base, dict) else {}
+            named = patch["current"]
+            # Another issue is another record: nothing of the previous one —
+            # above all its `pr`, the evidence a review phase acts on — carries
+            # over to it.
+            same_issue = isinstance(base, dict) and (
+                "issue" not in named or named["issue"] == base.get("issue")
+            )
+            merged = dict(base) if same_issue else {}
             merged.update({k: v for k, v in incoming.items() if k in patch["current"]})
             _validate_current_phase(
                 base,
@@ -918,12 +985,18 @@ def merge_patch(
             out["current"] = {key: merged[key] for key in sorted(merged)}
 
     # Checked after `current` merges: the PR a review/fix/merge phase acts on
-    # may arrive in the very patch that names the phase.
-    if "phase" in patch and patch["phase"] in _DRAIN:
+    # may arrive in the very patch that names the phase, and a patch that clears
+    # or replaces `current` must not strand a run still in one of those phases.
+    run_phase = out.get("phase")
+    if (
+        ("phase" in patch or "current" in patch)
+        and isinstance(run_phase, str)
+        and run_phase in _DRAIN
+    ):
         current = out.get("current")
         if not (isinstance(current, dict) and _is_int(current.get("pr"))):
             raise InputError(
-                f"phase: '{patch['phase']}' requires current.pr (the PR under review)"
+                f"phase: '{run_phase}' requires current.pr (the PR under review)"
             )
 
     if "processed" in patch:
@@ -1264,14 +1337,59 @@ def _emit(obj: object) -> None:
     print(json.dumps(obj, ensure_ascii=False))
 
 
-def run_init(args, paths) -> int:
-    state = normalize_init(
-        _read_stdin_json(), default_run_id=_lock_run_id(paths["lock"])
-    )
+@contextmanager
+def _state_guard(args, paths):
+    """Hold the lock directory's mutex around one state read-modify-write.
+
+    Two `--update` calls that both read before either writes would each exit 0
+    while one checkpoint vanished. A dry run writes nothing, so it takes no
+    mutex and creates no directory, exactly like `--lock --dry-run`.
+    """
     if args.dry_run:
-        _emit({"dry_run": True, "would_write": str(paths["state"]), "state": state})
-        return 0
-    _atomic_write(paths["state"], _render_json(state))
+        yield
+        return
+    with _lock_guard(paths["lock"]):
+        yield
+
+
+def _live_foreign_owner(lock_path: Path, pid: int) -> dict | None:
+    """The lock on disk when it names a live owner pid other than `pid`.
+
+    None when there is no readable lock, the lock records no known owner (pid
+    0 carries no ownership signal), `pid` owns it on this host, or its owner
+    is dead on this host — a dead owner's lock is stale, not held.
+    """
+    lock, error = _read_json_file(lock_path)
+    if error is not None or not isinstance(lock, dict):
+        return None
+    recorded = lock.get("pid")
+    if not _pid_known(recorded) or _pid_owns(lock, pid):
+        return None
+    if lock.get("host") == socket.gethostname() and not _pid_alive(recorded):
+        return None
+    return lock
+
+
+def _not_owner(holder: dict, pid: int, action: str) -> InputError:
+    return InputError(
+        f"the run lock is held by run {holder.get('run_id')} (pid "
+        f"{holder.get('pid')} on {holder.get('host')}) and this process "
+        f"(--pid {pid}) does not own it — refusing to {action}"
+    )
+
+
+def run_init(args, paths) -> int:
+    submitted = _read_stdin_json()
+    normalize_init(submitted)  # refuse a bad payload before the guard creates --dir
+    with _state_guard(args, paths):
+        holder = _live_foreign_owner(paths["lock"], args.pid)
+        if holder is not None and os.path.lexists(paths["state"]):
+            raise _not_owner(holder, args.pid, "replace the run state")
+        state = normalize_init(submitted, default_run_id=_lock_run_id(paths["lock"]))
+        if args.dry_run:
+            _emit({"dry_run": True, "would_write": str(paths["state"]), "state": state})
+            return 0
+        _atomic_write(paths["state"], _render_json(state))
     _emit(state)
     return 0
 
@@ -1297,13 +1415,24 @@ def run_read(args, paths) -> int:
 
 def run_update(args, paths) -> int:
     patch = _read_stdin_json()
-    state = load_state(paths["state"])
-    merged = merge_patch(state, patch)
-    if args.dry_run:
-        _emit({"dry_run": True, "would_write": str(paths["state"]), "state": merged})
-        return 0
-    _atomic_write(paths["state"], _render_json(merged))
-    _touch_lock_heartbeat(paths["lock"], merged.get("run_id"), pid=args.pid)
+    if not os.path.lexists(paths["state"]):
+        raise InputError(f"{paths['state']} does not exist — run --init first")
+    with _state_guard(args, paths):
+        holder = _live_foreign_owner(paths["lock"], args.pid)
+        if holder is not None:
+            raise _not_owner(holder, args.pid, "update the run state")
+        state = load_state(paths["state"])
+        merged = merge_patch(state, patch)
+        if args.dry_run:
+            _emit({"dry_run": True, "would_write": str(paths["state"]), "state": merged})
+            return 0
+        _atomic_write(paths["state"], _render_json(merged))
+        _touch_lock_heartbeat(
+            paths["lock"],
+            merged.get("run_id"),
+            pid=args.pid,
+            lock_mode=HeartbeatLockMode.GUARD_HELD,
+        )
     _emit(merged)
     return 0
 
@@ -1559,6 +1688,14 @@ def _run_unlock_locked(args, paths) -> int:
                 f"the lock belongs to run {holder.get('run_id')}, not {run_id} — "
                 "rerun with --force to release it anyway"
             )
+        # The run id alone is no proof: a run refused by --lock reads the live
+        # run's id from the shared state file. A live owner pid must be ours.
+        if _live_foreign_owner(paths["lock"], args.pid) is not None:
+            raise InputError(
+                f"the lock is held by the live run {holder.get('run_id')} (pid "
+                f"{holder.get('pid')} on {holder.get('host')}), not --pid "
+                f"{args.pid} — this process has no lock to release"
+            )
     if args.dry_run:
         _emit({"dry_run": True, "status": "would_release", "holder": holder})
         return 0
@@ -1664,10 +1801,11 @@ def main(argv: list[str] | None = None) -> int:
         type=int,
         default=0,
         help=(
-            "pid of the process that owns the run, recorded in the lock; pass a "
-            "durable one (\"$PPID\" in an agent shell) so a crashed run's lock "
-            "retires on the dead-pid path (default: 0 — no liveness signal, the "
-            "lock is retired by --ttl when the timestamp is readable, or --force; "
+            "pid of the process that owns the run, recorded in the lock; while "
+            "that owner is live, --update, --unlock and an --init over an "
+            "existing state must pass it too. Pass a durable one (\"$PPID\" "
+            "in an agent shell) so a crashed run's lock retires on the dead-pid "
+            "path (default: 0 — no liveness signal, the lock is retired by --ttl when the timestamp is readable, or --force; "
             "with no readable timestamp, only --force)"
         ),
     )
@@ -1696,6 +1834,9 @@ def main(argv: list[str] | None = None) -> int:
         return 3
     if args.pid < 0:
         print("✗ gi-state: --pid must be zero or greater", file=sys.stderr)
+        return 3
+    if args.pid > PID_MAX:
+        print(f"✗ gi-state: --pid must be at most {PID_MAX}", file=sys.stderr)
         return 3
     if args.resume and not args.lock:
         print("✗ gi-state: --resume applies to --lock only", file=sys.stderr)

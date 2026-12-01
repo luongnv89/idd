@@ -38,8 +38,8 @@ It applies the same five rules in the same order and prints one JSON verdict on 
 | `0` | `clean`, or `warn` with nothing blocking | Proceed. On `warn`, apply the *Mode Contract* below — the script never prompts (it does not own the terminal, and the path list may be arriving on its stdin); `confirm_required` is that decision pre-computed. |
 | `1` | `block` — a real secret was found | **Stop.** Never treat this as the degrade path: degrading past a real secret is the single outcome this gate exists to prevent. Report the path from `blocking[]`. |
 | `2` | Usage error — a malformed invocation, or a script path that did not resolve (`python3` returns 2 for a file it cannot open) | Fix the invocation where you control it. A caller that cannot tell the two apart treats it as **cannot complete**: fall back to the *Primary Pattern* below. A scan that never ran is never a scan that passed. |
-| `3` | Invalid input — a `security.*` value of the wrong type, or a `security.*` regex that does not compile | **Stop.** A scan configured wrongly has not run, so its silence means nothing. |
-| `4` | Cannot complete — no file list, `git` unavailable, or a declared byte source that could not be read | Print `⚠ gi-secscan unavailable — running the documented scan` and fall back to the *Primary Pattern* below. |
+| `3` | Invalid input — a `security.*` value of the wrong type or in a form the script does not read (a comment after an unquoted value, a value on the `security:` line, a nested or continued line), a `security.*` regex that does not compile, a `--config` file that does not exist, or a `--files-from` path holding a NUL byte | **Stop.** A scan configured wrongly has not run, so its silence means nothing. |
+| `4` | Cannot complete — no file list, `git` unavailable, or a declared byte source or an existing config file that could not be read | Print `⚠ gi-secscan unavailable — running the documented scan` and fall back to the *Primary Pattern* below. |
 
 The file being **absent from the bundle** is a different failure: a broken install, not a degrade, and the skill stops with its `✗ Missing bundled dependency` block.
 
@@ -78,7 +78,7 @@ warnings=()
 secret_patterns='(^|/)\.env($|\..+$)|\.key$|\.pem$|(^|/)credentials\.json$|(^|/)secrets\.ya?ml$|(^|/)id_rsa($|\.pub$)|\.p12$|\.pfx$|\.cer$'
 while IFS= read -r f; do
   [ -z "$f" ] && continue
-  if printf '%s\n' "$f" | grep -E -q "$secret_patterns"; then
+  if printf '%s\n' "$f" | grep -E -i -q "$secret_patterns"; then
     echo "✗ Secret-bearing file staged: $f"
     secrets_found=1
   fi
@@ -91,8 +91,11 @@ realkey_patterns='((^|[^A-Za-z0-9_-]|%[0-9A-Fa-f]{2}|\\[nrt])sk-(proj-)?[A-Za-z0
 while IFS= read -r f; do
   [ -z "$f" ] && continue
   [ -f "$f" ] || continue
-  # Skip binary files.
-  file --mime "$f" 2>/dev/null | grep -q 'charset=binary' && continue
+  # Skip binary files, and say so: their contents are not searched.
+  if file --mime "$f" 2>/dev/null | grep -q 'charset=binary'; then
+    warnings+=("⚠ Binary file not searched for secret values: $f")
+    continue
+  fi
   # -q, not -n: printing the match would copy the secret into the terminal,
   # the transcript, and quite possibly a PR comment — a second leak on top of
   # the first. gi-secscan.py redacts for the same reason.
@@ -163,7 +166,8 @@ fi
 ### Behavior Notes
 
 - **Real keys vs. placeholders.** Real-key detection is gated on prefix patterns (`sk-proj-`, `sk_live_`, `AKIA`, `ghp_`, `gho_`, `ghs_`, `xox[abp]-`, `glpat-`, `AIza...`) plus length, so common placeholders (`your-api-key`, `xxx`, `placeholder`, `<your-key>`, `${VAR}`) do not match. `sk-` must start a token (line start, a non-identifier character, `%XX`, or a literal `\n`/`\r`/`\t`), so kebab-case names like `risk-…` do not match. When extending the pattern, prefer **prefix + length** over **identifier + value** — the latter false-positives on docstrings and tests.
-- **Binary skip.** `binary`-charset files skip real-key scanning (avoids slow, FP-prone scans). **Residual risk:** NUL-sniff proxy misses evasions; filename/size rules still fire. Gitleaks closed this ask as not planned.
+- **Any letter case.** Secret-bearing filenames match whatever their case: `server.PEM` and `.ENV` block as `server.pem` and `.env` do.
+- **Binary skip.** `binary`-charset files (for the script, a NUL in the first 8 KiB) skip real-key scanning (avoids slow, FP-prone scans) and raise a `⚠` warning naming the path, because their contents were never searched. **Residual risk:** NUL-sniff proxy misses evasions (a key behind one NUL byte, UTF-16 text); the warning is what surfaces them, and filename/size rules still fire. Gitleaks closed this ask as not planned.
 - **Working set.** What to scan, and when: *Skill-Side Responsibilities* item 1. `--staged` reads index blobs; `--range BASE`, every commit in `BASE..HEAD`. The Primary Pattern reads only the on-disk files its `$files` names, so it misses a secret added and removed inside a range.
 - **Exit code.** Real secrets exit `1` and stop the skill. Warnings print and either prompt the user (interactive mode) or log-and-continue (auto mode); see *Mode Contract* below.
 - **`.gitignore` hygiene.** When a warning fires for a build artifact (`node_modules/`, `dist/`, etc.), the user is told to add it to `.gitignore` rather than the skill rewriting `.gitignore` itself — `.gitignore` edits are too consequential to do silently.
@@ -179,6 +183,7 @@ Both interactive and auto-pilot modes use **the same scan logic**, and both scan
 | Real secret detected (file or value) | `✗` error, stop | `✗` error, stop (auto-pilot does not bypass) |
 | Large file (>10 MB) without LFS | `⚠` warn, **prompt for confirmation** | `⚠` warn, log and proceed |
 | Build artifact / temp file staged | `⚠` warn, **prompt for confirmation** | `⚠` warn, log and proceed |
+| Binary file (contents not searched) | `⚠` warn, **prompt for confirmation** | `⚠` warn, log and proceed |
 | On protected branch (main/master/production/release) | `⚠` warn, **prompt for confirmation** | `⚠` warn, log and proceed |
 
 Real-secret detection is non-bypassable in both modes. If a real secret would block a commit in interactive mode, it blocks the commit in auto mode too — and the auto-pilot loop reports the issue and moves on rather than committing the leak.
@@ -223,7 +228,7 @@ For skills that want the minimal form inline:
 # Pre-commit security scan — canonical procedure (see surrounding prose).
 # Block real secrets; warn on large files, build artifacts, protected-branch pushes.
 files="$(git diff --cached --name-only)"
-if printf '%s\n' "$files" | grep -E -q '(^|/)\.env($|\.)|\.key$|\.pem$|credentials\.json$|secrets\.ya?ml$|id_rsa($|\.pub$)|\.p12$|\.pfx$|\.cer$'; then
+if printf '%s\n' "$files" | grep -E -i -q '(^|/)\.env($|\.)|\.key$|\.pem$|credentials\.json$|secrets\.ya?ml$|id_rsa($|\.pub$)|\.p12$|\.pfx$|\.cer$'; then
   echo "✗ Secret-bearing file staged."
   exit 1
 fi

@@ -2,14 +2,15 @@
 """Shared subprocess boundary for GitHub CLI calls.
 
 The public shared scripts remain standalone entry points, but the build bundles
-this module beside every consumer so their ``gh`` process/error contract has one
-implementation. Callers retain ownership of command-specific exit handling and
-JSON shape validation.
+this module beside every consumer so their ``gh`` process/error contract and
+the banner-tolerant JSON read of gh's stdout have one implementation. Callers
+retain ownership of command-specific exit handling and JSON shape validation.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import subprocess
 from collections.abc import Sequence
 from typing import TypeVar
@@ -29,6 +30,23 @@ def run_gh(
         raise unavailable("gh is not installed or not on PATH") from exc
     except OSError as exc:
         raise unavailable(f"cannot run gh — {exc}") from exc
+
+
+def parse_json(raw: str) -> object:
+    """Parse gh's JSON stdout, skipping leading non-JSON banner lines (e.g. mise).
+
+    A banner can itself open with ``[`` (``[mise] …``), so each line that could
+    start the JSON is tried in turn, and the first one that parses through to
+    the end wins. Raises ``json.JSONDecodeError`` when none does.
+    """
+    lines = raw.splitlines(keepends=True)
+    for index, line in enumerate(lines):
+        if line.lstrip()[:1] in ("{", "["):
+            try:
+                return json.loads("".join(lines[index:]))
+            except (ValueError, RecursionError):
+                continue
+    raise json.JSONDecodeError("Expecting value", raw, 0)
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -53,8 +53,9 @@ Exit codes
      status. This script never exits 1.
   2  usage error.
   3  invalid input — stdin is not a ledger of the documented shape
-     (including a missing or unknown top-level key). Fix the ledger and
-     re-run; never read this as "not blocked".
+     (including a missing or unknown top-level key, or a key repeated in
+     any object). Fix the ledger and re-run; never read this as "not
+     blocked".
   4  cannot complete — stdin unreadable.
 
 Authored at src/shared/scripts/gi-premise.py — do not edit installed copies;
@@ -70,6 +71,16 @@ import sys
 
 class InvalidInput(ValueError):
     """stdin is not a ledger of the documented shape (exit 3)."""
+
+
+def _unique_keys(pairs: list) -> dict:
+    """json.loads keeps the last of a repeated key; a ledger that repeats one is refused."""
+    obj: dict = {}
+    for key, value in pairs:
+        if key in obj:
+            raise InvalidInput(f"repeated key `{key}`")
+        obj[key] = value
+    return obj
 
 
 REQUIRED_KEYS = ("failures", "revisions")
@@ -188,8 +199,8 @@ def main(argv: list[str] | None = None) -> int:
         buffer = getattr(sys.stdin, "buffer", None)
         raw = buffer.read() if buffer is not None else sys.stdin.read().encode()
         try:
-            ledger = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, ValueError) as exc:
+            ledger = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_keys)
+        except (UnicodeDecodeError, ValueError, RecursionError) as exc:
             raise InvalidInput(f"stdin is not UTF-8 JSON: {exc}") from exc
         result = decide(ledger)
     except InvalidInput as exc:

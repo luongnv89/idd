@@ -98,14 +98,19 @@ def cache_path(root: Path, number: int, fields: list[str], repo: str | None) -> 
 
 
 def read_cache(path: Path, ttl: int) -> tuple[dict | None, int]:
-    """Return (payload, age) when a fresh entry exists, else (None, 0)."""
+    """Return (payload, age) when a fresh entry exists, else (None, 0).
+
+    Fresh means 0 <= age <= ttl in exact seconds: an entry dated in the future
+    (a clock stepped back, a restored cache) has no knowable age and is a miss.
+    """
     if ttl <= 0:
         return None, 0
     try:
-        age = int(time.time() - path.stat().st_mtime)
+        exact = time.time() - path.stat().st_mtime
     except OSError:
         return None, 0
-    if age > ttl:
+    age = int(exact)
+    if not 0 <= exact <= ttl:
         return None, age
     try:
         loaded = json.loads(path.read_text(encoding="utf-8"))

@@ -176,11 +176,11 @@ Assign a status to each issue, in this precedence order:
 - **stale (Nd)** — no activity beyond the threshold (Step 6)
 - **ready** — none of the above
 
-Issues flagged as `maybe-fixed` are sorted to the bottom of the execution order — there's no point working on them until someone verifies whether the fix actually landed. They still appear in the triage table so the team can review and close them. `unclear` issues sort just above them: kept in the order, never resolved unattended.
+Issues flagged as `maybe-fixed` are sorted to the bottom of the execution order — there's no point working on them until someone verifies whether the fix actually landed. They still appear in the triage table so the team can review and close them. `unclear` issues sort just above them: kept in the order, never resolved unattended. An issue blocked by a `maybe-fixed` or `unclear` one moves down with it, after it, so every issue still follows its blockers.
 
 ### Step 5 — Identify Parallelizable Issues
 
-Find sets of issues at the same topological level that are independent of each other (no shared affected files, no dependency edges between them). Report only sets of two or more.
+Find sets of issues at the same topological level that are independent of each other (no shared affected files, no dependency edges between them, not a co-dependent pair). Report only sets of two or more.
 
 These issues can be worked on simultaneously by different developers. Group them for the recommendation output in Step 8.
 

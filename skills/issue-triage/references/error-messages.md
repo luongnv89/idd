@@ -153,7 +153,7 @@ All errors follow the rich error format: what went wrong + fix command + docs li
   To fix:  re-run /issue-triage update so the scanner rebuilds the scan
   Docs:    https://github.com/luongnv89/idd/blob/main/docs/config-schema.md
 ```
-**Trigger:** `gi-triage-graph.py` exits 3 — an issue without a number, an edge naming an unknown issue, an unparsable timestamp, or an out-of-range `triage.*` value. This is a **stop**, never a degrade: the scan is wrong, and computing the same order by hand would compute it from the same wrong input.
+**Trigger:** `gi-triage-graph.py` exits 3 — an issue without a number, a wrongly typed `labels`, an edge naming an unknown issue, an unparsable or out-of-range timestamp, or an out-of-range `triage.*` value. This is a **stop**, never a degrade: the scan is wrong, and computing the same order by hand would compute it from the same wrong input.
 
 ## Route mode
 
