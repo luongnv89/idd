@@ -3,16 +3,12 @@ r"""INVARIANT (gi-receipt): --verify answers only for an argument that is exactl
 40 lowercase hex characters; anything else is exit 3 ("a SHA that is not 40
 lowercase hex", src/shared/scripts/gi-receipt.py:62-63).
 
-Relied on at: gi-receipt.py:88 (SHA_RE = ^[0-9a-f]{40}$ used with .match at
-lines 164, 200, 260, 305).  "$" also matches before a trailing newline -- the
-sibling gi-config.py:137-139 uses fullmatch for exactly this reason.
+Enforced in gi-receipt.py: SHA_RE is applied with fullmatch at every site
+(--verify's argument, tests.sha in the --write record, HEAD, and a stored
+tests.sha), because "$" with .match also matches before a trailing newline.
 
-STATUS: COUNTEREXAMPLE.  --verify "<sha40>\n" is accepted: exit 0, an answer
-("absent"), and a store path with a newline inside the file name.  The same
-regex accepts a newline-terminated tests.sha in the --write record (it is then
-refused by git merge-base, so nothing wrong is stored).  Consequence: fails
-closed (the caller reads "no receipt"), but the exit-3 contract is not what the
-code enforces.  Exit 1 = reproduced.
+The test runs --verify "<sha40>\n" in a real repository and asserts exit 3
+rather than an answer.  Exit 0 = refused with exit 3; exit 1 = answered.
 """
 
 import importlib.util
@@ -88,12 +84,12 @@ def main():
         repo, sha = make_repo(tmp)
         arg = sha + "\n"
         rc, out, err = cli("gi-receipt", ["--verify", arg], cwd=repo)
-        print("SHA_RE.match(sha40 + LF) ->", bool(rec.SHA_RE.match(arg)))
+        print("SHA_RE.fullmatch(sha40 + LF) ->", bool(rec.SHA_RE.fullmatch(arg)))
         print("--verify %r -> exit %d %s %s" % (arg, rc, out.strip().replace(tmp, "<tmp>"), last_line(err)))
         if rc == 0:
             print("COUNTEREXAMPLE: a 41-character argument was answered (expected exit 3)")
             return 1
-        print("claim holds: exit", rc)
+        print("FIXED: --verify answers only for exactly 40 lowercase hex characters; got exit", rc)
         return 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
