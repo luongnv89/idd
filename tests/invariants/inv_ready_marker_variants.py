@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
 r"""INVARIANT (gi-ready): a criterion or Type value that a person would read as
-still marked "(needs review)" keeps the issue not ready.  The rule is written
-for a marker that is the last thing on the line
-(src/shared/scripts/gi-ready.py:8-10, MARKER_RE line 82) and for the first
-non-empty line under Type (line 181); nothing checks that the body follows
-that exact shape.
+still marked "(needs review)" keeps the issue not ready.  Only a trailing
+marker counts (src/shared/scripts/gi-ready.py module docstring), and the Type
+value is the first non-empty line under the Type heading.
 
-STATUS: COUNTEREXAMPLE (the code does what its docstring says; the unenforced
-assumption is that every writer of the marker uses the exact shape).  Each of
-these is answered ready: true:
+Relied on at: gi-ready.py MARKER_RE, which ignores punctuation and closing
+emphasis after the marker, and _sections, which skips an HTML comment line, so
+a template hint above the Type value does not take its place; readiness drops
+same-line comments from the Type value as it does from a criterion.
+
+STATUS: FIXED (regression test).  Each of these must be not ready:
   1. "- [ ] A (needs review)."          trailing full stop
   2. "- [ ] A *(needs review)*"         marker in emphasis
   3. Type value on the second line, after an HTML comment line
-The bundled templates write "{criterion} {confidence}" with nothing after it,
-so tool-written issues are not affected; hand-edited ones are.
-Exit 1 = reproduced.
+  4. Type value followed by an inline HTML comment
+The bundled templates write "{criterion} {confidence}" with nothing after it;
+these are the hand-edited shapes.  This runs the real CLI on each.
+Exit 0 = every variant is not ready; exit 1 = one was judged ready.
 """
 
 import importlib.util
@@ -69,6 +71,8 @@ BODIES = (
     ("marker in emphasis", "## Acceptance Criteria\n\n- [ ] A *(needs review)*\n"),
     ("Type marker on the second line",
      "## Type\n\n<!-- bug | feature | improvement -->\nbug (needs review)\n\n## Acceptance Criteria\n\n- [ ] A\n"),
+    ("Type marker before an inline comment",
+     "## Type\n\nbug (needs review) <!-- bug | feature | improvement -->\n\n## Acceptance Criteria\n\n- [ ] A\n"),
 )
 
 
@@ -87,7 +91,7 @@ def main():
     if wrong:
         print("COUNTEREXAMPLE: ready: true with a visible (needs review):", wrong)
         return 1
-    print("claim holds")
+    print("FIXED: a marker followed by punctuation or emphasis, or below a comment, keeps the issue not ready")
     return 0
 
 

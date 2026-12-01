@@ -1,24 +1,28 @@
 #!/usr/bin/env python3
 r"""INVARIANT (gi-ready): an issue is reported ready only when no criterion that a
 Markdown reader sees ends with "(needs review)" -- "fenced code [is] never
-read" (src/shared/scripts/gi-ready.py:12-14) is safe only if the script and
-GitHub agree on where a fence starts and ends.
+read" (src/shared/scripts/gi-ready.py module docstring) is safe only if the
+script and GitHub agree on where a fence starts and ends.
 
-Relied on at: gi-ready.py:78 and 97-103.  FENCE_RE toggles one boolean on every
-line that starts with three backticks or tildes; CommonMark closes a fence only
-with the same character and at least the opening length, and a backtick fence
-line cannot carry a backtick in its info string.
+Relied on at: gi-ready.py _sections, which follows CommonMark: a fence opens on
+a run of three or more backticks or tildes (a backtick opener's info string
+holds no backtick) and closes only on a run of the same character at least as
+long, with nothing after it.  An HTML comment block (a line starting "<!--")
+is skipped through the first line holding "-->" (the opener's own line
+included), and a "<!--" inside a code span opens nothing.
 
-STATUS: COUNTEREXAMPLE.  In each body below GitHub renders "B (needs review)"
-as a normal list item under Acceptance Criteria, and the script answers
-ready: true:
+STATUS: FIXED (regression test).  Each body below shows GitHub's reader
+"B (needs review)" as a normal list item under Acceptance Criteria; a stray
+fence or comment toggle would leave the script "inside" for the rest of the
+body and answer ready: true:
   1. a four-backtick block that quotes a single three-backtick fence line
      (how one shows "start your block with ...js" inside Markdown);
   2. a paragraph that starts with an inline triple-backtick code span;
-  3. a tilde line inside a backtick fence.
-The stray toggle leaves the script "inside a fence" for the rest of the body,
-so the marked criterion is skipped.  /auto-pilot then resolves an issue the
-readiness rule says a person has not confirmed.  Exit 1 = reproduced.
+  3. a tilde line inside a backtick fence;
+  4. a paragraph that starts with "<!--" inside a code span;
+  5. a "<!-->" line, a whole comment that closes on its own opener.
+This runs the real CLI on each and requires ready: false.
+Exit 0 = every body is not ready; exit 1 = one was judged ready.
 """
 
 import importlib.util
@@ -77,6 +81,8 @@ BODIES = (
      HEAD + T4 + "md\nStart the block with:\n" + T3 + "js\n" + T4 + "\n" + TAIL),
     ("paragraph starting with an inline triple-backtick span", HEAD + T3 + "make test" + T3 + " passes\n" + TAIL),
     ("tilde line inside a backtick fence", HEAD + T3 + "\n~~~\n" + T3 + "\n" + TAIL),
+    ("comment opener inside a code span", HEAD + chr(96) + "<!--" + chr(96) + " opens an HTML comment\n" + TAIL),
+    ("comment that closes on its own opener", HEAD + "<!-->\n" + TAIL),
 )
 
 
@@ -97,7 +103,7 @@ def main():
             if label in wrong:
                 print("  --- %s ---\n%s" % (label, body))
         return 1
-    print("claim holds")
+    print("FIXED: fences and comments open and close as GitHub renders them, so no visible marker is skipped")
     return 0
 
 
