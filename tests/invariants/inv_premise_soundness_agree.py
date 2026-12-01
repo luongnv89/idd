@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""COMPANION to inv_premise_soundness.smt2 (gi-premise.py decide, lines 113-173).
+"""COMPANION to inv_premise_soundness.smt2 (gi-premise.py decide, lines 125-184).
 It (1) runs z3 on the .smt2 file and requires "unsat", and (2) checks that the SMT
-transcription (shared / latest / failed_before / acc / blocked) computes the same blocked,
+transcription (shared / bp / failed_before / acc / blocked) computes the same blocked,
 blocking_premises and accepted_revisions as the REAL decide() on every ledger of a bounded
 family, so the model is tied to the code and not only to my reading of it.
 STATUS: supporting evidence for a PROVED row; part (2) is bounded and NOT a proof by itself.
@@ -69,19 +69,22 @@ def revision(target, after, new, text_ok, diag_ok):
 
 def model(failures, revs):
     """The .smt2 definitions, transcribed 1:1."""
-    counts, latest = {}, {}
-    for cycle, pid in failures:
-        counts[pid] = counts.get(pid, 0) + 1
-        latest[pid] = max(latest.get(pid, cycle), cycle)
-    shared = sorted(p for p, n in counts.items() if n >= 2)
-    accepted, reset = [], set()
+    def bp(p, c):  # another failure under p at or before a failure under p at cycle c
+        return any(i != j and failures[i][1] == p == failures[j][1] and failures[i][0] == c
+                   and failures[j][0] <= c
+                   for i in range(len(failures)) for j in range(len(failures)))
+
+    pids = {pid for _, pid in failures}
+    shared = sorted(p for p in pids if sum(pid == p for _, pid in failures) >= 2)
+    accepted, covered = [], set()
     for target, after, new, text_ok, diag_ok in revs:
         infb = any((after is None or cycle <= after) and pid == new for cycle, pid in failures)
-        if (target in shared and after is not None and after == latest[target] and new != ""
+        if (target in shared and after is not None and bp(target, after) and new != ""
                 and not infb and text_ok and diag_ok):
             accepted.append(new)
-            reset.add(target)
-    blocking = [p for p in shared if p not in reset]
+            covered.add((target, after))
+    blocking = [p for p in shared
+                if any(bp(p, c) and (p, c) not in covered for c, _ in failures)]
     return bool(blocking), blocking, accepted
 
 
