@@ -4,7 +4,7 @@ Rules the shared scripts rely on without enforcing them, each one either proved,
 concrete input, or left unresolved. Every row names a file in this directory that re-runs the
 evidence against the real code.
 
-100 invariants: 23 proved, 63 fixed, 1 refuted, 13 unresolved (audited at 3732b4c, 2026-12-01; line numbers are as of that commit).
+117 invariants: 23 proved, 81 fixed, 13 unresolved (audited at 3732b4c, 2026-12-01; line numbers are as of that commit).
 
 ## Statuses
 
@@ -73,8 +73,8 @@ Locations are relative to `src/shared/scripts/` unless the row says otherwise.
 
 | Invariant | Location | Status | Artifact | Proof or counterexample | Consequence |
 |---|---|---|---|---|---|
-| Block lifts only on a clean-rerun revision at the latest failure cycle, with a new premise id | 113-173 | PROVED | `inv_premise_soundness.smt2`, `inv_premise_soundness_agree.py` | z3 `unsat` for unbounded ledgers; model matches real `decide()` on 66,563 ledgers |  |
-| Appending a failure never unblocks | 134, 150-151 | COUNTEREXAMPLE | `inv_premise_append_failure_monotone.py` | A pre-dated revision (`after_cycle` 3) becomes valid when a third failure lands on cycle 3 | **Gate fails open** |
+| Block lifts only when every block point (each failure under a shared premise but the earliest) has a clean-rerun revision at its cycle, with a new premise id; appending a failure never unblocks (C6) | 125-184 | PROVED | `inv_premise_soundness.smt2`, `inv_premise_soundness_agree.py` | z3 `unsat` for unbounded ledgers, C1-C6; model matches real `decide()` on 66,563 ledgers |  |
+| Appending a failure never unblocks | 137-147, 158-178 | FIXED | `inv_premise_append_failure_monotone.py` | A pre-dated revision (`after_cycle` 3) became valid when a third failure landed on cycle 3 | Gate failed open; now block point 2 still needs its own revision |
 | gi-premise never exits 1 | 190-200 | FIXED | `inv_premise_no_exit_1.py` | 200,000 nested `[` raises `RecursionError` | Traceback instead of exit 3; caller reads it as "script unavailable" |
 | The ledger parser never loses a failure | 116-121, 191 | FIXED | `inv_premise_duplicate_key.py` | A repeated `"failures"` key: the last one wins | **Gate fails open on a malformed ledger** |
 
@@ -108,7 +108,7 @@ Locations are relative to `src/shared/scripts/` unless the row says otherwise.
 | Invariant | Location | Status | Artifact | Proof or counterexample | Consequence |
 |---|---|---|---|---|---|
 | Accepted integers lie in the documented range; lists hold strings | 663-679, 705-711 | FIXED | `inv_config_documented_ranges.py` | `review.confidence_threshold: 1000` and seven more | Exit 0; at 1000 no review finding can reach the threshold |
-| An invalid guarded value is always exit 3; a schema-documented config resolves | 469-474 vs 730-790 | FIXED | `inv_config_parse_before_guard.py` | `traceability_exempt_labels: []`; bad `merge_method` plus one comment | Exit 4 (degrade to hand-read) instead of 0 or 3; guards never run |
+| An invalid guarded value is always exit 3; a schema-documented config resolves (for YAML the parser reads: without PyYAML, YAML the fallback parser cannot read stays exit 4, by decision) | 469-474 vs 730-790 | FIXED | `inv_config_parse_before_guard.py` | `traceability_exempt_labels: []`; bad `merge_method` plus one comment | Exit 4 (degrade to hand-read) instead of 0 or 3; guards never run |
 | Each key is given once, where it appears | 272-314 | FIXED | `inv_config_duplicate_keys.py` | Duplicate key, duplicate section, child under a scalar, valueless key | Last value wins with no warning: `auto_merge: false` then `true` resolves to `true` |
 | Exit status is one of 0, 2, 3, 4 | 263-264, 955-970 | FIXED | `inv_config_exit_contract.py` | 4301-digit integer | Traceback, exit 1 |
 | A value passing a shape guard holds only allow-listed characters, no leading `-`, bounded length | 185-223 | PROVED | `inv_config_shape_guards.py` | Regex structure check plus enumeration of all 1,114,112 code points | Guarded values cannot break out of a command line |
@@ -235,6 +235,32 @@ Locations are relative to `src/shared/scripts/` unless the row says otherwise.
 | Confirmed worktree removal deletes only what the user was shown | 233-254, 273-285 | FIXED | `inv_gi-postmerge_confirmation_digest_scope.py` | listed file rewritten after confirmation → removed | Late content deleted; digest covers names only |
 | "This script never exits 1" | 144-150, 233 | FIXED | `inv_gi-postmerge_never_exits_1.py` | non-UTF-8 path in a worktree → `UnicodeDecodeError` | Cleanup dies with an unclassified code |
 | Unmerged PR and `--dry-run` change nothing; unmerged-commit and untracked guards hold | 343-346 and each dry_run guard | UNRESOLVED | `inv_gi-postmerge_unmerged_and_dry_run_touch_nothing.py` | 5 scenarios, 28 real runs, state fingerprint compared |  |
+
+
+## Hostile input, all scripts
+
+A sweep fed every shared script deep, huge, surrogate, wrongly typed and NUL-bearing input. Each row
+below guards the cases that exited 1 or hung; the file requires the exact documented exit code.
+
+| Invariant | Location | Status | Artifact | Proof or counterexample | Consequence |
+|---|---|---|---|---|---|
+| gi-ready: unparsable stdin is exit 4 | gi-ready.py `main` | FIXED | `inv_gi-ready_hostile_input_exit.py` | 200,000 nested `[` or a 5000-digit int on stdin | Traceback (exit 1) instead of the documented degrade |
+| gi-dup-score never exits 1 | gi-dup-score.py `read_request`, `load_issue_file`, backlog load | FIXED | `inv_gi-dup-score_hostile_input_exit.py` | deep, huge or non-UTF-8 JSON; a lone surrogate in a backlog row; `number: {}` | Dedup crashed on one hostile backlog row |
+| gi-plan-map: invalid input is exit 3 | gi-plan-map.py `load` | FIXED | `inv_gi-plan-map_hostile_input_exit.py` | deep or huge JSON; a lone surrogate in any rendered string | Exit 1, or a corrupt plan map under the C locale |
+| gi-plan never exits 1 | gi-plan.py `_json`, check labels | FIXED | `inv_gi-plan_hostile_input_exit.py` | deep JSON; a surrogate `body`; an unhashable label | Plan or claim check crashed instead of exit 3 |
+| gi-ratelimit has no exit 1 on hostile input | gi-ratelimit.py `_parse_json`, `--max-minutes` | FIXED | `inv_gi-ratelimit_hostile_input_exit.py` | deep or huge `--verdict` stdin; `--max-minutes` of 4299 nines | Traceback instead of exit 3 |
+| gi-route never exits 1 | gi-route.py judge stdin | FIXED | `inv_gi-route_hostile_input_exit.py` | 200,000 nested `[` | Traceback instead of exit 3 |
+| gi-issue maps hostile number, `--repo` and JSON to 3/4; a deep cache entry is a miss | gi-issue.py `main`, `cache_path`, `read_cache`, `fetch` | FIXED | `inv_gi-issue_hostile_input_exit.py` | 5000-digit number; deep or huge gh output; deep cache entry; non-UTF-8 `--repo` | Exit 1, reachable from a number gi-deps prints |
+| gi-backlog: non-UTF-8 `--repo` is exit 3; a deep snapshot is no snapshot | gi-backlog.py `snapshot_path`, `read_snapshot` | FIXED | `inv_gi-backlog_hostile_input_exit.py` | non-UTF-8 `--repo`; `--status` on a 200,000-deep snapshot | Exit 1 |
+| gi-gh: non-UTF-8 gh output is exit 4 in every consumer; `parse_json` is linear | gi-gh.py `run_gh`, `parse_json` | FIXED | `inv_gi-gh_hostile_input_exit.py` | non-UTF-8 bytes through five consumers; 200,000 lines starting `[` | Exit 1; a hang |
+| gi-branch maps a hostile number and gh labels to 3/4 | gi-branch.py `main`, `fetch_issue` | FIXED | `inv_gi-branch_hostile_input_exit.py` | 5000-digit number; deep or huge gh output; non-list labels | Exit 1 |
+| gi-ci-wait maps a huge PR number and deep gh JSON to 3/4 | gi-ci-wait.py `main`, `poll_once` | FIXED | `inv_gi-ci-wait_hostile_input_exit.py` | 5000-digit PR; deep or huge gh output | Exit 1 |
+| gi-postmerge refuses unusable PR records with exit 4 | gi-postmerge.py `fetch_pr` | FIXED | `inv_gi-postmerge_hostile_input_exit.py` | deep gh output; a branch name with a lone surrogate or NUL | Exit 1 |
+| gi-stats prints an exit-0 report whatever the run log or gh pages hold | gi-stats.py `load_run_rows`, `_gh_page`, medians; idd-lint.py `load_run_rows` | FIXED | `inv_gi-stats_hostile_input_exit.py` | deep or 5000-digit run-log line, object outcome, huge counters, raw U+2028, deep gh page, object `number` | Stats run degraded to a hand count |
+| gi-model-cache never exits 1 on a validated document or config value | gi-model-cache.py `costs_by_name`, `_parse_scalar` | FIXED | `inv_gi-model-cache_hostile_input_exit.py` | `providers.*.models` = 1.5 or true; 5000-digit `cache_ttl_days` | Model suggestions off with no documented reason |
+| gi-stack-detect: bad `--rules` is exit 3, anything else exit 0 | gi-stack-detect.py `load_rules`, `load_json`, `load_toml` | FIXED | `inv_gi-stack-detect_hostile_input_exit.py` | deep or 5000-digit `--rules`, null table, deep manifest files | /init-idd read a crash as a degrade |
+| gi-recipe never exits 1; a bad recipe is exit 3 with nothing launched | gi-recipe.py `load_recipe`, `validate`, `_read_changed` | FIXED | `inv_gi-recipe_hostile_input_exit.py` | deep or non-UTF-8 recipe; NUL or surrogate in argv or URLs; non-UTF-8 `--changed` | Verification step crashed instead of stopping |
+| gi-triage-graph: hostile input is exit 3, never 1 and never misread | gi-triage-graph.py `normalize_issues`, `_parse_scalar` | FIXED | `inv_gi-triage-graph_hostile_input_exit.py` | `needs_clarification` of `"true"`, `"yes"`, `1` or `null`; 5000-digit `triage.*` config value | An unclear issue ranked as ready; a bad config crashed triage |
 
 ## scripts/build
 
