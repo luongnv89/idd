@@ -1,36 +1,28 @@
 #!/usr/bin/env python3
 r"""INVARIANT: --failure-streak never reports a streak (let alone quarantine: true)
-from evidence it did not fully read: "printed anyway so a caller that ignores
-the exit code still cannot quarantine an issue on evidence it never read"
-(docstring lines 52-55); "An exit-4 caller ... must land on 'no streak', never
-on a stale or invented one" (main, lines 823-824).
+from evidence it did not fully read: the fail-open line (exit 4, streak 0) is
+printed so a caller that ignores the exit code still cannot quarantine an issue
+on evidence it never read.
 
-RELIED ON AT: src/shared/scripts/gi-runlog.py:588-596 read_log_lines(): a window
-component (a segment or the ACTIVE log) that cannot be opened or decoded is
-skipped, and readable is true "when any component was read". failure_streak
-(691-693) then counts over whatever was left, with exit 0.
+THE RULE: read_log_lines in src/shared/scripts/gi-runlog.py reports the window
+unreadable when any segment or the active log exists but cannot be opened or
+decoded, so failure_streak answers streak 0 with exit 4. A missing component
+(the active log right after a rotation) is skipped, not unreadable. It used to
+skip the unreadable component and count over what was left, with exit 0.
 
-STATUS: COUNTEREXAMPLE.
-Minimal trace: three failed records for issue 7 are rotated into a segment; the
+STATUS: COUNTEREXAMPLE, now a regression test.
+Original trace: three failed records for issue 7 are rotated into a segment; the
 active log then receives a success for issue 7 followed by one undecodable byte
-(0xFF) -- a torn write, a bad sector, or a manual edit. read_text() rejects the
-whole active file.
-Observed: {"mode":"failure_streak","issue":7,"streak":3,"threshold":3,
-           "quarantine":true}, exit 0, no warning.
-Expected: streak 0 / exit 4 (the newest evidence was not read), or the streak 0
-the readable success implies.
-By the same skip (lines 591-595) an unreadable or undecodable MIDDLE segment that
-holds the success would let the failures on both sides be concatenated; that
-variant is a reading of the code and is NOT separately reproduced here.
+(0xFF). It used to print streak 3, quarantine true, exit 0.
 
-CONSEQUENCE: /auto-pilot applies the quarantine label to an issue whose latest
-run succeeded -- the durable state the soft counter was designed never to set on
-unread evidence. Reachability: needs one damaged or unreadable window component;
-gi-runlog itself never writes invalid UTF-8 (a lone surrogate fails before the
-write), so the damage must come from outside (crash mid-write, disk, an editor,
-or the documented prose fallback that appends to runs.jsonl by hand).
+WHAT THIS CHECKS:
+  1. The original trace -> streak 0 (exit 4, or exit 0 with streak 0).
+  2. The same failures on both sides of an undecodable MIDDLE segment that holds
+     the success -> streak 0, exit 4.
+  3. Segments readable, active log missing after a rotation -> exit 0 and the
+     streak the segments hold (a missing active log is not a partial read).
 
-Exit 0 = no stale streak; exit 1 = counterexample reproduced.
+Exit 0 = no stale streak; exit 1 = the rule is broken.
 """
 
 import importlib.util
@@ -74,7 +66,7 @@ def last_line(text):
 
 import json
 import tempfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 rl = load("gi-runlog")
@@ -87,6 +79,11 @@ def line(second, outcome):
          "pr": None, "ts": f"2026-01-01T00:00:0{second}Z"}))
 
 
+def streak_of(log):
+    code, out, err = cli("gi-runlog", ["--failure-streak", "7", "--path", str(log)])
+    return code, json.loads(out)["streak"], out.strip(), err.strip()
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="inv-runlog-") as workdir:
         log = Path(workdir) / "runs.jsonl"
@@ -96,15 +93,45 @@ def main():
         rl.append_line(log, line(4, "success"))
         with open(log, "ab") as handle:
             handle.write(b"\xff\n")
-        code, out, err = cli("gi-runlog", ["--failure-streak", "7", "--path", str(log)])
+        code, streak, out, err = streak_of(log)
     print("log: segment = failed, failed, failed | active = success + one 0xFF byte")
-    print(f"--failure-streak 7: exit={code} stdout={out.strip()} stderr={err.strip()!r}")
-    verdict = json.loads(out)
-    if verdict["streak"] != 0 and code == 0:
-        print("COUNTEREXAMPLE: a streak was reported with exit 0 although the newest "
-              "component (holding a success) was never read; expected streak 0 or exit 4")
+    print(f"--failure-streak 7: exit={code} stdout={out} stderr={err!r}")
+    stale = streak != 0
+
+    with tempfile.TemporaryDirectory(prefix="inv-runlog-") as workdir:
+        log = Path(workdir) / "runs.jsonl"
+        for second, outcome, damage in ((1, "failed", False), (2, "failed", False),
+                                        (3, "success", True), (4, "failed", False),
+                                        (5, "failed", False)):
+            rl.append_line(log, line(second, outcome))
+            if damage:
+                with open(log, "ab") as handle:
+                    handle.write(b"\xff\n")
+            if second in (2, 3):
+                rl.rotate_log(log, now=NOW + timedelta(seconds=second))
+        mid_code, mid_streak, mid_out, _ = streak_of(log)
+    print("log: segment = failed, failed | segment = success + 0xFF | active = failed, failed")
+    print(f"--failure-streak 7: exit={mid_code} stdout={mid_out}   (expected streak 0, exit 4)")
+    middle_stale = mid_streak != 0 or mid_code != 4
+
+    with tempfile.TemporaryDirectory(prefix="inv-runlog-") as workdir:
+        log = Path(workdir) / "runs.jsonl"
+        for second in (1, 2, 3):
+            rl.append_line(log, line(second, "failed"))
+        rl.rotate_log(log, now=NOW)
+        gone_code, gone_streak, gone_out, _ = streak_of(log)
+    print("log: segment = failed, failed, failed | active log missing")
+    print(f"--failure-streak 7: exit={gone_code} stdout={gone_out}   (expected streak 3, exit 0)")
+    missing_misread = gone_code != 0 or gone_streak != 3
+
+    if stale or middle_stale:
+        print("COUNTEREXAMPLE: a streak was reported although a component of the window "
+              "was never read; expected streak 0 and exit 4")
         return 1
-    print("holds for this probe")
+    if missing_misread:
+        print("COUNTEREXAMPLE: a missing active log was treated as an unreadable one")
+        return 1
+    print("FIXED: a window component that cannot be read gives streak 0 and exit 4, never a stale streak")
     return 0
 
 

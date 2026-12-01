@@ -1,35 +1,31 @@
 #!/usr/bin/env python3
-r"""INVARIANT: rotation never loses records: "Same-second collisions get a numeric
--N suffix rather than clobbering" (rotate_log docstring, lines 623-625), and the
-unlocked --append race is benign -- "a lost race just appends to the segment
-instead of the fresh log" (main, lines 887-890).
+r"""INVARIANT: rotation never loses records: same-second collisions get a numeric
+-N suffix rather than clobbering, and the unlocked --append race is benign --
+a writer that loses it rotates the fresh log or appends to it.
 
-RELIED ON AT: src/shared/scripts/gi-runlog.py:630-633
-    while target.exists(): ...      # check
-    path.rename(target)             # act -- os.rename REPLACES an existing target
-The check and the rename are not atomic, and plain --append takes no lock
-(only --append-once does, line 520).
+THE RULE: rotate_log in src/shared/scripts/gi-runlog.py claims the segment name
+with an exclusive create (O_CREAT | O_EXCL) before it renames, so its rename only
+ever replaces its own empty placeholder. Checking target.exists() and then
+renaming was not atomic, and os.rename replaces an existing target: a segment
+another writer rotated between the check and the rename was overwritten.
 
-STATUS: COUNTEREXAMPLE (deterministic two-process interleaving, replayed in one
-process: process A's whole rotate+append is run at the instant between process
-B's target.exists() check and B's rename, by hooking Path.rename for exactly
-that one call; every step executed is the real rotate_log / append_line).
+STATUS: COUNTEREXAMPLE, now a regression test (deterministic two-process
+interleaving, replayed in one process: process A's whole rotate+append is run at
+the instant between process B's choice of a segment name and B's rename, by
+hooking Path.rename for exactly that one call; every step executed is the real
+rotate_log / append_line).
 Trace: the active log holds 5 records and is due for rotation.
-  B: rotation due; target "runs-<stamp>.jsonl" does not exist      (line 630)
-  A: rotate_log -> the 5 records move to runs-<stamp>.jsonl; A appends record 8
-  B: path.rename(target)  -> renames A's fresh 1-record log OVER the segment
+  B: rotation due; B picks segment name "runs-<stamp>.jsonl"
+  A: rotate_log -> the 5 records move to a segment; A appends record 8
+  B: path.rename(target) -> renames A's fresh 1-record log to B's segment name
   B: appends record 9
-Observed: files = [runs-20260101T000000Z.jsonl, runs.jsonl]; surviving records
-          = [8, 9]; the 5 original records are gone.
-Expected: all 7 records still on disk.
+This used to leave records [8, 9] only: the 5 original records were gone.
 
-CONSEQUENCE: silent loss of up to a whole segment (default up to 1 MiB of run
-history: /idd-doctor metrics, failure streaks, append-once dedup scope).
-Reachability: two unlocked --append writers (or one --append and one
---append-once) hitting the rotation threshold within the same second; narrow
-window, but parallel resolver lanes each end with an --append.
+WHAT THIS CHECKS: the hook fired (the race was replayed), and all 7 records are
+still on disk. It does not check read order: under this race the two same-second
+segments can hold their records out of append order.
 
-Exit 0 = every record survived; exit 1 = counterexample reproduced.
+Exit 0 = every record survived; exit 1 = the rule is broken.
 """
 
 import importlib.util
@@ -119,15 +115,19 @@ def main():
         for path in sorted(log.parent.iterdir()):
             for raw in path.read_text(encoding="utf-8").splitlines():
                 surviving.append(int(json.loads(raw)["ts"][-2]))
+    print("race replayed    :", bool(fired))
     print("records written  :", written)
     print("files on disk    :", files)
     print("records surviving:", sorted(surviving))
     lost = sorted(set(written) - set(surviving))
+    if not fired:
+        print("COUNTEREXAMPLE: the interleaving was not replayed (Path.rename never called)")
+        return 1
     if lost:
         print(f"COUNTEREXAMPLE: {len(lost)} record(s) lost by the rotation race: {lost} "
               "(expected every written record on disk)")
         return 1
-    print("holds for this interleaving")
+    print("FIXED: a rotation race never overwrites a segment; every record survived")
     return 0
 
 
