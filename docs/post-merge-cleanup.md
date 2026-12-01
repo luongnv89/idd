@@ -15,7 +15,7 @@ Run the bundled `gi-postmerge` helper with `--pr {N}` from anywhere in the repos
 | exit 3 | invalid `--pr`; fix the call |
 | exit 4, or no `python3` | run the manual procedure (a mid-run git failure may have done a step already) |
 
-`--dry-run` reports the plan and changes nothing. `--delete-remote` also deletes a remote head branch gh left behind at the merged head; pass it only after this skill's own `gh pr merge --delete-branch` exited non-zero on a PR that reads `MERGED`. `--remove-worktree PATH=DIGEST` re-probes that worktree and refuses a changed file list, tracked changes, a lock or an operation in progress. When `cwd_removed` is `true`, `cd` to `main_worktree` before the next command.
+`--dry-run` reports the plan and changes nothing. `--delete-remote` also deletes a remote head branch gh left behind at the merged head; pass it only after this skill's own `gh pr merge --delete-branch` exited non-zero on a PR that reads `MERGED`. `--remove-worktree PATH=DIGEST` re-probes that worktree and refuses a changed file list or file content, tracked changes, a lock or an operation in progress. When `cwd_removed` is `true`, `cd` to `main_worktree` before the next command.
 
 ## Guarantees (both paths)
 

@@ -1,35 +1,28 @@
 #!/usr/bin/env python3
 r"""INVARIANT: after the user confirmed a worktree removal (--remove-worktree
-PATH=DIGEST), the forced removal deletes only what the user was shown; anything
-that changed in the worktree's untracked/ignored content since then makes the
-digest differ and the removal is refused ("Only the untracked/ignored files the
-user was shown may be lost", _remove_confirmed docstring, lines 651-653; "a
-file that appeared after the user answered is never deleted unseen", lines 54-55).
+PATH=DIGEST), the forced removal deletes only what the user was shown. Any change
+to the worktree's untracked/ignored entries since then -- a new file, or new
+content in a file already listed -- makes the digest differ, and the removal is
+refused; an unchanged worktree is removed.
 
-RELIED ON AT: src/shared/scripts/gi-postmerge.py:273-285 file_digest() hashes the
-sorted file NAMES reported by "git status --porcelain -z --untracked-files=all
---ignored" (lines 233-254). Content is folded in only for a nested repository
-(its HEAD and status, lines 280-284).
+RELIED ON AT: src/shared/scripts/gi-postmerge.py, file_digest() and
+_fold_contents(): the digest covers the sorted names that "git status --porcelain
+-z --untracked-files=all --ignored" lists AND what each listed entry holds (a
+regular file's bytes, a symlink's target, a directory's tree); an entry that
+cannot be read gives a digest no later run repeats. _remove_confirmed() compares
+the fresh digest with the confirmed one before "git worktree remove --force".
 
-STATUS: COUNTEREXAMPLE for the content half; the "appeared" half held in every
-probe (bounded evidence, not a proof).
-Real git + the real script + a stub gh, in a temp sandbox:
-  control A  new untracked file after confirmation          -> refused (digest changed)  OK
-  control B  new file inside an ignored directory            -> refused (digest changed)  OK
-  probe   C  an already-listed untracked file is REWRITTEN with new content after
-             the confirmation (same name)
-Observed (C): digest unchanged, action "removed", the worktree and the rewritten
-              file are deleted.
-Expected (C): refused -- what is deleted is no longer what the user agreed to lose.
+STATUS: REGRESSION TEST (real git, real script, stub gh; temp sandbox).
+  control A  new untracked file after confirmation            -> refused
+  control B  new file inside an ignored directory              -> refused
+  probe   C  an already-listed untracked file is REWRITTEN with new content
+             after the confirmation (same name)                -> refused
+  control D  nothing changes after the confirmation            -> removed
+D pins that the digest is stable over unchanged content, so a refusal in A-C
+comes from the change and not from a digest that never repeats.
 
-CONSEQUENCE: work saved into an already-listed scratch file between the question
-and the removal is deleted without a second prompt. Severity low to moderate: the
-digest is documented as "a fingerprint of the full list" (names), so this is the
-edge of the stated design rather than a slip in it, but the removal is
-irreversible. Reachability: an editor, agent lane or build still writing in the
-worktree during the confirmation round-trip.
-
-Exit 0 = a rewritten file also blocks the removal; exit 1 = counterexample reproduced.
+Exit 0 = the rule holds; exit 1 = a changed worktree was removed, or an
+unchanged one was refused.
 """
 
 import importlib.util
@@ -183,21 +176,33 @@ def rewrite(name):
     return change
 
 
+def unchanged(name):
+    def change(box):
+        return name
+    return change
+
+
 def main():
     control_a = scenario("loose-a.txt", add_file("loose-b.txt"))
     control_b = scenario("cache/a.txt", add_file("cache/b.txt"))
     probe_c = scenario("notes.txt", rewrite("notes.txt"))
+    control_d = scenario("scratch.txt", unchanged("scratch.txt"))
     print("control A (new untracked file)      :", json.dumps(control_a))
     print("control B (new file in ignored dir) :", json.dumps(control_b))
     print("probe   C (listed file rewritten)   :", json.dumps(probe_c))
+    print("control D (nothing changed)         :", json.dumps(control_d))
     if control_a["action"] != "kept" or control_b["action"] != "kept":
-        print("COUNTEREXAMPLE: a file that APPEARED after the confirmation was deleted")
+        print("REGRESSION: a file that APPEARED after the confirmation was deleted")
         return 1
-    if probe_c["action"] == "removed" and not probe_c["changed_file_still_exists"]:
-        print("COUNTEREXAMPLE: content written into a listed file after the confirmation was "
-              "deleted; the digest covers names only (expected: refused)")
+    if probe_c["action"] != "kept" or not probe_c["changed_file_still_exists"]:
+        print("REGRESSION: content written into a listed file after the confirmation was "
+              "deleted (expected: refused)")
         return 1
-    print("holds: every post-confirmation change blocked the removal")
+    if control_d["action"] != "removed" or control_d["changed_file_still_exists"]:
+        print("REGRESSION: an unchanged, confirmed worktree was refused (the digest must repeat)")
+        return 1
+    print("FIXED: a new file or new content in a listed file refuses the confirmed removal; "
+          "an unchanged worktree is removed")
     return 0
 
 
