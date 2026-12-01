@@ -160,9 +160,10 @@ and `valid` (its own output checked against the repository's branch grammar).
 `valid: false` is expected and harmless with a custom `resolve.branch_prefix` —
 a configured prefix is outside the six-prefix grammar by definition.
 
-Exit 3 means the input was unusable — a non-numeric issue number, or an issue
-type with no mapping (extend it with `--type-map 'spike=chore'`). That is a
-stop, not a degrade. Only a missing `python3` or exit 4 degrades: apply the
+Exit 3 means the input was unusable — a non-numeric issue number, an issue
+type with no mapping (extend it with `--type-map 'spike=chore'`), or a custom
+`resolve.branch_prefix` that is not lowercase letters and digits joined by
+single `-` or `/`. That is a stop, not a degrade. Only a missing `python3` or exit 4 degrades: apply the
 rules in `docs/naming-conventions.md` by hand — `"auto"` gives
 `{type}/{N}-{short-description}`, and any other `resolve.branch_prefix` is used
 verbatim as `{configured-prefix}{N}-{short-description}`.

@@ -25,7 +25,10 @@ Two prefix modes, matching `resolve.branch_prefix`:
 
 The second form is a flat name with no `/` component. A configured prefix is a
 literal, and inserting a separator the user did not write would produce a
-different branch than the one they configured.
+different branch than the one they configured. It must be empty or lowercase
+letters and digits in runs joined by single `-` or `/`, optionally ending in
+one, so the name it starts is lowercase and a ref git accepts (never an option
+like `--force-`).
 
 Untrusted input never travels on the command line. Pass `--from-issue` and the
 script reads the title (and, absent `--type`, the type from the labels) straight
@@ -40,8 +43,8 @@ Exit codes
   0  a branch name was derived and printed
   2  usage error
   3  invalid input — a non-numeric issue number, an unknown issue type with no
-     mapping, or a `--max-length` too small to hold the prefix and number
-     (stderr: `✗ gi-branch: <why>`). Stop.
+     mapping, a custom prefix outside the shape above, or a `--max-length` too
+     small to hold the prefix and number (stderr: `✗ gi-branch: <why>`). Stop.
   4  cannot complete — `--from-issue` was given and `gh` is missing or the issue
      cannot be read (stderr: `⚠ gi-branch: <reason>`). Degrade to the six
      derivation steps in the naming conventions document.
@@ -121,6 +124,9 @@ _CDUP_RE = re.compile(r"^(\.\./)*$")
 # exists so a config value never has to travel on a command line.
 _SECTION_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*):\s*$")
 _PREFIX_RE = re.compile(r"^\s+branch_prefix:[ \t]+(.*?)\s*$")
+# A custom prefix starts the branch name, so it must keep it lowercase and a
+# valid ref: no leading "-" (an option to git), no space, "..", "//" or "@{".
+_CUSTOM_PREFIX_RE = re.compile(r"(?:[a-z0-9]+(?:[-/][a-z0-9]+)*[-/]?)?")
 
 
 class InvalidInput(Exception):
@@ -328,6 +334,11 @@ def derive(
             )
         prefix = f"{type_map[key]}/"
     else:
+        if not _CUSTOM_PREFIX_RE.fullmatch(branch_prefix):
+            raise InvalidInput(
+                f"branch prefix {branch_prefix!r} cannot start a branch name — use "
+                "lowercase letters and digits joined by single - or /"
+            )
         prefix = branch_prefix
 
     head = f"{prefix}{number}-"

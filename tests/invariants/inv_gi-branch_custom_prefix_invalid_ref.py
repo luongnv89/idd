@@ -4,32 +4,24 @@ git accepts it as a ref name, and it follows docs/naming-conventions.md
 (lowercase, hyphens, no spaces). The script's reason to exist is that the
 branch is then handed to git unattended by /auto-pilot.
 
-RELIED ON AT: src/shared/scripts/gi-branch.py:330-331 -- a configured
-resolve.branch_prefix other than "auto" is used verbatim ("prefix =
-branch_prefix") with no validation, and line 449 reads it from .idd.yml, which
-the docstring itself calls attacker-controlled ("arrives with a pull request's
-branch", lines 32-36). main() prints the result and returns 0 (lines 463-472);
-the only signal is "valid": false plus a stderr warning worded "(custom prefix)".
+ENFORCED IN: src/shared/scripts/gi-branch.py derive() -- a configured
+resolve.branch_prefix other than "auto" must fullmatch _CUSTOM_PREFIX_RE
+(empty, or lowercase letters and digits joined by single "-" or "/", optionally
+ending in one), else exit 3. The prefix is read from .idd.yml, which the
+docstring calls attacker-controlled ("arrives with a pull request's branch"),
+and /auto-pilot hands the branch to git unattended.
 
-STATUS: COUNTEREXAMPLE.
-Minimal input: a config file containing
+WHAT THE TEST CHECKS: with a config file containing
     resolve:
       branch_prefix: "--force-"
 and: gi-branch.py 42 --title "Add dark mode" --config <that file>
-Observed: exit 0, {"branch": "--force-42-add-dark-mode", ..., "valid": false};
-          git check-ref-format --branch rejects it (it would parse as an option).
-Also exit 0 for branch_prefix "a b;" -> "a b;42-add-dark-mode" (space and ";")
-and for "Issue-" -> "Issue-42-add-dark-mode" (uppercase; git accepts it, the
-naming convention does not).
-Expected: exit 3 for a prefix that cannot start a branch name.
+the script must not exit 0 (it parsed as an option to git). The same holds for
+"a b;" (space and ";") and "Issue-" (uppercase; git accepts it, the naming
+convention does not). The sibling prefixes "issue-" and "team/" pin the other
+side: they must still exit 0 with a name git accepts.
 
-CONSEQUENCE: low to moderate. The JSON carries valid: false, and the callers
-pass the name to git as one quoted argument after "-b", so git rejects it and
-the lane fails rather than running anything; but a consumer that reads only
-".branch" and the exit code gets a name that is not a branch, from a config
-value the script documents as untrusted. Reachability: one line in .idd.yml.
-
-Exit 0 = every emitted branch is a valid ref; exit 1 = counterexample reproduced.
+Exit 0 = every emitted branch is a valid ref and the valid prefixes still
+work; exit 1 = a counterexample.
 """
 
 import importlib.util
@@ -78,7 +70,7 @@ import tempfile
 def main():
     violations = 0
     with tempfile.TemporaryDirectory(prefix="inv-branch-") as workdir:
-        for prefix in ("--force-", "a b;", "Issue-"):
+        for prefix in ("--force-", "a b;", "Issue-", "issue-", "team/"):
             config = os.path.join(workdir, "idd.yml")
             with open(config, "w", encoding="utf-8") as handle:
                 handle.write("resolve:\n  branch_prefix: " + json.dumps(prefix) + "\n")
@@ -93,11 +85,15 @@ def main():
             print(f"    git check-ref-format --branch accepts it: {git_ok}; lowercase/no-space: {conventional}")
             if code == 0 and not (git_ok and conventional):
                 violations += 1
+            if prefix in ("issue-", "team/") and not (code == 0 and git_ok and conventional):
+                print(f"    a valid custom prefix was refused or produced an unusable name")
+                violations += 1
     if violations:
-        print(f"COUNTEREXAMPLE: {violations} of 3 prefixes produced exit 0 with a name that is "
-              "not a valid/conventional branch (expected exit 3)")
+        print(f"COUNTEREXAMPLE: {violations} of 5 prefixes broke the rule (an invalid prefix "
+              "exited 0, or a valid one did not)")
         return 1
-    print("holds for these probes")
+    print("FIXED: an exit-0 branch from a custom prefix is a lowercase name git accepts; "
+          "invalid prefixes are exit 3")
     return 0
 
 

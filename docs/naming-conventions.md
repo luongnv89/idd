@@ -45,7 +45,7 @@ Standard conventions for naming branches, commits, pull requests, and issues acr
 5. Trim leading and trailing hyphens
 6. Truncate to keep the total branch name under 50 characters, cutting on a hyphen boundary so the last word stays whole
 
-**Deriving it deterministically.** A skill that ships the branch-name script — `gi-branch.py`, invoked as `<bundled path> {N} --title "..." --type feature`, with `--prefix`, `--type-map`, and `--max-length` — runs it instead of applying the six steps by hand, and names the bundled path in its own instructions (this document is tool-neutral). It prints `{"branch": "feat/42-add-dark-mode-toggle", ...}` and self-checks `valid` against the branch grammar the repository lint enforces. Exit `3` (non-numeric number, unmapped type) is a stop; if it cannot run, apply the steps above by hand — the rules here are the specification and the script is one implementation of them.
+**Deriving it deterministically.** A skill that ships the branch-name script — `gi-branch.py`, invoked as `<bundled path> {N} --title "..." --type feature`, with `--prefix`, `--type-map`, and `--max-length` — runs it instead of applying the six steps by hand, and names the bundled path in its own instructions (this document is tool-neutral). It prints `{"branch": "feat/42-add-dark-mode-toggle", ...}` and self-checks `valid` against the branch grammar the repository lint enforces. Exit `3` (non-numeric number, unmapped type, a custom prefix outside the shape below) is a stop; if it cannot run, apply the steps above by hand — the rules here are the specification and the script is one implementation of them.
 
 ### Issue Type → Branch Prefix Mapping
 
@@ -74,7 +74,7 @@ If the user has configured `resolve.branch_prefix` in `.idd.yml` to a string oth
 - `branch_prefix: "auto"` (default) → type-based: `fix/42-description`
 - `branch_prefix: "issue-"` → fixed: `issue-42-description`
 
-The prefix is used **verbatim**, then `{N}-{short-description}`. No separator is inserted that the user did not write, so a prefix meant to create a path component must end in one: `"team/"` → `team/42-description`. Custom prefixes fall outside the six-prefix grammar the lint validates — expected, since configuring a prefix is opting out of the default convention.
+The prefix is used **verbatim**, then `{N}-{short-description}`. It must be lowercase letters and digits joined by single `-` or `/`, optionally ending in one; any other prefix (uppercase, a space, a leading `-`) is invalid config and a stop. No separator is inserted that the user did not write, so a prefix meant to create a path component must end in one: `"team/"` → `team/42-description`. Custom prefixes fall outside the six-prefix grammar the lint validates — expected, since configuring a prefix is opting out of the default convention.
 
 ---
 
