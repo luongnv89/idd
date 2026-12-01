@@ -137,8 +137,8 @@ the recorded one and 0g's (`light` < `full`). The recorded cycle is a floor, and
 the cycle in flight when the session died counts as consumed, so a next cycle
 above the ceiling takes Step 4's cap path with no marker. The restored premise
 ledger is failures only, handed to `gi-premise` as `failures` with
-`revisions: []`, so it only adds blocks: a block lifts only on a revision earned
-in this session, its diagnostics rerun. `open_findings` reach the fresh reviewer as hints to
+`revisions: []`, so it only adds blocks: a block lifts only on revisions earned
+in this session (*Premise reset*). `open_findings` reach the fresh reviewer as hints to
 verify, never as verdicts. A missing or unreadable `qa` while the record says
 step 4 or later takes the cap path with the premise gate blocked — the loop
 never restarts at cycle 1.

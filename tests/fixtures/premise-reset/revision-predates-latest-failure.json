@@ -40,6 +40,8 @@
   ],
   "_expect": {
     "blocked": true,
-    "accepted_revisions": []
+    "accepted_revisions": [
+      "R1"
+    ]
   }
 }
