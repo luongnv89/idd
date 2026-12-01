@@ -42,9 +42,9 @@ tests and programmatic callers that can pass arguments without a shell.
 Exit codes
   0  a branch name was derived and printed
   2  usage error
-  3  invalid input — a non-numeric issue number, an unknown issue type with no
-     mapping, a custom prefix outside the shape above, or a `--max-length` too
-     small to hold the prefix and number (stderr: `✗ gi-branch: <why>`). Stop.
+  3  invalid input — an issue number that is not 1-18 digits, an unknown issue
+     type with no mapping, a custom prefix outside the shape above, or a
+     `--max-length` too small to hold the prefix and number (stderr: `✗ gi-branch: <why>`). Stop.
   4  cannot complete — `--from-issue` was given and `gh` is missing or the issue
      cannot be read (stderr: `⚠ gi-branch: <reason>`). Degrade to the six
      derivation steps in the naming conventions document.
@@ -245,14 +245,15 @@ def fetch_issue(number: int, repo: str | None) -> tuple[str, list[str]]:
         )
     try:
         loaded = json.loads(proc.stdout)
-    except json.JSONDecodeError as exc:
+    except (ValueError, RecursionError) as exc:
         raise Unavailable(f"gh printed unparsable JSON — {exc}") from exc
     if not isinstance(loaded, dict):
         raise Unavailable("gh issue view did not return a JSON object")
+    raw_labels = loaded.get("labels") or []
+    if not isinstance(raw_labels, list):
+        raise Unavailable("gh issue view returned labels that are not a list")
     labels = [
-        str(item.get("name", ""))
-        for item in loaded.get("labels") or []
-        if isinstance(item, dict)
+        str(item.get("name", "")) for item in raw_labels if isinstance(item, dict)
     ]
     return str(loaded.get("title") or ""), labels
 
@@ -435,10 +436,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        if not args.number.isdecimal():
-            # isdigit() accepts superscripts and other Unicode digits that int()
-            # then rejects, raising out of main() as exit 1 with a traceback.
-            raise InvalidInput(f"issue must be a number, got {args.number!r}")
+        if not args.number.isdecimal() or len(args.number) > 18:
+            # isdigit() accepts superscripts that int() rejects, and int()
+            # refuses more than 4300 digits: either would escape as exit 1.
+            raise InvalidInput(f"issue must be 1-18 digits, got {args.number[:40]!r}")
         if args.max_length < 1:
             raise InvalidInput("--max-length must be >= 1")
         number = int(args.number)
