@@ -26,8 +26,8 @@ plan, writing rebuttals — stays with the agent.
   misspelled `paths` must never read as "no sensitive path".
 
   `observed` is always present. It lists each hit whose class is in
-  OBSERVE_ONLY: such a hit is reported and never enters `reasons`, so it
-  changes neither `sensitive` nor `tier`. Every other hit goes to `reasons`.
+  OBSERVE_ONLY, which is empty, so `observed` is `[]` and every hit —
+  verification-config included — goes to `reasons` and sets the tier.
 
   `diff` is optional: a range `<base>...<head>` whose two sides are each
   non-empty, start with neither `-` nor `.`, use only `[A-Za-z0-9._/-]` and
@@ -227,8 +227,8 @@ VERIFICATION_FILES = frozenset({
 VERIFICATION_PREFIXES = (
     "jest.config.", "vitest.config.", "playwright.config.", ".eslintrc", "eslint.config.", ".nycrc",
 )
-# Classes that are reported in `observed` and kept out of `reasons`.
-OBSERVE_ONLY = frozenset({"verification-config"})
+# Classes that are reported in `observed` and kept out of `reasons` (none).
+OBSERVE_ONLY: frozenset[str] = frozenset()
 # One side of a `diff` range: no leading `-` (an option) or `.`, no `..`.
 RANGE_SIDE = re.compile(r"[A-Za-z0-9_/][A-Za-z0-9._/-]*")
 # The head side is a commit, never a ref name a branch could shadow (#605).
