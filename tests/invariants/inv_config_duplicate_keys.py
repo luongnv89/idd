@@ -5,19 +5,21 @@ value is rejected or reported, never resolved silently ("unsupported YAML
 raises rather than silently producing a wrong value",
 src/shared/scripts/gi-config.py:245-247).
 
-Relied on at: gi-config.py:272-314 (_parse_config_mapping: result[path] = ...
-overwrites, parents are tracked by indent only, a valueless key is recorded as
-a parent and then forgotten).
+Enforced in gi-config.py: the restricted parser raises DuplicateKey (exit 3)
+for a path given twice or a key indented unlike its siblings, and records a
+key with no value and nothing under it as null; with PyYAML, a SafeLoader
+subclass refuses a mapping key given twice (safe_load keeps the last one).
+Silently, a person reading the first occurrence saw auto_merge: false while
+the effective value merged.
 
-STATUS: COUNTEREXAMPLE (restricted parser, i.e. a host without PyYAML).
-  1. review.auto_merge: false ... auto_merge: true  -> true, no warning.
-  2. a second review: section later in the file overrides the first, no warning.
-  3. "max_cycles: 2" followed by a deeper-indented "auto_merge: true" (invalid
-     YAML) is read as review.auto_merge: true.
-  4. "traceability_exempt_labels:" with no value (YAML null) keeps the default
-     ["refactor", "chore"] instead of failing the list type check.
-A person reading the first occurrence sees auto_merge: false; the effective
-value merges.  Exit 1 = reproduced.
+The test runs four files through the CLI and asserts none resolves silently to
+the surprising value:
+  1. review.auto_merge: false ... auto_merge: true;
+  2. a second review: section later in the file;
+  3. "max_cycles: 2" followed by a deeper-indented "auto_merge: true";
+  4. "traceability_exempt_labels:" with no value (YAML null), which kept the
+     default ["refactor", "chore"].
+Exit 0 = each is refused or reported; exit 1 = one resolved silently.
 """
 
 import importlib.util
@@ -91,7 +93,7 @@ def main():
         if silent:
             print("COUNTEREXAMPLE: resolved silently:", silent)
             return 1
-        print("claim holds")
+        print("FIXED: each key is given once, where it appears; duplicates and misindented keys are exit 3")
         return 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

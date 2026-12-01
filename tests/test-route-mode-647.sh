@@ -345,21 +345,14 @@ for schema in "$FULL" "$EXCERPT"; do
         fail "T8.1 $view: questions ${bad_name[$i]} gave exit $rc"
       fi
     done
-    # An empty list has no block-list form (a bare `questions:` sets no key),
-    # so `[]` is a flow list: PyYAML reads it and gi-config refuses it (exit 3
-    # naming the key); the restricted parser cannot read it and gi-config
-    # degrades (exit 4, "without PyYAML") rather than calling the file invalid.
+    # An empty list has no block-list form, so it is the flow list `[]`: PyYAML
+    # and the restricted parser both read it, and gi-config refuses it (exit 3
+    # naming the key).
     rc="$(questions_rc ' []' "$schema" "$py")"
-    if python3 ${py:+"$py"} -c 'import yaml' 2>/dev/null; then
-      if [ "$rc" = 3 ] && grep -qF 'triage.route.questions' "$TMP/perr"; then
-        pass "T8.1 $view: questions [] is exit 3 naming the key"
-      else
-        fail "T8.1 $view: questions [] gave exit $rc"
-      fi
-    elif [ "$rc" = 4 ] && grep -qF 'without PyYAML' "$TMP/perr"; then
-      pass "T8.1 $view: questions [] degrades (exit 4) on the restricted parser"
+    if [ "$rc" = 3 ] && grep -qF 'triage.route.questions' "$TMP/perr"; then
+      pass "T8.1 $view: questions [] is exit 3 naming the key"
     else
-      fail "T8.1 $view: questions [] gave exit $rc on the restricted parser"
+      fail "T8.1 $view: questions [] gave exit $rc"
     fi
     rc="$(questions_rc "$(block 'scope|clarity|criteria|duplicate|size|injection')" "$schema" "$py")"
     [ "$rc" = 0 ] && pass "T8.2 $view: the default six ids are accepted" || fail "T8.2 $view: default ids gave exit $rc"

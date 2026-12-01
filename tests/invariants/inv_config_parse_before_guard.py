@@ -5,21 +5,20 @@ not", src/shared/scripts/gi-config.py:44-45; same wording for the agents,
 compaction, route-prefix and claim-label guards), and a config written the way
 docs/config-schema.md itself documents can be resolved.
 
-Relied on at: gi-config.py:469-474 -- on a host without PyYAML any YAML the
-restricted parser does not model raises Unavailable (exit 4, "degrade") before
-merge() and its guards (lines 730-790) ever run.  Callers treat exit 4 as "read
-.idd.yml by hand" (issue-resolver SKILL.source.md:55), a path with no guard.
+On a host without PyYAML a parse failure in the restricted parser is exit 4
+(degrade, "read .idd.yml by hand", a path with no guard) and happens before
+merge() and its guards run, so the parser must read the syntax the schema
+itself uses.  Enforced in gi-config.py: the restricted parser reads the flow
+list [] and a trailing " # comment" after any scalar.
 
-STATUS: COUNTEREXAMPLE on a host without PyYAML (this one).
-  1. review.traceability_exempt_labels: []   -- the schema's own spelling
-     ("Set to [] to disable label-based exemption", config-schema.md:270) is
-     exit 4, not exit 0.
-  2. review.merge_method: "squash --admin" plus one trailing comment anywhere
-     in the file is exit 4, not exit 3: the parse failure masks the invalid
-     value, and the stop becomes a degrade.
-With PyYAML importable both files load and case 2 is exit 3, so the gate
-depends on an undeclared optional dependency.  Exit 1 = reproduced; exit 0 =
-not reproduced (for example PyYAML is installed).
+The test checks, with whichever parser the interpreter has:
+  1. review.traceability_exempt_labels: []  -- the schema's own spelling ("Set
+     to [] to disable label-based exemption") resolves with exit 0;
+  2. an invalid review.merge_method is exit 3 both alone and beside a line
+     carrying a trailing comment (the comment once turned the stop into exit 4).
+Not covered: YAML the restricted parser still does not model, such as a flow
+list [a, b], is exit 4 without PyYAML even beside an invalid guarded value.
+Exit 0 = held; exit 1 = a case failed.
 """
 
 import importlib.util
@@ -97,7 +96,7 @@ def main():
         if found:
             print("COUNTEREXAMPLE:", "; ".join(found))
             return 1
-        print("claim holds")
+        print("FIXED: the schema's [] resolves and a trailing comment no longer turns the merge_method stop into a degrade")
         return 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

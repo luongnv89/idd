@@ -4,17 +4,19 @@ docs/config-schema.md documents for its key ("Minimum: 50 / Maximum: 100",
 "integer 1..8", "Integers >= 0"), and a key documented as a list of strings
 holds strings.  Skills read these values without re-checking them.
 
-Relied on at: src/shared/scripts/gi-config.py:663-679 (_type_problem checks the
-Python type only) and 705-711; only compaction.threshold.* has a range guard
-(lines 745-756, whose comment at 193-195 says the schema's "Min/Max comments
-are not enforced by the type check").
+Enforced in gi-config.py: documented_rules() reads each key's range and
+"list of strings" rule from the schema's own comments (Minimum / Maximum,
+integer A..B, integers >= N), and merge() refuses a value of the right type
+that breaks it (exit 3).  Out of range, review.confidence_threshold: 1000 let
+no finding reach the threshold, and security.max_file_size_mb: 0 was accepted
+here while gi-secscan refuses it.
 
-STATUS: COUNTEREXAMPLE.  Every value below is printed with exit 0.  The sharpest
-one: review.confidence_threshold: 1000 (documented 50-100, config-schema.md
-lines 191-197) -- no finding can reach that confidence, so the review reports
-nothing.  security.max_file_size_mb: 0 is accepted here and is exit 3 in
-gi-secscan (line 1119), so the two scripts disagree about one file.
-Exit 1 = reproduced.
+The test runs eight out-of-range or wrong-element values through the CLI and
+asserts none exits 0.  Two siblings pin the other side: each key's documented
+default lies inside the range documented_rules() derives for it (so a comment
+read against the wrong key would show), and the boundary values 50 and 100 of
+review.confidence_threshold still resolve.  Exit 0 = held; exit 1 = a
+violation.
 """
 
 import importlib.util
@@ -88,10 +90,25 @@ def main():
             print("%-38s -> exit %d value %-20s (%s) %s" % (key, rc, out.strip(), rule, last_line(err)))
             if rc == 0:
                 accepted.append(key)
-        if accepted:
-            print("COUNTEREXAMPLE: out-of-range or wrong-element values accepted for", accepted)
+        cfg = load("gi-config")
+        rules = cfg.documented_rules(cfg.Path(SCHEMA))
+        defaults = cfg.load_schema(cfg.Path(SCHEMA))[0]
+        outside = [k for k, (lo, hi, strings) in rules.items() if k in defaults and (
+            (isinstance(defaults[k], int) and ((lo is not None and defaults[k] < lo) or (hi is not None and defaults[k] > hi)))
+            or (strings and not all(isinstance(i, str) for i in defaults[k])))]
+        print("documented defaults outside their derived rule:", outside, "(%d rules)" % len(rules))
+        refused = []
+        for edge in (50, 100):
+            with open(os.path.join(tmp, ".idd.yml"), "w") as fh:
+                fh.write("review:\n  confidence_threshold: %d\n" % edge)
+            rc, out, err = cli("gi-config", ["--schema", SCHEMA, "--key", "review.confidence_threshold"], cwd=tmp)
+            print("review.confidence_threshold: %d -> exit %d %s" % (edge, rc, out.strip()))
+            if rc != 0:
+                refused.append(edge)
+        if accepted or outside or refused or not rules:
+            print("COUNTEREXAMPLE: accepted %r, defaults outside %r, in-range refused %r" % (accepted, outside, refused))
             return 1
-        print("claim holds for %d keys" % len(CASES))
+        print("FIXED: accepted integers lie in the documented range and lists of strings hold strings")
         return 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
