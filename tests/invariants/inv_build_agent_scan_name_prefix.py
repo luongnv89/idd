@@ -1,12 +1,18 @@
-"""Suspected live gap in the guard added by fix 00b67cc (#89): FAILS ON CURRENT CODE.
+"""Regression test for the guard added by fix 00b67cc (#89): the agent scan
+accepts a definition only under its own file stem.
 
-The fix's scan of <out>/agents/ aborts on an "agent frontmatter name mismatch",
-because Claude Code registers an agent under its frontmatter name and skills
-spawn it by the file stem. The check is a substring test, so a name that only
-extends the stem (fixer.md declaring `name: fixer-old`) is accepted.
+The build's scan of <out>/agents/ aborts on an "agent frontmatter name
+mismatch", because Claude Code registers an agent under its frontmatter name
+and skills spawn it by the file stem. scripts/build/validation.py
+(_scan_dist_agents) requires the frontmatter to hold exactly one `name:` line
+whose value equals the stem, so a name that only extends the stem (fixer.md
+declaring `name: fixer-old` or `name: fixer2`) is rejected, as is a shorter
+or unrelated name.
 
 Property: the scan accepts a definition exactly when its frontmatter name is
-the file stem; any other name is rejected.
+the file stem; any other name is rejected. Checked on seeded random stems,
+each rendered by the real _render_agent_definition and then rewritten to
+declare a name that extends, truncates or replaces the stem.
 """
 
 import contextlib
@@ -57,4 +63,9 @@ def scan_accepts_a_definition_only_under_its_file_stem(rnd):
         assert not accepted(out_agents), f"scan accepted {stem}.md declaring `name: {declared}`"
 
 
-run()
+try:
+    run()
+except SystemExit as exc:
+    if exc.code == 0:
+        print("FIXED: the agent scan accepts a definition only when its frontmatter name equals the file stem")
+    raise

@@ -253,7 +253,8 @@ def _scan_dist_agents(out_agents: Path) -> None:
         text = _read_text(f)
         if not text.startswith("---\n"):
             _abort(f"agent missing YAML frontmatter: {f.relative_to(out_agents.parent)}")
-        if f"name: {f.stem}" not in text.split("---", 2)[1]:
+        # Exactly one `name:` line, equal to the stem the skills spawn it by.
+        if re.findall(r"^name:[ \t]*(.*?)[ \t]*$", text.split("---", 2)[1], re.M) != [f.stem]:
             _abort(f"agent frontmatter name mismatch: {f.relative_to(out_agents.parent)}")
         if "description:" not in text.split("---", 2)[1]:
             _abort(f"agent missing description: {f.relative_to(out_agents.parent)}")
