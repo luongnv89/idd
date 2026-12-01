@@ -2,18 +2,15 @@
 """INVARIANT (gi-progress.py): exit 3 means "invalid patch -- a forbidden or unknown key, a bad
   value", exit 4 means "cannot complete ... Degrade"; a patch with a bad VALUE is always
   classified 3, never 4.
-RELIED ON AT: src/shared/scripts/gi-progress.py:120-128 (exit-code contract), :461 (effect.kind
-  tested with "in" against a set, which raises TypeError on an unhashable value), :415-417 and
-  :734 (.encode("utf-8") on text that may hold a lone surrogate), :1074-1082 (dispatch).
-STATUS: COUNTEREXAMPLE (low severity).
-MINIMAL INPUTS (--start --skill issue-resolver --number 7):
-  a. {"effect": {"kind": [], "state": "done"}}      -> exit 4 "cannot use 'list' as a set element"
-  b. {"repro": {"test": "<backslash>ud800"}}        -> exit 4 "surrogates not allowed"
+RULE: effect.kind must be a string before it is looked up in the kind set, and _read_patch
+  refuses a patch that cannot be encoded as UTF-8 (a lone surrogate escape) or that is nested
+  deeper than the stack, so both reach the caller as exit 3 and nothing is written.
+STATUS: FIXED (regression test).
+INPUTS (--start --skill issue-resolver --number 7):
+  a. {"effect": {"kind": [], "state": "done"}}
+  b. {"repro": {"test": "<backslash>ud800"}}
   control {"effect": {"kind": "nope", "state": "done"}} -> exit 3
-EXPECTED: exit 3 for a and b.
-CONSEQUENCE: misclassification only -- nothing is written either way, but the caller is told
-  "degrade and carry on" (4) for what is a malformed patch (3), so the bad patch is not
-  surfaced.  Reachable from the documented CLI; needs a wrong JSON type or a malformed escape.
+CHECKS: a and b are exit 3, like the control, and no record file is written.
 """
 import importlib.util
 import json
@@ -62,7 +59,7 @@ print("control: exit", control[0], control[2].strip()[:100])
 print("a unhashable effect.kind: exit", a[0], a[2].strip()[:100])
 print("b lone surrogate        : exit", b[0], b[2].strip()[:100])
 print("record written:", written)
-if control[0] == 3 and (a[0] != 3 or b[0] != 3):
-    print("COUNTEREXAMPLE: an invalid patch value was classified exit 4 (degrade), not 3")
+if not (control[0] == 3 and a[0] == 3 and b[0] == 3 and not written):
+    print("COUNTEREXAMPLE: an invalid patch value was not classified exit 3")
     sys.exit(1)
-print("HOLDS")
+print("FIXED: an unhashable effect.kind and a lone surrogate are exit 3 (invalid patch), never 4")
