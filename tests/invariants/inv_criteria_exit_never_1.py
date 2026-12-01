@@ -3,14 +3,16 @@ r"""INVARIANT (gi-criteria): "this script never stops on agent output" and "neve
 exits 1" (src/shared/scripts/gi-criteria.py:37-38, 46): whatever the judge
 returns, the answer is exit 0 with that criterion unverified.
 
-Relied on at: gi-criteria.py:74-83 (_unreadable recurses once per nesting level
-of a pass row) and main() lines 222-235, which catch InvalidInput and OSError.
+Enforced in gi-criteria.py: _unreadable walks a row with an explicit stack
+instead of recursion, the ignored-row and unknown-status messages and render()
+fall back to a placeholder when a value is nested too deep to print, and a
+stdin too deep for json.loads is exit 3 like any other unparsable stdin.
+verdicts is agent output shaped by an untrusted issue and diff, so the depth is
+reachable.
 
-STATUS: COUNTEREXAMPLE.  A pass row whose evidence is a 1,500-deep nested list
-(3 kB of brackets) parses, then _unreadable overflows Python's recursion limit:
-RecursionError, traceback, exit 1, no stdout.  verdicts is agent output shaped
-by an untrusted issue and diff, so the input is reachable; the result is a
-crash where the contract promises a downgrade.  Exit 1 = reproduced.
+The test sends a pass row whose evidence is a 100- and a 1,500-deep nested list
+(the 1,500-deep one overflowed the recursion limit) and asserts the answer is
+exit 0 or 3, never a traceback.  Exit 0 = held; exit 1 = another exit code.
 """
 
 import importlib.util
@@ -72,7 +74,7 @@ def main():
     if seen[1500] not in (0, 3):
         print("COUNTEREXAMPLE: exit %d on judge output (documented: never 1, never stops)" % seen[1500])
         return 1
-    print("claim holds:", seen)
+    print("FIXED: gi-criteria answers judge output of any nesting depth without exiting 1:", seen)
     return 0
 
 
