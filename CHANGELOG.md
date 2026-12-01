@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Refactoring
+- **issue-resolver, issue-pr-review:** add practice-ci-cd rule D11 for cache-friendly Dockerfile layers (#695). The pack the resolver loads when a change touches `Dockerfile*`, compose files or CI config, and that the reviewer checks such a change against, now says: order steps from least to most often changed, copy only manifests and lockfiles before the dependency install and the rest of the source after it, run `apt-get update` and `install` in one `RUN`, place build args that change every build after the install, keep VCS data, installed dependencies, build output and env files out of the context with `.dockerignore`, and give CI image builds an external cache. Its *Check* flags a `COPY .` or `ADD .` of the whole context above the install step in a changed Dockerfile, and, with Docker available, confirms that a source-only change rebuilds no dependency layer. `docs/decisions/practice-packs.md` lists D11's sources (luongnv89/skills#733 and Docker's build-cache docs). The per-pack byte cap in `tests/test-practice-packs-649.sh` and the ADR's *Filter* rises from 1,900 to 2,600 bytes for every pack, at the maintainer's request. issue-resolver 0.23.0, issue-pr-review 2.12.0. Budgets in `scripts/skill-budgets.json` grow by 679 bytes each for issue-resolver and issue-pr-review, within the 2% release cap.
+
 ## v0.29.0 — 2026-11-25
 
 ### Features

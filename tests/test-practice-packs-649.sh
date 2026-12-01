@@ -50,7 +50,7 @@ lacks() { # lacks <file> <fixed-string> <label>
 
 # pack name → rule-ID prefix
 PACKS="tests:T code:C performance:P security:S frontend:F ci-cd:D cli:L docs:W"
-PACK_BYTE_CAP=1900
+PACK_BYTE_CAP=2600
 
 echo "AC1 — packs ship, every rule is identified and checkable"
 for entry in $PACKS; do

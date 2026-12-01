@@ -22,7 +22,7 @@
 
 ## Filter
 
-A practice was kept only when it applies to code one issue's diff writes in an existing codebase, adds no dependency, tool, hook, service or CI job, is checkable from the diff or one focused command, is not already enforced by the implementer, code reviewer, UI reviewer, bug-verification checkpoint or pre-commit scan, and does not conflict with "follow existing patterns". Each checklist is capped at 1,900 bytes (`tests/test-practice-packs-649.sh`).
+A practice was kept only when it applies to code one issue's diff writes in an existing codebase, adds no dependency, tool, hook, service or CI job, is checkable from the diff or one focused command, is not already enforced by the implementer, code reviewer, UI reviewer, bug-verification checkpoint or pre-commit scan, and does not conflict with "follow existing patterns". Each checklist is capped at 2,600 bytes (`tests/test-practice-packs-649.sh`); the cap was 1,900 until D11 (#695) needed room in `practice-ci-cd.md`.
 
 ## Provenance
 
@@ -119,6 +119,7 @@ Paths are relative to the source repo's `skills/` or `extras/` directory.
 | D8 | devops-pipeline/references/github-actions.md |
 | D9 | devops-pipeline/references/github-actions.md; github-pages-publish/assets/pages-workflow.yml |
 | D10 | devops-pipeline/references/github-actions.md; security-setup/references/templates.md |
+| D11 | devops-pipeline/references/docker-builds.md, github-actions.md; codebase-modernizer/references/dimension-map.md (luongnv89/skills#733, for luongnv89/skills#731, after the `d173ae3` snapshot); Docker docs, read 2026-11-30: [Optimize cache usage](https://docs.docker.com/build/cache/optimize/), [Build cache invalidation](https://docs.docker.com/build/cache/invalidation/), [Building best practices](https://docs.docker.com/build/building/best-practices/), [GitHub Actions cache backend](https://docs.docker.com/build/cache/backends/gha/) |
 
 ### `practice-cli.md`
 
