@@ -1,29 +1,22 @@
 #!/usr/bin/env python3
 r"""INVARIANT: the scorer's output is a function of the SET of items (each carries an
-explicit "index"), not of the order they are listed in: "gi-dup-score owns
-tokens, weights, bands, selection order, and pair direction"
-(src/shared/agents/duplicate-detector.md:68), and every list it emits is sorted.
+explicit "index"), not of the order they are listed in: gi-dup-score owns tokens,
+weights, bands, selection order, and pair direction
+(src/shared/agents/duplicate-detector.md), and every list it emits is sorted.
 
-RELIED ON AT: src/shared/scripts/gi-dup-score.py:681-705. "pair" is
-sorted([left.index, right.index]) and the source item is chosen by score, then
-by the smaller index -- both order-independent -- but "direction" is "forward"
-when the source is the item that came FIRST IN THE LIST (left) and "reverse"
-otherwise.
+RELIED ON AT: src/shared/scripts/gi-dup-score.py main(), batch mode. The internal
+pairs are formed over the items sorted by index, so "pair" is
+[smaller index, larger index] and "direction" is "forward" when the source item
+(chosen by score, then by the smaller index) is pair[0] and "reverse" when it is
+pair[1], whatever order the request listed the items in.
 
-STATUS: COUNTEREXAMPLE (the only order-dependent field found; everything else
-was byte-identical under shuffles, see inv_gi-dup-score_payment_accounting.py).
-Minimal input (mode "batch", backlog file "[]"):
+STATUS: REGRESSION TEST. Input (mode "batch", backlog file "[]"):
   A: items [{"index":1,"title":"login crash mobile"},{"index":2,"title":"login crash mobile"}]
   B: the same two items listed in the other order
-Observed: A -> pair [1,2], item_index 1, match_index 2, direction "forward"
-          B -> pair [1,2], item_index 1, match_index 2, direction "reverse"
-Expected: identical records.
+Checks: A and B give identical batch records (pair [1,2], item_index 1,
+match_index 2, direction "forward").
 
-CONSEQUENCE: low. item_index / match_index stay correct; only a reader that
-interprets "direction" against the (index-sorted) "pair" is told the opposite
-direction when a batch happens to be listed out of index order.
-
-Exit 0 = records identical; exit 1 = counterexample reproduced.
+Exit 0 = records identical; exit 1 = the list order changed a record again.
 """
 
 import importlib.util
@@ -99,9 +92,9 @@ def main():
     print("items in index order   :", [{k: r[k] for k in keys} for r in first])
     print("items in reverse order :", [{k: r[k] for k in keys} for r in second])
     if first != second:
-        print("COUNTEREXAMPLE: the same item set gave different records (expected identical)")
+        print("REGRESSION: the same item set gave different records (expected identical)")
         return 1
-    print("holds for this probe")
+    print("FIXED: the batch records, direction included, do not depend on the order the items are listed in")
     return 0
 
 
