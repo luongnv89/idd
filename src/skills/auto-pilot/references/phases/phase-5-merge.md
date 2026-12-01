@@ -135,8 +135,8 @@ This depends on #8
 
 For each line that matches `(?im)\b(?:depends\s+on|blocked\s+by)\b`, collect **local** issue numbers only; cross-repo references are ignored:
 
-1. **Strip cross-repo tokens** on that line — remove every `\S+/\S+#\d+` match (e.g. `acme/lib#15`) so its trailing digits are never captured.
-2. **Capture bare refs** on the remainder with a negative lookbehind guard: `(?<![\w/])#(\d+)` — this matches `#12` and comma lists (`#12, #15`) but not the `#15` inside `acme/lib#15` if a token was missed.
+1. **Strip cross-repo tokens** on that line — remove every `(?<![\w.#/-])[\w.-]+/[\w.-]+#\d+` match (e.g. `acme/lib#15`, also in `acme/lib#15,#7`) so its trailing digits are never captured.
+2. **Capture bare refs** on the remainder with a negative lookbehind guard: `(?<![\w/])#(\d+)`, plus each `/#M` glued to a captured ref — this matches `#12`, comma lists (`#12, #15`, `#12,#15`) and `#7/#8` (both) but not the `#15` inside `acme/lib#15` if a token was missed.
 
 Feed the body in on **stdin**, never on a command line and never pasted into a
 shell word: an issue body is written by whoever filed the issue, and `/auto-pilot`
