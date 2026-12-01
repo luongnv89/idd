@@ -8,8 +8,8 @@ r"""INVARIANT (score_pair's "structural invariant", module docstring lines 18-22
   Y4  band() is monotone in the score and "low" < medium_threshold <= high_threshold;
   Y5  the CLI output is independent of the order of the backlog file and of the
       items (items carry explicit indexes) -- checked with the batch records'
-      "direction" label masked, because that one field is refuted separately in
-      inv_gi-dup-score_direction_depends_on_list_order.py.
+      "direction" label masked, because that one field has its own regression
+      test, inv_gi-dup-score_direction_depends_on_list_order.py.
 
 RELIED ON AT: src/shared/scripts/gi-dup-score.py:388-460 (score_pair), 583-588
 (band), 656-766 (main's record ordering).
