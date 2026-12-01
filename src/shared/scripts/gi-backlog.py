@@ -50,8 +50,8 @@ envelope is printed without `issues`.
 Exit codes
   0  list printed (from the snapshot or a fresh fetch); also --status/--invalidate
   2  usage error
-  3  invalid input — a field outside the superset, a limit < 1, or a negative
-     TTL (stderr: `✗ gi-backlog: <why>`). Stop.
+  3  invalid input — a field outside the superset, a limit < 1, a negative
+     TTL, or a `--repo` that is not UTF-8 (stderr: `✗ gi-backlog: <why>`). Stop.
   4  cannot complete — `gh` is missing or failed, or printed unparsable JSON
      (stderr: `⚠ gi-backlog: <reason>`). Callers fall back to `gh issue list`.
 
@@ -109,7 +109,10 @@ def parse_fields(raw: str) -> list[str]:
 
 
 def snapshot_path(root: Path, repo: str | None) -> Path:
-    digest = hashlib.sha256((repo or "").encode("utf-8")).hexdigest()[:12]
+    try:
+        digest = hashlib.sha256((repo or "").encode("utf-8")).hexdigest()[:12]
+    except UnicodeEncodeError as exc:
+        raise InvalidInput("--repo is not valid UTF-8") from exc
     return root / f"backlog-open-{digest}.json"
 
 
@@ -158,7 +161,7 @@ def read_snapshot(path: Path) -> dict | None:
     """
     try:
         loaded = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return None
     if not isinstance(loaded, dict):
         return None
