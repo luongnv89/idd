@@ -177,13 +177,16 @@ def fetch_pr(number: int) -> dict:
         raise Unavailable(f"gh pr view {number} failed: {first_line(proc.stderr)}")
     try:
         pr = json.loads(proc.stdout)
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         raise Unavailable(f"gh pr view {number} returned non-JSON output") from exc
     if not isinstance(pr, dict):
         raise Unavailable(f"gh pr view {number} returned a non-object")
     for key in ("state", "headRefName", "headRefOid", "baseRefName"):
         if not isinstance(pr.get(key), str) or not pr[key]:
             raise Unavailable(f"PR record is missing {key}")
+        # git cannot take a NUL or a lone surrogate in an argument.
+        if any(ch == "\x00" or "\ud800" <= ch <= "\udfff" for ch in pr[key]):
+            raise Unavailable(f"PR record has an unusable {key}")
     if not SHA_RE.match(pr["headRefOid"]):
         raise Unavailable("PR headRefOid is not a 40-hex SHA")
     return pr
