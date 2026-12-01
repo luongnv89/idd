@@ -50,7 +50,8 @@ plan, writing rebuttals — stays with the agent.
   real PR always changes a path). Every git call runs with `LC_ALL=C`.
 
   Names match case-insensitively, and each path is normalised first (`.`
-  parts and repeated `/` dropped), so `.ENV` or `.github//workflows/x.yml`
+  parts and repeated `/` dropped, `..` resolved; a `..` above the root is
+  exit 3), so `.ENV` or `.github//workflows/x.yml`
   gets the class of its plain spelling; `.circleci` matches at any depth, and
   a CI directory named alone (`.github/workflows`) is ci-workflow too.
 
@@ -261,9 +262,17 @@ class InvalidInput(ValueError):
 
 def path_class(raw: str) -> str | None:
     """The sensitive class of one planned path, or None."""
-    # PurePosixPath drops `.` parts and repeated slashes, so every spelling of
-    # one path is tested in the same normalised form.
-    parts = tuple(p for p in PurePosixPath(raw.strip().replace("\\", "/")).parts if p.strip("/"))
+    # PurePosixPath drops `.` parts and repeated slashes, and `..` is resolved
+    # here, so every spelling of one path is tested in the same normalised form.
+    kept: list[str] = []
+    for part in PurePosixPath(raw.strip().replace("\\", "/")).parts:
+        if part == "..":
+            if not kept:
+                raise InvalidInput(f"path {raw!r} climbs above the repository root")
+            kept.pop()
+        elif part.strip("/"):
+            kept.append(part)
+    parts = tuple(kept)
     text = "/".join(parts)
     name = parts[-1] if parts else ""
     lower = text.lower()
