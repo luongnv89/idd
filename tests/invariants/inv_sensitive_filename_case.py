@@ -3,18 +3,18 @@ r"""INVARIANT (gi-sensitive): the tier of a path does not depend on the letter c
 of a file name the tools themselves resolve case-insensitively.  On macOS and
 Windows .IDD.YML IS .idd.yml, .ENV IS .env, ID_RSA IS id_rsa.
 
-Relied on at: src/shared/scripts/gi-sensitive.py:268 (name in CI_FILES), 272-275
-(.env / .envrc / id_rsa), 279 (POLICY_FILES) and 281 (SECURITY_CONFIG_FILES):
-exact-case comparisons, while the classes checked later lower-case the name
-("file names case-insensitive", docstring line 78) and line 274 lower-cases the
-secret suffixes.
+Relied on at: src/shared/scripts/gi-sensitive.py path_class, which compares the
+lower-cased file name against lower-case tables (CI_FILES, the .env / id_rsa
+secrets, POLICY_FILES, SECURITY_CONFIG_FILES and the later classes alike).
 
-STATUS: COUNTEREXAMPLE.  --classify returns tier "standard" for .ENV, ID_RSA,
-.IDD.YML and .Gitleaks.toml, and "sensitive" for their documented spellings.
-When the file system is case-insensitive (probed below) gi-config then loads
-.IDD.YML as the repository's configuration -- the file that sets the gates --
-while a change to it is not treated as a sensitive change.
-Exit 1 = reproduced.
+STATUS: FIXED (regression test).  For each documented spelling and a case
+variant of it (.ENV, ID_RSA, .IDD.YML, .Gitleaks.toml, jenkinsfile) this runs
+the real --classify and requires the variant to be tier "sensitive" whenever
+the documented spelling is.  The gi-config probe shows why it matters: on a
+case-insensitive file system gi-config loads .IDD.YML as the repository's
+configuration, the file that sets the gates.
+
+Exit 0 = every case variant keeps the sensitive tier; exit 1 = one lost it.
 """
 
 import importlib.util
@@ -96,7 +96,7 @@ def main():
     if downgraded:
         print("COUNTEREXAMPLE: tier standard for", downgraded)
         return 1
-    print("claim holds")
+    print("FIXED: a file name's letter case never lowers its tier")
     return 0
 
 
