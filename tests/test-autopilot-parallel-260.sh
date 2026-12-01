@@ -162,11 +162,15 @@ assert lanes[45]["phase"]=="planned"
 else
   fail "AC1: gi-state did not preserve the durable lane batch"
 fi
-cleared="$(printf '%s' '{"lanes":[]}' | python3 "$STATE" --update --dir "$TMP/state")"
-if [ "$(printf '%s' "$cleared" | python3 -c 'import json,sys;print(len(json.load(sys.stdin)["lanes"]))')" = 0 ]; then
-  pass "AC1: gi-state clears a fully drained lane batch explicitly"
+# Lanes 42 (returned) and 45 (planned) are not drained: an empty lanes patch
+# must refuse the batch and keep both records.
+st=0
+printf '%s' '{"lanes":[]}' | python3 "$STATE" --update --dir "$TMP/state" >/dev/null 2>&1 || st=$?
+kept="$(python3 "$STATE" --read --dir "$TMP/state" | python3 -c 'import json,sys;print(len(json.load(sys.stdin)["lanes"]))')"
+if [ "$st" = 3 ] && [ "$kept" = 2 ]; then
+  pass "AC1: gi-state refuses to clear a lane batch that is not drained"
 else
-  fail "AC1: gi-state could not clear a completed lane batch"
+  fail "AC1: gi-state cleared lanes that were not completed (exit $st, $kept kept)"
 fi
 
 # Real git-worktree fixture executes the documented caller-managed validation:
@@ -253,13 +257,16 @@ else
 fi
 rm -f "$git_dir42/MERGE_HEAD"
 # A blocked dirty lane must not keep its ready sibling from a serialized drain.
-# The batch was cleared above, so re-plan it first: gi-state refuses a lane
-# that starts anywhere but planned/resolve (issue #522).
+# The batch above is retained (it is not drained), so plan a fresh one in its
+# own state: gi-state refuses a lane that starts anywhere but planned/resolve
+# (issue #522).
+mkdir -p "$TMP/state2"
+printf '%s' '{}' | python3 "$STATE" --init --dir "$TMP/state2" >/dev/null
 printf '%s' '{"lanes":[{"issue":42,"branch":"feat/42-a","phase":"planned"},{"issue":45,"branch":"fix/45-b","phase":"planned"}]}' \
-  | python3 "$STATE" --update --dir "$TMP/state" >/dev/null
+  | python3 "$STATE" --update --dir "$TMP/state2" >/dev/null
 printf '%s' '{"lanes":[{"issue":42,"phase":"blocked_dirty"},{"issue":45,"phase":"returned","pr":87}]}' \
-  | python3 "$STATE" --update --dir "$TMP/state" >/dev/null
-state="$(python3 "$STATE" --read --dir "$TMP/state")"
+  | python3 "$STATE" --update --dir "$TMP/state2" >/dev/null
+state="$(python3 "$STATE" --read --dir "$TMP/state2")"
 if printf '%s' "$state" | python3 -c 'import json,sys; d=json.load(sys.stdin); x={v["issue"]:v for v in d["lanes"]}; assert x[42]["phase"]=="blocked_dirty" and x[45]["phase"]=="returned"'; then
   pass "AC2: blocked dirty lane does not discard a ready sibling"
 else

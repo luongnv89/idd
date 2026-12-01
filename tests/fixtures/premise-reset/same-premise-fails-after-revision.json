@@ -43,6 +43,8 @@
     "blocking_premises": [
       "A"
     ],
-    "accepted_revisions": []
+    "accepted_revisions": [
+      "R1"
+    ]
   }
 }

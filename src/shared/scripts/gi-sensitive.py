@@ -49,6 +49,12 @@ plan, writing rebuttals — stays with the agent.
   no merge base, a head already contained in the base, or an empty diff (a
   real PR always changes a path). Every git call runs with `LC_ALL=C`.
 
+  Names match case-insensitively, and each path is normalised first (`.`
+  parts and repeated `/` dropped, `..` resolved; a `..` above the root is
+  exit 3), so `.ENV` or `.github//workflows/x.yml`
+  gets the class of its plain spelling; `.circleci` matches at any depth, and
+  a CI directory named alone (`.github/workflows`) is ci-workflow too.
+
     label            a label containing `security`, `cve` or `vulnerability`,
                      case-insensitive — the labels Step 0d already honours
     ci-workflow      .github/workflows/**, .github/actions/**,
@@ -75,7 +81,7 @@ plan, writing rebuttals — stays with the agent.
                      fallback, so still policy), .pre-commit-config.yaml,
                      .gitleaks.toml, or a file whose name contains `secscan`
 
-  Checked after auth, in this order (file names case-insensitive):
+  Checked after auth, in this order:
 
     dependency-manifest  package.json, package-lock.json, npm-shrinkwrap.json,
                      yarn.lock, pnpm-lock.yaml, bun.lockb, requirements*.txt,
@@ -142,7 +148,7 @@ plan, writing rebuttals — stays with the agent.
     * A blocker closes only two ways: `amended` with `rechallenge: cleared`, or
       `rebutted` with a reason and a citation that checks out — `path:line`
       (or `path:line-line`) naming a file under the working directory that has
-      that line, or `probe:<id>` naming a probe whose result is `held`.
+      that line (resolved, so no symlinked directory leads outside it), or `probe:<id>` naming a probe whose result is `held`.
       Anything else leaves it open.
     * Count, votes and confidence are never read: a single blocker raised by
       one challenger at any confidence stops the gate until it is closed.
@@ -182,13 +188,15 @@ AUTH_STEMS = (
 )
 SECRET_STEMS = ("secret", "credential")
 SECRET_SUFFIXES = (".pem", ".key", ".p12", ".pfx")
+# File-name tables are lower case: names are compared case-insensitively, as
+# a case-insensitive file system and the tools that read them resolve them.
 CI_FILES = frozenset({
-    ".gitlab-ci.yml", ".gitlab-ci.yaml", "Jenkinsfile", "azure-pipelines.yml", "azure-pipelines.yaml",
+    ".gitlab-ci.yml", ".gitlab-ci.yaml", "jenkinsfile", "azure-pipelines.yml", "azure-pipelines.yaml",
     ".travis.yml", ".travis.yaml", "bitbucket-pipelines.yml", "bitbucket-pipelines.yaml",
     ".drone.yml", ".drone.yaml",
 })
 CI_DIRS = (".github/workflows/", ".github/actions/")
-POLICY_FILES = frozenset({"CODEOWNERS", "SECURITY.md"})
+POLICY_FILES = frozenset({"codeowners", "security.md"})
 # The legacy names stay listed while the scripts still read them as a fallback
 # (issue #537): a file the gate reads is policy, whatever it is called.
 SECURITY_CONFIG_FILES = frozenset({
@@ -254,36 +262,43 @@ class InvalidInput(ValueError):
 
 def path_class(raw: str) -> str | None:
     """The sensitive class of one planned path, or None."""
-    text = raw.strip().replace("\\", "/")
-    while text.startswith("./"):
-        text = text[2:]
-    path = PurePosixPath(text)
-    parts = path.parts
-    name = path.name
+    # PurePosixPath drops `.` parts and repeated slashes, and `..` is resolved
+    # here, so every spelling of one path is tested in the same normalised form.
+    kept: list[str] = []
+    for part in PurePosixPath(raw.strip().replace("\\", "/")).parts:
+        if part == "..":
+            if not kept:
+                raise InvalidInput(f"path {raw!r} climbs above the repository root")
+            kept.pop()
+        elif part.strip("/"):
+            kept.append(part)
+    parts = tuple(kept)
+    text = "/".join(parts)
+    name = parts[-1] if parts else ""
     lower = text.lower()
+    low_name = name.lower()
+    dirs = {p.lower() for p in parts[:-1]}
     words = _words(text)
     if (
-        any(lower.startswith(d) or f"/{d}" in lower for d in CI_DIRS)
-        or (parts and parts[0] == ".circleci")
-        or name in CI_FILES
+        any(f"{lower}/".startswith(d) or f"/{d}" in f"{lower}/" for d in CI_DIRS)
+        or ".circleci" in {p.lower() for p in parts}
+        or low_name in CI_FILES
     ):
         return "ci-workflow"
     if (
-        name in (".env", ".envrc")
-        or name.startswith(".env.")
-        or name.lower().endswith(SECRET_SUFFIXES)
-        or name.startswith(("id_rsa", "id_ed25519"))
+        low_name in (".env", ".envrc")
+        or low_name.startswith(".env.")
+        or low_name.endswith(SECRET_SUFFIXES)
+        or low_name.startswith(("id_rsa", "id_ed25519"))
         or _stem_hit(words, SECRET_STEMS)
     ):
         return "secrets"
-    if name in POLICY_FILES or lower.endswith((".github/dependabot.yml", ".github/dependabot.yaml")):
+    if low_name in POLICY_FILES or lower.endswith((".github/dependabot.yml", ".github/dependabot.yaml")):
         return "access-policy"
-    if name in SECURITY_CONFIG_FILES or "secscan" in name.lower():
+    if low_name in SECURITY_CONFIG_FILES or "secscan" in low_name:
         return "security-config"
     if _stem_hit(words, AUTH_STEMS):
         return "auth"
-    low_name = name.lower()
-    dirs = {p.lower() for p in parts[:-1]}
     if (
         low_name in DEPENDENCY_FILES
         or low_name.endswith(DEPENDENCY_SUFFIXES)
@@ -419,13 +434,22 @@ def citation_holds(citation: str, held_probes: set[str], root: Path) -> bool:
         return False
     target = root / rel
     try:
-        if target.is_symlink() or not target.is_file():
+        # Resolve both sides: a symlinked directory inside the tree must not
+        # lead the citation to a file outside it.
+        real_root = Path(os.path.realpath(root))
+        if target.is_symlink() or real_root not in Path(os.path.realpath(target)).parents:
+            return False
+        if not target.is_file():
             return False
         count = len(target.read_bytes().splitlines())
-    except OSError:
+    except (OSError, ValueError):  # ValueError: a NUL or an unencodable character
         return False
-    last = int(line.group("end") or line.group("start"))
-    return int(line.group("start")) <= last <= count
+    start, end = line.group("start"), line.group("end") or line.group("start")
+    # Neither number has a leading zero, so one with more digits than the line
+    # count is past the end; checking first keeps int() under its digit limit.
+    if max(len(start), len(end)) > len(str(count)):
+        return False
+    return int(start) <= int(end) <= count
 
 
 def adjudicate(ledger: object, root: Path) -> dict:
@@ -530,6 +554,8 @@ def read_stdin() -> object:
         return json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, ValueError) as exc:
         raise InvalidInput(f"stdin is not UTF-8 JSON: {exc}") from exc
+    except RecursionError as exc:
+        raise InvalidInput("stdin is JSON nested too deeply") from exc
 
 
 def main(argv: list[str] | None = None) -> int:

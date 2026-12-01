@@ -35,26 +35,28 @@ misspelled `failures` must never read as "nothing failed".
 Prints {"blocked": true | false, "blocking_premises": [...],
 "accepted_revisions": [...], "problems": [...]}:
 
-  * A premise_id carried by two or more failures is a shared premise. It
-    blocks the next fix until an accepted revision resets it.
+  * A premise_id carried by two or more failures is a shared premise. Each of
+    its failures but the earliest is a block point: the next fix stays blocked
+    until every block point has an accepted revision at its cycle.
   * A revision is accepted only when it names that shared premise in `resets`,
-    records `after_cycle` equal to the cycle of that premise's latest failure
-    (the latest failure under `resets` when the revision is written — never
-    the cycle the revised fix will run in; earlier or later is rejected),
+    records `after_cycle` equal to the cycle of one of its block points (the
+    failure it answers — never the cycle the revised fix will run in),
     carries a premise_id no failure up to that cycle used, a non-empty premise and
     `supports`, and at least one diagnostic — and every diagnostic reran
     clean: the same exit status, and the recorded excerpt found in the rerun
     output (whitespace-normalised). One mismatched rerun rejects it.
-  * A later failure under a reset premise blocks again: the revision covered
-    only the failures before it.
+  * A later failure under a reset premise is a new block point, so it blocks
+    again until a revision at its own cycle is accepted; appending a failure
+    never lifts a block.
 
 Exit codes
   0  answered — `blocked` true or false. Read `blocked`, never the exit
      status. This script never exits 1.
   2  usage error.
   3  invalid input — stdin is not a ledger of the documented shape
-     (including a missing or unknown top-level key). Fix the ledger and
-     re-run; never read this as "not blocked".
+     (including a missing or unknown top-level key, or a key repeated in
+     any object). Fix the ledger and re-run; never read this as "not
+     blocked".
   4  cannot complete — stdin unreadable.
 
 Authored at src/shared/scripts/gi-premise.py — do not edit installed copies;
@@ -70,6 +72,16 @@ import sys
 
 class InvalidInput(ValueError):
     """stdin is not a ledger of the documented shape (exit 3)."""
+
+
+def _unique_keys(pairs: list) -> dict:
+    """json.loads keeps the last of a repeated key; a ledger that repeats one is refused."""
+    obj: dict = {}
+    for key, value in pairs:
+        if key in obj:
+            raise InvalidInput(f"repeated key `{key}`")
+        obj[key] = value
+    return obj
 
 
 REQUIRED_KEYS = ("failures", "revisions")
@@ -122,22 +134,21 @@ def decide(ledger: object) -> dict:
     failures = _objects(ledger, "failures")
     revisions = _objects(ledger, "revisions")
 
-    latest: dict[str, int] = {}
-    counts: dict[str, int] = {}
+    cycles: dict[str, list[int]] = {}
     seen: list[tuple[int, str]] = []
     for failure in failures:
         pid = _text(failure, "premise_id")
         cycle = _int(failure, "cycle")
         if not pid or cycle is None:
             raise InvalidInput("each failure needs a premise_id and an integer cycle")
-        counts[pid] = counts.get(pid, 0) + 1
-        latest[pid] = max(latest.get(pid, cycle), cycle)
+        cycles.setdefault(pid, []).append(cycle)
         seen.append((cycle, pid))
-    shared = sorted(pid for pid, n in counts.items() if n >= 2)
+    shared = sorted(pid for pid, cs in cycles.items() if len(cs) >= 2)
+    points = {pid: set(sorted(cycles[pid])[1:]) for pid in shared}
 
     problems: list[str] = []
     accepted: list[str] = []
-    reset: set[str] = set()
+    covered: set[tuple[str, int]] = set()
     for revision in revisions:
         target = _text(revision, "resets")
         new_id = _text(revision, "premise_id")
@@ -147,8 +158,8 @@ def decide(ledger: object) -> dict:
         why = []
         if target not in shared:
             why.append(f"resets `{target}`, which is not a shared premise")
-        elif after is None or after != latest[target]:
-            why.append(f"after_cycle must equal the latest failure under `{target}` ({latest[target]})")
+        elif after not in points[target]:
+            why.append(f"after_cycle must be a block point of `{target}` {sorted(points[target])}")
         failed_before = {pid for cycle, pid in seen if after is None or cycle <= after}
         if not new_id or new_id in failed_before:
             why.append("its premise_id is not new — a revised premise must differ from every failed one")
@@ -162,9 +173,9 @@ def decide(ledger: object) -> dict:
             problems.append(f"revision {label} rejected: {'; '.join(why)}")
         else:
             accepted.append(new_id)
-            reset.add(target)
+            covered.add((target, after))
 
-    still_blocked = [pid for pid in shared if pid not in reset]
+    still_blocked = [pid for pid in shared if any((pid, c) not in covered for c in points[pid])]
     return {
         "blocked": bool(still_blocked),
         "blocking_premises": still_blocked,
@@ -188,8 +199,8 @@ def main(argv: list[str] | None = None) -> int:
         buffer = getattr(sys.stdin, "buffer", None)
         raw = buffer.read() if buffer is not None else sys.stdin.read().encode()
         try:
-            ledger = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, ValueError) as exc:
+            ledger = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_keys)
+        except (UnicodeDecodeError, ValueError, RecursionError) as exc:
             raise InvalidInput(f"stdin is not UTF-8 JSON: {exc}") from exc
         result = decide(ledger)
     except InvalidInput as exc:

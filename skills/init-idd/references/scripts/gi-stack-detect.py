@@ -456,14 +456,14 @@ def load_toml(index: RepoIndex, rel: str) -> dict:
         return {}
     try:
         return tomllib.loads(index.read(rel))
-    except tomllib.TOMLDecodeError:
+    except (ValueError, RecursionError):  # TOMLDecodeError is a ValueError
         return {}
 
 
 def load_json(index: RepoIndex, rel: str) -> dict:
     try:
         loaded = json.loads(index.read(rel))
-    except ValueError:
+    except (ValueError, RecursionError):
         return {}
     return loaded if isinstance(loaded, dict) else {}
 
@@ -598,13 +598,14 @@ def load_rules(path: str) -> dict:
         raise InvalidInput(f"cannot read --rules {path} — {exc}") from exc
     try:
         loaded = json.loads(text)
-    except json.JSONDecodeError as exc:
+    except (ValueError, RecursionError) as exc:
         raise InvalidInput(f"--rules {path} is not valid JSON — {exc}") from exc
     if not isinstance(loaded, dict):
         raise InvalidInput(f"--rules {path} must hold a JSON object")
     for key, arity in (("language", 2), ("framework", 2), ("test_runner", 3)):
         rows = loaded.get(key)
         if rows is None:
+            loaded.pop(key, None)  # null reads as absent: the built-in table
             continue
         if not isinstance(rows, list) or any(
             not isinstance(row, list) or len(row) != arity or

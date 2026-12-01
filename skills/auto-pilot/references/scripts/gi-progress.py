@@ -53,7 +53,8 @@ Patch keys (a closed set — anything else is exit 3, and nothing is written)
             criteria_covered[] <= 100 IDs `AC<n>`, criteria[] <= 100 of {id,
             text}} (<= 32 KiB; an option's own `number` is allowed there and
             nowhere else below the top level; both criteria fields optional), qa {cycle, ceiling, breach_reason, premise_ledger[]
-            <= 20 of {kind: failure, ...}, open_findings[] <= 50},
+            <= 20 of {kind: failure, ...} with no forbidden key at any depth,
+            open_findings[] <= 50},
             repro {status, test}. The ledger holds failures only: a premise
             revision lifts a block, so it is earned again in the session that
             relies on it, its diagnostics rerun, and never recorded
@@ -434,6 +435,20 @@ def _finding(item, name: str) -> None:
             raise InvalidInput(f"{name}.{key} must be a scalar")
 
 
+def _no_forbidden(value, name: str) -> None:
+    """No FORBIDDEN_KEYS name at any depth of an open-ended object (iterative, so depth is free)."""
+    stack = [value]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, dict):
+            for key in item:
+                if key in FORBIDDEN_KEYS:
+                    raise InvalidInput(f"{name} carries {key}, which is never recorded — a record cannot carry it")
+            stack.extend(item.values())
+        elif isinstance(item, list):
+            stack.extend(item)
+
+
 def _findings(items, limit: int, name: str) -> None:
     if not isinstance(items, list) or len(items) > limit:
         raise InvalidInput(f"{name} must be a list of at most {limit} findings")
@@ -458,7 +473,7 @@ def _sha(value, name: str) -> None:
 
 def _effect(value, skill: str) -> None:
     _closed(value, {"kind", "state", "key"}, "effect")
-    if value.get("kind") not in EFFECT_KINDS[skill]:
+    if not isinstance(value.get("kind"), str) or value["kind"] not in EFFECT_KINDS[skill]:
         raise InvalidInput(f"effect.kind must be one of {sorted(EFFECT_KINDS[skill])}")
     if value.get("state") not in ("intent", "done"):
         raise InvalidInput("effect.state must be 'intent' or 'done'")
@@ -556,6 +571,7 @@ def _qa(value) -> None:
             raise InvalidInput(f"qa.premise_ledger[{n}] must be an object with kind failure — "
                                "a revision is earned in its own session, never recorded")
         _size(entry, LEDGER_ENTRY_MAX, f"qa.premise_ledger[{n}]")
+        _no_forbidden(entry, f"qa.premise_ledger[{n}]")
     _findings(value.get("open_findings", []), 50, "qa.open_findings")
 
 
@@ -684,6 +700,10 @@ def _advance(record: dict, new, skill: str) -> None:
     record["step"] = new
 
 
+def _canonical(value) -> str:
+    return json.dumps(value, sort_keys=True, ensure_ascii=False)
+
+
 def _merge(record: dict, patch: dict, skill: str, measured: dict, now: str,
            mode: str) -> dict:
     out = json.loads(json.dumps(record))  # deep copy; the original stays intact
@@ -701,7 +721,8 @@ def _merge(record: dict, patch: dict, skill: str, measured: dict, now: str,
                 raise InvalidInput(f"qa.cycle cannot decrease ({old['cycle']} -> {new.get('cycle')})")
             old_ledger = old.get("premise_ledger") or []
             new_ledger = new.get("premise_ledger") or []
-            if new_ledger[:len(old_ledger)] != old_ledger:
+            # Compared as JSON text: under ==, 1 == 1.0 == True would let a stored entry change.
+            if _canonical(new_ledger[:len(old_ledger)]) != _canonical(old_ledger):
                 raise InvalidInput("qa.premise_ledger may only grow — the stored ledger must stay its prefix")
             out["qa"] = new
         elif key == "findings":
@@ -833,9 +854,12 @@ def load(path: str, skill: str, number: int,
     try:
         with open(path, encoding="utf-8") as fh:
             record = json.load(fh)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return "corrupt", None, "unreadable or not JSON"
-    reason = screen(record, skill, number)
+    try:
+        reason = screen(record, skill, number)
+    except (ValueError, RecursionError):  # a lone surrogate, or nesting deeper than the stack
+        reason = "failed a screen: not encodable as UTF-8 or nested too deeply"
     if reason:
         return "corrupt", None, reason
     if review_mode is not None and record.get("mode", "fix") != review_mode:
@@ -911,11 +935,13 @@ def _read_patch() -> dict:
     buffer = getattr(sys.stdin, "buffer", None)
     raw = buffer.read() if buffer is not None else sys.stdin.read().encode()
     try:
-        return json.loads(raw.decode("utf-8"))
-    except UnicodeDecodeError as exc:
+        patch = json.loads(raw.decode("utf-8"))
+        json.dumps(patch, ensure_ascii=False).encode("utf-8")  # a lone surrogate escape
+    except UnicodeError as exc:
         raise InvalidInput(f"stdin is not UTF-8: {exc}") from exc
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         raise InvalidInput(f"stdin is not JSON: {exc}") from exc
+    return patch
 
 
 def _sweep(directory: str) -> None:
@@ -927,7 +953,7 @@ def _sweep(directory: str) -> None:
         try:
             with open(path, encoding="utf-8") as fh:
                 age = _age_s(json.load(fh).get("updated_at"))
-        except (OSError, ValueError, AttributeError):
+        except (OSError, ValueError, AttributeError, RecursionError):
             continue
         if age is not None and age > TTL_S:
             try:

@@ -35,7 +35,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import TypedDict, cast
 
-_RUN_GH = runpy.run_path(str(Path(__file__).with_name("gi-gh.py")))["run_gh"]
+_GH = runpy.run_path(str(Path(__file__).with_name("gi-gh.py")))
+_RUN_GH, _parse_gh_json = _GH["run_gh"], _GH["parse_json"]
 
 ScoreConfig = TypedDict(
     "ScoreConfig",
@@ -266,19 +267,28 @@ def _target_runs(
 def phrase_hit(
     item_tokens: list[str | None], target_tokens: list[str | None], minimum: int
 ) -> list[str]:
-    """Longest contiguous active phrase; ignored tokens are hard barriers."""
+    """Shared contiguous active phrase with the most distinct tokens (then the
+    longest, then the first); ignored tokens are hard barriers.
+
+    The phrase pays per distinct token, so picking by length would let a stop
+    word that breaks a repetitive phrase ("xx yy xx") promote a richer one and
+    raise the score. Ranked by distinct tokens, the best phrase can only lose
+    candidates when a stop word is added, never gain them.
+    """
     if len(item_tokens) < minimum or len(target_tokens) < minimum:
         return []
     target_runs = _target_runs(tuple(target_tokens))
+    best: list[str] = []
+    best_distinct = 0
     for size in range(min(len(item_tokens), len(target_tokens)), minimum - 1, -1):
-        if size not in target_runs:
-            continue
-        runs = target_runs[size]
+        if size <= best_distinct:
+            break  # a run of this size has at most `size` distinct tokens
+        runs = target_runs.get(size, frozenset())
         for start in range(len(item_tokens) - size + 1):
             run = item_tokens[start:start + size]
-            if None not in run and tuple(run) in runs:
-                return [str(token) for token in run]
-    return []
+            if None not in run and tuple(run) in runs and len(set(run)) > best_distinct:
+                best, best_distinct = [str(token) for token in run], len(set(run))
+    return best
 
 
 def _flatten_config(raw: object) -> dict[str, object]:
@@ -400,6 +410,9 @@ def score_pair(item: Item, target: ScoreTarget, config: ScoreConfig) -> ScoredPa
     )
 
     consumed: set[str] = set()
+    # A signal claims the tokens it matched even at weight 0, so a token a
+    # higher-precedence signal matched is never paid by a lower one.
+    claimed: set[str] = set()
     payments: list[Payment] = []
     score = 0
 
@@ -408,13 +421,15 @@ def score_pair(item: Item, target: ScoreTarget, config: ScoreConfig) -> ScoredPa
     )
     if phrase:
         novel = sorted(set(phrase) - consumed)
+        claimed.update(novel)
         amount = len(novel) * config["weights.phrase"]
         if amount:
             score += amount
             consumed.update(novel)
             payments.append({"signal": "phrase", "tokens": novel, "amount": amount})
 
-    shared_title = sorted((set(item_title) & set(target_title)) - consumed)
+    shared_title = sorted((set(item_title) & set(target_title)) - claimed)
+    claimed.update(shared_title)
     if shared_title:
         amount = len(shared_title) * config["weights.title_overlap"]
         if amount:
@@ -424,7 +439,7 @@ def score_pair(item: Item, target: ScoreTarget, config: ScoreConfig) -> ScoredPa
                 {"signal": "title_overlap", "tokens": shared_title, "amount": amount}
             )
 
-    shared_keywords = sorted((keyword_tokens & target_all) - consumed)
+    shared_keywords = sorted((keyword_tokens & target_all) - claimed)
     if shared_keywords:
         amount = len(shared_keywords) * config["weights.keyword"]
         if amount:
@@ -449,6 +464,11 @@ def score_pair(item: Item, target: ScoreTarget, config: ScoreConfig) -> ScoredPa
     }
 
 
+def _printable(value: object) -> None:
+    """Raise ValueError on a lone surrogate, which the UTF-8 output cannot print."""
+    json.dumps(value, ensure_ascii=False).encode("utf-8")
+
+
 def read_request() -> dict[str, object]:
     buffer = getattr(sys.stdin, "buffer", None)
     raw = buffer.read().decode("utf-8", errors="replace") if buffer else sys.stdin.read()
@@ -456,8 +476,9 @@ def read_request() -> dict[str, object]:
         raise InvalidInput("no request object on stdin")
     try:
         value = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise InvalidInput(f"stdin is not valid JSON — {exc.msg}") from exc
+        _printable(value)
+    except (ValueError, RecursionError) as exc:  # also too deep, or a number past 4300 digits
+        raise InvalidInput(f"stdin is not valid JSON — {exc}") from exc
     if not isinstance(value, dict):
         raise InvalidInput("stdin must hold a JSON object")
     return value
@@ -496,30 +517,15 @@ def normalize_items(request: dict[str, object], maximum: int) -> list[Item]:
 def load_issue_file(path: str, limit: int) -> tuple[list[ScoreTarget], bool]:
     try:
         value = json.loads(Path(path).read_text(encoding="utf-8"))
+        _printable(value)
     except OSError as exc:
         raise Unavailable(f"cannot read {path} — {exc}") from exc
-    except json.JSONDecodeError as exc:
-        raise InvalidInput(f"{path} is not valid JSON — {exc.msg}") from exc
+    except (ValueError, RecursionError) as exc:
+        raise InvalidInput(f"{path} is not UTF-8 JSON — {exc}") from exc
     if not isinstance(value, list):
         raise InvalidInput(f"{path} must hold a JSON array")
     issues: list[ScoreTarget] = [entry for entry in value if isinstance(entry, dict)]
     return issues[:limit], len(issues) > limit
-
-
-def _parse_gh_json(raw: str) -> object:
-    """Parse JSON from gh stdout, skipping leading non-JSON banner lines.
-
-    Shells that decorate captured output (for example mise) prepend a line
-    that is not JSON. ``json.loads`` skips whitespace but not those lines, so
-    a valid issue list after a banner would otherwise be rejected as
-    unparsable. Exit 4 stays reserved for output that still has no JSON.
-    """
-    lines = raw.splitlines(keepends=True)
-    for index, line in enumerate(lines):
-        stripped = line.lstrip()
-        if stripped[:1] in "{[":
-            return json.loads("".join(lines[index:]))
-    raise json.JSONDecodeError("Expecting value", raw, 0)
 
 
 def _gh_issue_list(limit: int, repo: str | None, fields: str) -> list[ScoreTarget]:
@@ -532,8 +538,9 @@ def _gh_issue_list(limit: int, repo: str | None, fields: str) -> list[ScoreTarge
         raise Unavailable("gh issue list failed: " + (detail[-1] if detail else f"exit {result.returncode}"))
     try:
         value = _parse_gh_json(result.stdout)
-    except json.JSONDecodeError as exc:
-        raise Unavailable(f"gh printed unparsable JSON — {exc.msg}") from exc
+        _printable(value)
+    except (ValueError, RecursionError) as exc:
+        raise Unavailable(f"gh printed unparsable JSON — {exc}") from exc
     if not isinstance(value, list):
         raise Unavailable("gh issue list did not return a JSON array")
     return [entry for entry in value if isinstance(entry, dict)]
@@ -548,6 +555,7 @@ def _snapshot_issues(
         rows, truncated, _info = backlog["load"](
             limit, ["number", "title", "body", "labels"], repo, 300, False, cache_dir
         )
+        _printable(rows)
         return cast(list[ScoreTarget], rows), bool(truncated)
     except KeyboardInterrupt:
         raise
@@ -667,8 +675,10 @@ def main(argv: list[str] | None = None) -> int:
                 medium_matches.append(record)
 
     if mode == "batch":
-        for left_pos, left in enumerate(items):
-            for right in items[left_pos + 1:]:
+        # By index, so "forward" (pair[0] -> pair[1]) never depends on list order.
+        by_index = sorted(items, key=lambda item: item["index"])
+        for left_pos, left in enumerate(by_index):
+            for right in by_index[left_pos + 1:]:
                 forward = score_pair(left, right, config)
                 backward = score_pair(right, left, config)
                 reverse_wins = backward["score"] > forward["score"] or (
@@ -709,7 +719,7 @@ def main(argv: list[str] | None = None) -> int:
     }
     medium_issue_context: list[MediumIssueContext] = []
     for issue in issues:
-        if issue.get("number") not in medium_issue_numbers:
+        if not isinstance(issue.get("number"), int) or issue["number"] not in medium_issue_numbers:
             continue
         body = str(issue.get("body") or "")
         medium_issue_context.append({

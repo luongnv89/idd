@@ -50,8 +50,8 @@ envelope is printed without `issues`.
 Exit codes
   0  list printed (from the snapshot or a fresh fetch); also --status/--invalidate
   2  usage error
-  3  invalid input — a field outside the superset, a limit < 1, or a negative
-     TTL (stderr: `✗ gi-backlog: <why>`). Stop.
+  3  invalid input — a field outside the superset, a limit < 1, a negative
+     TTL, or a `--repo` that is not UTF-8 (stderr: `✗ gi-backlog: <why>`). Stop.
   4  cannot complete — `gh` is missing or failed, or printed unparsable JSON
      (stderr: `⚠ gi-backlog: <reason>`). Callers fall back to `gh issue list`.
 
@@ -72,7 +72,8 @@ import tempfile
 import time
 from pathlib import Path
 
-_RUN_GH = runpy.run_path(str(Path(__file__).with_name("gi-gh.py")))["run_gh"]
+_GH = runpy.run_path(str(Path(__file__).with_name("gi-gh.py")))
+_RUN_GH, _parse_gh_json = _GH["run_gh"], _GH["parse_json"]
 
 DEFAULT_TTL_S = 300
 DEFAULT_LIMIT = 100
@@ -108,17 +109,11 @@ def parse_fields(raw: str) -> list[str]:
 
 
 def snapshot_path(root: Path, repo: str | None) -> Path:
-    digest = hashlib.sha256((repo or "").encode("utf-8")).hexdigest()[:12]
+    try:
+        digest = hashlib.sha256((repo or "").encode("utf-8")).hexdigest()[:12]
+    except UnicodeEncodeError as exc:
+        raise InvalidInput("--repo is not valid UTF-8") from exc
     return root / f"backlog-open-{digest}.json"
-
-
-def _parse_gh_json(raw: str) -> object:
-    """Parse gh stdout, skipping leading non-JSON banner lines (e.g. mise)."""
-    lines = raw.splitlines(keepends=True)
-    for index, line in enumerate(lines):
-        if line.lstrip()[:1] in "{[":
-            return json.loads("".join(lines[index:]))
-    raise json.JSONDecodeError("Expecting value", raw, 0)
 
 
 def fetch(limit: int, repo: str | None) -> list[dict]:
@@ -166,7 +161,7 @@ def read_snapshot(path: Path) -> dict | None:
     """
     try:
         loaded = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return None
     if not isinstance(loaded, dict):
         return None

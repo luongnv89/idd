@@ -66,21 +66,40 @@ class InvalidInput(ValueError):
 
 
 REQUIRED_KEYS = ("head", "criteria", "deferred", "verdicts")
-SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+SHA_RE = re.compile(r"[0-9a-f]{40}")  # fullmatch: "$" would pass a trailing newline
 STATUSES = ("pass", "fail", "unverified")
 SURROGATE_RE = re.compile("[\ud800-\udfff]")
 
 
 def _unreadable(value: object) -> bool:
     """True when any string in the value carries a lone surrogate (a JSON
-    `\\ud800` escape): it cannot be encoded, so nothing in it can be read."""
-    if isinstance(value, str):
-        return bool(SURROGATE_RE.search(value))
-    if isinstance(value, dict):
-        return any(_unreadable(k) or _unreadable(v) for k, v in value.items())
-    if isinstance(value, list):
-        return any(_unreadable(v) for v in value)
+    `\\ud800` escape): it cannot be encoded, so nothing in it can be read.
+    Walked with a stack, not recursion, so no nesting depth can overflow it."""
+    stack = [value]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, str):
+            if SURROGATE_RE.search(item):
+                return True
+        elif isinstance(item, dict):
+            stack.extend(item.keys())
+            stack.extend(item.values())
+        elif isinstance(item, list):
+            stack.extend(item)
     return False
+
+
+def _shown(value: object, form=repr) -> str:
+    """`form(value)`, or a placeholder when it is nested too deep to print."""
+    try:
+        return form(value)
+    except RecursionError:
+        return "(nested too deep to show)"
+
+
+def _line(text: str) -> str:
+    """One line: every whitespace run, newlines included, becomes one space."""
+    return " ".join(text.split())
 
 
 def _text(entry: dict, key: str) -> str:
@@ -111,14 +130,18 @@ def evidence_gap(evidence: object, head: str) -> str | None:
         return "evidence is not a test or a command"
     sha = _text(evidence, "sha")
     if sha != head:
-        return f"evidence ran at {sha[:7] or 'no SHA'}, not head {head[:7]}"
+        return f"evidence ran at {_line(sha[:7]) or 'no SHA'}, not head {head[:7]}"
     return None
 
 
 def render(evidence: object) -> str:
     """One table-cell line for the evidence, whatever its kind."""
+    return _line(_render(evidence)) or "none given"
+
+
+def _render(evidence: object) -> str:
     if not isinstance(evidence, dict):
-        return str(evidence).strip() if evidence else "none given"
+        return _shown(evidence, str) if evidence else ""
     kind = evidence.get("kind")
     if kind == "test":
         code = _int(evidence.get("exit"))
@@ -128,7 +151,7 @@ def render(evidence: object) -> str:
         lines = [ln.strip() for ln in _text(evidence, "output").splitlines() if ln.strip()]
         first = lines[0][:80] if lines else ""
         return f"`{_text(evidence, 'command')}` → {first}"
-    return _text(evidence, "text") or "none given"
+    return _text(evidence, "text")
 
 
 def _rows(verdicts: object) -> list | None:
@@ -147,7 +170,7 @@ def decide(record: object) -> dict:
     if unknown:
         raise InvalidInput(f"unknown key(s): {', '.join(unknown)}")
     head = record["head"]
-    if not isinstance(head, str) or not SHA_RE.match(head):
+    if not isinstance(head, str) or not SHA_RE.fullmatch(head):
         raise InvalidInput("`head` must be a 40-character lowercase hex SHA")
     criteria = record["criteria"]
     if not isinstance(criteria, list) or not all(isinstance(c, str) for c in criteria):
@@ -167,7 +190,8 @@ def decide(record: object) -> dict:
     for row in raw:
         n = _int(row.get("n")) if isinstance(row, dict) else None
         if n is None or not 1 <= n <= len(criteria):
-            problems.append(f"ignored a row with no valid criterion number: {json.dumps(row)[:80]}")
+            problems.append(
+                f"ignored a row with no valid criterion number: {_shown(row, json.dumps)[:80]}")
             continue
         by_n.setdefault(n, []).append(row)
 
@@ -194,8 +218,9 @@ def decide(record: object) -> dict:
                            evidence="downgraded from pass: unreadable judge output",
                            downgraded=True)
             elif status not in STATUSES:
-                problems.append(f"criterion {n}: unknown status {status!r}")
-                out.update(status="unverified", evidence=f"unknown status {status!r}")
+                shown = _shown(status)
+                problems.append(f"criterion {n}: unknown status {shown}")
+                out.update(status="unverified", evidence=f"unknown status {shown}")
             elif status == "pass" and (gap := evidence_gap(evidence, head)):
                 downgraded += 1
                 out.update(status="unverified", evidence=f"downgraded from pass: {gap}",
@@ -224,7 +249,7 @@ def main(argv: list[str] | None = None) -> int:
         raw = buffer.read() if buffer is not None else sys.stdin.read().encode()
         try:
             record = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, ValueError) as exc:
+        except (UnicodeDecodeError, ValueError, RecursionError) as exc:
             raise InvalidInput(f"stdin is not UTF-8 JSON: {exc}") from exc
         result = decide(record)
     except InvalidInput as exc:

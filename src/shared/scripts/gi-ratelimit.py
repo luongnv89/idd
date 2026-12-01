@@ -79,10 +79,11 @@ Exit codes
      answers, not errors — read the JSON, never the exit status, to decide.
   2  usage error
   3  invalid input — unparsable JSON on stdin, a payload with no numeric
-     `.rate.remaining`, a negative `--max-minutes`, an `--attempt` below 1, or a
-     malformed instant, which includes one outside the years `datetime` can
-     represent — a millisecond `reset` is how that arrives in the wild
-     (stderr: `✗ gi-ratelimit: <why>`). Stop.
+     `.rate.remaining`, a negative `--max-minutes`, an `--attempt` below 1, a
+     `--threshold`, `--max-minutes` or `--wait` chunk too large to compute with, or a
+     malformed instant, which includes an impossible date and one outside the
+     years `datetime` can represent — a millisecond `reset` is how that
+     arrives in the wild (stderr: `✗ gi-ratelimit: <why>`). Stop.
   4  cannot complete — stdin could not be read, or a sleep was interrupted
      before its chunk finished (stderr: `⚠ gi-ratelimit: <reason>`). Callers
      fall back to the documented prose procedure beside the call site.
@@ -101,7 +102,7 @@ import json
 import re
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 # `/auto-pilot`'s preflight has always stopped below 200 remaining calls and
 # warned between 200 and 500. Those are one number and a ratio, not two magic
@@ -124,6 +125,9 @@ DEFAULT_CHUNK_S = 300
 BACKOFF_BASE_S = 2
 BACKOFF_MAX_DELAY_S = 16
 BACKOFF_MAX_ATTEMPTS = 4
+
+# The longest budget: the span of years `datetime` can represent.
+MAX_MINUTES = (datetime.max - datetime.min) // timedelta(minutes=1)
 
 TS_FMT = "%Y-%m-%dT%H:%M:%SZ"
 # The same instant format `gi-state.py` writes into `.idd/run-state.json`.
@@ -152,12 +156,16 @@ def parse_instant(value: str, flag: str) -> int:
     Accepting one and rejecting the other would push the conversion into prose.
     """
     text = value.strip()
-    if EPOCH_RE.match(text):
-        return int(text)
-    if TS_RE.match(text):
-        return int(
-            datetime.strptime(text, TS_FMT).replace(tzinfo=timezone.utc).timestamp()
-        )
+    try:
+        if EPOCH_RE.match(text):
+            return int(text)  # ValueError past Python's integer-string digit limit
+        if TS_RE.match(text):
+            # ValueError for an impossible date (month 13, year 0000)
+            return int(
+                datetime.strptime(text, TS_FMT).replace(tzinfo=timezone.utc).timestamp()
+            )
+    except (ValueError, OverflowError) as exc:
+        raise InvalidInput(f"{flag} is not a usable instant: {value[:40]!r}") from exc
     raise InvalidInput(
         f"{flag} must be an epoch or YYYY-MM-DDTHH:MM:SSZ, got {value!r}"
     )
@@ -221,7 +229,10 @@ def verdict(
     now: int,
 ) -> dict[str, object]:
     """Decide whether the loop may run, must warn, must pause, or must stop."""
-    warn_below = int(threshold * WARN_MULTIPLIER)
+    try:
+        warn_below = int(threshold * WARN_MULTIPLIER)
+    except OverflowError as exc:
+        raise InvalidInput("--threshold is too large to compute with") from exc
     seconds_to_reset = (reset - now) if reset is not None else 0
 
     if remaining >= warn_below:
@@ -284,6 +295,8 @@ def wait_chunk(
 
     try:
         sleep(chunk)
+    except OverflowError as exc:
+        raise InvalidInput("the --wait chunk is longer than sleep accepts") from exc
     except OSError as exc:
         raise Unavailable(f"sleep was interrupted — {exc}") from exc
 
@@ -423,8 +436,8 @@ def _read_stdin() -> str:
 def _parse_json(raw: str) -> object:
     try:
         return json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise InvalidInput(f"stdin is not valid JSON — {exc.msg}") from exc
+    except (ValueError, RecursionError) as exc:  # also too deep, or a number past 4300 digits
+        raise InvalidInput(f"stdin is not valid JSON — {exc}") from exc
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -551,8 +564,8 @@ def main(argv: list[str] | None = None) -> int:
         else:
             if args.started_at is None:
                 raise InvalidInput("--budget requires --started-at")
-            if args.max_minutes < 0:
-                raise InvalidInput("--max-minutes must be >= 0 (0 = unbounded)")
+            if not 0 <= args.max_minutes <= MAX_MINUTES:
+                raise InvalidInput(f"--max-minutes must be 0..{MAX_MINUTES} (0 = unbounded)")
             started_at = parse_instant(args.started_at, "--started-at")
             result = budget(started_at, args.max_minutes, now)
     except InvalidInput as exc:

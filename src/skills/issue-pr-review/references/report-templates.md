@@ -363,9 +363,9 @@ manual procedure. When `cwd_removed` is true, `cd` to `main_worktree`.
 `files` and asks `Delete these {n} untracked/ignored files and remove worktree {path}? [y/N]`
 ({n} = `file_count`), adding `(includes nested git repo {repo} and its history)`
 for each `nested_repos` entry. Only an explicit yes re-runs, binding `digest`
-from that same answer so a file added later is never deleted unseen:
+from that same answer so a file added or rewritten later is never deleted unseen:
 `python3 shared/scripts/gi-postmerge.py --pr {N} --remove-worktree "$wt=$digest"`.
-A refusal (the list changed) means show the new list and ask again.
+A refusal (the list or a file changed) means show the new list and ask again.
 `--auto` and `--review-only` never pass the flag: the worktree stays, reported. <!-- auto:no -->
 
 The merge runs after the summary prints, so close with a merge block whose first

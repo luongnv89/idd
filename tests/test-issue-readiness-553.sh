@@ -163,7 +163,7 @@ cat > "$TMP/scan.json" <<'EOF'
  {"number":1,"type":"bug","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-04T00:00:00Z","needs_clarification":true},
  {"number":2,"type":"bug","createdAt":"2026-01-02T00:00:00Z","updatedAt":"2026-01-04T00:00:00Z"},
  {"number":3,"type":"bug","createdAt":"2026-01-03T00:00:00Z","updatedAt":"2026-01-04T00:00:00Z","potentially_fixed_by":{"pr":9},"needs_clarification":true},
- {"number":4,"type":"bug","createdAt":"2026-01-03T00:00:00Z","updatedAt":"2026-01-04T00:00:00Z","needs_clarification":"yes"}],
+ {"number":4,"type":"bug","createdAt":"2026-01-03T00:00:00Z","updatedAt":"2026-01-04T00:00:00Z","needs_clarification":false}],
  "edges":[]}
 EOF
 graph_out="$(python3 "$GRAPH" --no-config --now 2026-01-05T00:00:00Z < "$TMP/scan.json")"
@@ -173,8 +173,13 @@ d = json.load(sys.stdin)
 status = {i["number"]: i["status"] for i in d["issues"]}
 assert d["summary"]["suggested_order"] == [2, 4, 1, 3], d["summary"]["suggested_order"]
 assert status == {1: "unclear", 2: "ready", 3: "maybe-fixed", 4: "ready"}, status' \
-  && pass "T2.1 unclear sorts after ready issues, above maybe-fixed; only true counts" \
+  && pass "T2.1 unclear sorts after ready issues, above maybe-fixed" \
   || fail "T2.1 triage graph: $(printf '%s' "$graph_out" | head -c 300)"
+rc=0
+printf '%s' '{"issues":[{"number":1,"needs_clarification":"yes"}]}' \
+  | python3 "$GRAPH" --no-config >/dev/null 2>&1 || rc=$?
+[ "$rc" -eq 3 ] && pass "T2.2 a non-boolean needs_clarification is invalid input (exit 3)" \
+  || fail "T2.2 needs_clarification \"yes\" exited $rc, want 3"
 
 # ── T3: the run log accepts the reason ────────────────────────────────────
 printf '%s' '{"issue":553,"mode":"auto","skill":"issue-resolver","outcome":"failed","pr":null,"skipped_reason":"needs_clarification"}' \

@@ -170,7 +170,7 @@ def _parse_scalar(raw: str) -> object:
         return True
     if raw == "false":
         return False
-    if re.fullmatch(r"-?[0-9]+", raw):
+    if re.fullmatch(r"-?[0-9]{1,18}", raw):
         return int(raw)
     return raw
 
@@ -498,7 +498,8 @@ def costs_by_name(payload: dict) -> dict[str, float]:
     for provider in providers.values():
         if not isinstance(provider, dict):
             continue
-        for model in provider.get("models") or []:
+        models = provider.get("models")
+        for model in models if isinstance(models, list) else []:
             if isinstance(model, dict) and isinstance(model.get("name"), str):
                 cost = model.get("cost_per_task_usd")
                 if isinstance(cost, (int, float)):

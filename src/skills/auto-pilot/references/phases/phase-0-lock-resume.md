@@ -144,7 +144,7 @@ exists only because this step ran. Write the payload with the **Write** tool to
 values, but nothing about the run state ever goes on a command line), then:
 
 ```bash
-python3 shared/scripts/gi-state.py --init < .idd/cache/state-init.json
+python3 shared/scripts/gi-state.py --init --pid "$PPID" < .idd/cache/state-init.json
 ```
 
 | Key | Value |
@@ -192,10 +192,10 @@ never put one on a command line), then merge it:
 python3 shared/scripts/gi-state.py --update --pid "$PPID" < .idd/cache/state-patch.json
 ```
 
-`current` merges key-by-key (an explicit `null` clears it); `lanes` merges
-key-by-key by integer issue number, while `"lanes": []` clears a fully drained
-batch; `processed` and `skip_list` append de-duplicated; `borrowed_skills`
-replaces the whole list (`[]` = teardown complete). Lane records use the
+`current` merges key-by-key per issue (an explicit `null` clears it); `lanes`
+merges key-by-key by integer issue number, while `"lanes": []` clears a batch
+only once every lane is `completed`; `processed` and `skip_list` append
+de-duplicated; `borrowed_skills` replaces the whole list (`[]` = teardown complete). Lane records use the
 same safe branch/phase screens as `current` and may carry a `telemetry` object
 until the serialized run-log write consumes it. The write is atomic, so an
 interrupted checkpoint leaves the previous state readable. Exit 0 is a written
@@ -269,7 +269,7 @@ On `expired: true`, stop cleanly:
 ```
 
 Then print the Final Summary, persist it by piping the report payload into
-`gi-state.py --report`, release the lock with `--unlock`, and stop — the same
+`gi-state.py --report`, release the lock with `--unlock --pid "$PPID"`, and stop — the same
 clean-exit sequence every other stop condition uses (SKILL.md → *Stop
 Conditions*). Nothing new is started and no PR is abandoned, so the next run
 picks up a backlog that is exactly where this one left it.
@@ -303,7 +303,7 @@ At or above the cap, stop cleanly:
 ```
 
 Then follow the *Runtime budget check*'s exit sequence (Final Summary,
-`--report`, `--unlock`, footer) with Result `LIMIT REACHED`. It fails closed: a
+`--report`, `--unlock --pid "$PPID"`, footer) with Result `LIMIT REACHED`. It fails closed: a
 non-transient failure, an exhausted *Transient-failure retry*
 (`references/preflight.md`), or a full page of 100 with fewer matches than the
 cap is a count that cannot be trusted. For an opted-in cap that degrade is this

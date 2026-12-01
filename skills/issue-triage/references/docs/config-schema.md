@@ -164,6 +164,7 @@ Config is validated at every skill start; errors include line numbers:
 ```
 
 Each `compaction.threshold.<skill>` must be an integer from 1 to 99 and `compaction.enabled` a boolean.
+An integer outside its comment's range (`Minimum`/`Maximum`, `integer A..B`, `integers >= N`), a non-string item in a string list, and a repeated key are invalid config (exit 3).
 
 ## Defaults Table
 
