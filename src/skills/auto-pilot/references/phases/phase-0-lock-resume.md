@@ -269,7 +269,7 @@ On `expired: true`, stop cleanly:
 ```
 
 Then print the Final Summary, persist it by piping the report payload into
-`gi-state.py --report`, release the lock with `--unlock`, and stop — the same
+`gi-state.py --report`, release the lock with `--unlock --pid "$PPID"`, and stop — the same
 clean-exit sequence every other stop condition uses (SKILL.md → *Stop
 Conditions*). Nothing new is started and no PR is abandoned, so the next run
 picks up a backlog that is exactly where this one left it.
@@ -303,7 +303,7 @@ At or above the cap, stop cleanly:
 ```
 
 Then follow the *Runtime budget check*'s exit sequence (Final Summary,
-`--report`, `--unlock`, footer) with Result `LIMIT REACHED`. It fails closed: a
+`--report`, `--unlock --pid "$PPID"`, footer) with Result `LIMIT REACHED`. It fails closed: a
 non-transient failure, an exhausted *Transient-failure retry*
 (`references/preflight.md`), or a full page of 100 with fewer matches than the
 cap is a count that cannot be trusted. For an opted-in cap that degrade is this

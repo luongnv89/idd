@@ -20,7 +20,7 @@ is **installed-only**. When true, the propose set is the **full
 catalog**, each entry marked `installed` or `available to borrow`.
 
 **One exit-code rule for this whole sub-step — the single home.** Every
-`gi-state.py` call below (`--read`; `--init`/`--update` with `--pid "$PPID"`)
+`gi-state.py` call below (`--read`, `--init`, `--update`)
 is a call about a machine-local, gitignored file on an **opt-in** path, so no
 exit code here stops the resolve. Exit 3 included: it is a **borrow-path stop,
 not a resolve stop** — print `⚠ gi-state unavailable — skipping leftover borrow teardown`,
@@ -112,7 +112,7 @@ complexity, affected files, UI detection, lifecycle grouping). Illustrative:
 
 - **All / subset / none (default none)** → `selected_skills`.
 - **Record intent *before* installing.** Write the whole list (replace, do not
-  append) via `gi-state.py --update` — each entry
+  append) via `gi-state.py --update --pid "$PPID"` — each entry
   `{ "name": "<name>", "origin": "borrowed" | "preinstalled" }`, with `borrowed`
   for every selected name that is **not** already installed — *before* running
   any install command. **The list you write is this run's entries plus every
@@ -124,7 +124,7 @@ complexity, affected files, UI detection, lifecycle grouping). Illustrative:
   operator exactly that). Carry it forward by name and `origin` unchanged: it
   stays in the record until some run's `rm -rf` succeeds, and this run's own
   terminal *Teardown* is the next pass that retries it.
-  If `--read` answered `{}` (absent state), `--init` `{}` first so a standalone
+  If `--read` answered `{}` (absent state), `--init --pid "$PPID"` `{}` first so a standalone
   resolver does not invent a second file format — `--init` resets
   `borrowed_skills` to `[]`, which is correct only because an absent state had
   no leftovers to lose. The resolver never `--init`s over a state object that
@@ -186,7 +186,7 @@ complexity, affected files, UI detection, lifecycle grouping). Illustrative:
   backticks because the agent composes the command text. A name that fails the
   screen was never installable, so print *Borrow cleanup failed* and delete
   nothing. Then print `references/error-messages.md` (*Borrow install failed*),
-  leave that name out of `selected_skills`, and `--update` again with that
+  leave that name out of `selected_skills`, and `--update --pid "$PPID"` again with that
   entry **dropped** from `borrowed_skills`. If the `rm -rf` itself fails, still
   drop the entry — a marker-less directory is one teardown refuses to touch, so
   the record buys nothing — and print `references/error-messages.md` (*Borrow
@@ -219,7 +219,7 @@ uninstall, and the operator may have installed that skill deliberately since —
 so print `references/error-messages.md` (*Borrow marker absent*), drop the
 entry, and delete nothing.
 
-Then `--update` `{"borrowed_skills": [...]}` carrying back **exactly** the
+Then `--update --pid "$PPID"` `{"borrowed_skills": [...]}` carrying back **exactly** the
 entries whose `rm -rf` failed — `[]` in the normal case. `--update` replaces the
 whole list, so removed entries and marker-absent entries are both dropped by
 omission, while a failed uninstall is fail-soft: warn (*Borrow teardown
