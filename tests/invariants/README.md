@@ -4,7 +4,7 @@ Rules the shared scripts rely on without enforcing them, each one either proved,
 concrete input, or left unresolved. Every row names a file in this directory that re-runs the
 evidence against the real code.
 
-117 invariants: 23 proved, 81 fixed, 13 unresolved (audited at 3732b4c, 2026-12-01; line numbers are as of that commit).
+117 invariants: 23 proved, 81 fixed, 13 unresolved (audited 2026-12-01; line numbers are as of 0f4711a, whose shared scripts are the audited ones).
 
 ## Statuses
 
