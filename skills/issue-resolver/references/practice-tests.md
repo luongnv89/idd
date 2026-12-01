@@ -10,3 +10,4 @@
 - **T8 Isolated state.** Change env vars, globals and cwd only through auto-restoring fixtures, and write files only under a per-test temp dir. *Check:* no new test mutates shared state or writes to a repo path.
 - **T9 Unusual text.** Where the diff parses, stores or renders text, test markup, quotes and non-ASCII; assert the exact value back. *Check:* such a case exists.
 - **T10 Observable behavior.** Assert what callers observe, not private fields or call order; locate UI by role, label or text, never position. *Check:* no new test reads private fields.
+- **T11 Bug fixes test the rule.** A bug fix's regression test asserts the general rule the bug broke on several varied inputs (the repo's property-test library where it has one), not only the reported input. *Check:* the test fails with the fix reverted and covers an input other than the reported one.

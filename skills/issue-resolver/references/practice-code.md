@@ -11,3 +11,5 @@
 - **C9 No speculative generality.** Add no layer, option, parameter or pass-through wrapper the issue does not need. *Check:* some caller uses each new option.
 - **C10 Comments say why.** A new comment explains a non-obvious why; none restates code, logs history or disables code. *Check:* read each one.
 - **C11 One definition per value.** Reuse the repo's constant or config key; name a new limit or timeout once. *Check:* grep the repo for each new literal.
+- **C12 Evidence before deletion.** Delete code only on evidence that nothing uses it: no reference left in code, config, docs or tests, or a coverage report showing it unreachable. Never delete a test, assertion, error path or input check to shrink the diff. *Check:* grep the repo for each removed symbol; no removed line is a check.
+- **C13 Enforce what the code relies on.** Where new code relies on a non-null value, an order, uniqueness, a range or a state transition that nothing upstream guarantees, enforce it at the boundary or add a test with an input that breaks it. *Check:* each such assumption has a guard or that test.
