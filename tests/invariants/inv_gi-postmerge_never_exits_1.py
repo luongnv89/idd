@@ -1,34 +1,29 @@
 #!/usr/bin/env python3
-r"""INVARIANT: "This script never exits 1" (docstring line 94): every outcome is exit
-0 (answered), 2, 3 or 4; a git or filesystem oddity degrades to exit 4.
+r"""INVARIANT: gi-postmerge.py never exits 1: every outcome is exit 0
+(answered), 2, 3 or 4, and a git or filesystem oddity degrades to exit 4 or is
+reported in the JSON answer.
 
-RELIED ON AT: src/shared/scripts/gi-postmerge.py:144-150 -- git() runs
-subprocess.run(..., text=True), which decodes git's stdout as strict UTF-8, and
-catches only OSError. "git status --porcelain -z" (line 233) prints path bytes
-verbatim, and a path is any byte string on Linux filesystems and in any git
-index. file_digest() (279, 284) encodes with errors="surrogateescape", i.e. it
-expects non-UTF-8 names -- but no such string can ever reach it, because the
-strict decode in git() fails first.
+RELIED ON AT: src/shared/scripts/gi-postmerge.py, git(). "git status --porcelain
+-z" prints path bytes verbatim, and a path is any byte string in a git index or
+on a Linux filesystem. git() decodes git's output with errors="surrogateescape",
+so such a name reaches busy_reason() and file_digest() intact (both encode it
+back the same way) instead of raising UnicodeDecodeError out of a strict decode.
 
-STATUS: COUNTEREXAMPLE (real git, real script, stub gh; temp sandbox).
-Minimal trace: the merged PR's branch is checked out in a linked worktree whose
-index holds one path that is not valid UTF-8 (bytes 63 61 66 E9 2E 74 78 74,
-"caf<E9>.txt" in Latin-1). The entry is staged with git update-index
---cacheinfo, so the trace also runs on filesystems that refuse such names
-(APFS). On Linux an ordinary untracked file with that name should do the same
-(same decode; not reproducible on this macOS host, so NOT reproduced here).
+STATUS: REGRESSION TEST (real git, real script, stub gh; temp sandbox).
+Input: the merged PR's branch is checked out in a linked worktree whose index
+holds one path that is not valid UTF-8 (bytes 63 61 66 E9 2E 74 78 74,
+"caf<E9>.txt" in Latin-1), staged with git update-index --cacheinfo so the
+trace also runs on filesystems that refuse such names (APFS).
 Then: gi-postmerge.py --pr 1
-Observed: UnicodeDecodeError traceback, exit 1, no JSON.
-Expected: exit 0 with the worktree kept as "dirty" (or exit 4).
+Checks: the script answers with exit 0 and one JSON object, and keeps that
+worktree as "dirty" (it holds a tracked change), so the rest of the cleanup
+still runs.
+Second input: --pr with 5000 digits, past Python's integer-string limit. main()
+accepts at most 18 digits, so this is exit 3 (invalid input), not a ValueError
+out of int().
 
-CONSEQUENCE: the post-merge cleanup dies with the one exit code its contract
-rules out; callers that branch on 0/3/4 have no rule for it, and the cleanup
-(switching the main checkout to the updated base, pruning) never happens.
-Because the crash is in a read-only probe, nothing is half-done.
-Reachability: any worktree on the merged branch -- or the main worktree, which
-busy_reason() also probes (line 447) -- containing a legacy-encoded file name.
-
-Exit 0 = the script answered inside 0/2/3/4; exit 1 = counterexample reproduced.
+Exit 0 = the rule holds; exit 1 = the script exited 1 again (or answered
+without keeping the dirty worktree).
 """
 
 import importlib.util
@@ -165,9 +160,19 @@ def main():
     print(f"gi-postmerge.py --pr 1: exit={code} stdout={out.strip()[:200]!r}")
     print(f"    stderr-last={last_line(err)!r}")
     if code not in (0, 2, 3, 4):
-        print("COUNTEREXAMPLE: exit", code, "-- the script documents that it never exits 1")
+        print("REGRESSION: exit", code, "-- the script documents that it never exits 1")
         return 1
-    print("holds: answered inside 0/2/3/4")
+    kept = [w for w in json.loads(out)["worktrees"] if w.get("reason") == "dirty"] if code == 0 else []
+    if code != 0 or len(kept) != 1 or kept[0]["action"] != "kept":
+        print("REGRESSION: expected exit 0 with the worktree kept as dirty")
+        return 1
+    code, out, err = cli("gi-postmerge", ["--pr", "9" * 5000])
+    print(f"gi-postmerge.py --pr <5000 digits>: exit={code} stderr-last={last_line(err)[:120]!r}")
+    if code != 3:
+        print("REGRESSION: an over-long --pr must be exit 3")
+        return 1
+    print("FIXED: a non-UTF-8 path is read losslessly (exit 0, dirty worktree kept) "
+          "and an over-long --pr is exit 3")
     return 0
 
 
