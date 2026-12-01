@@ -9,9 +9,11 @@
 # forgotten.
 #
 #   T1  every Python proof runs to completion: exit 0 and a PROVED line;
+#   T1b every FIXED row's file, which re-runs the counterexample that once
+#       refuted its rule, exits 0 with a FIXED line: a regression test;
 #   T2  the index and the directory agree: every indexed file exists, every
-#       inv_* file is indexed, and every PROVED row is run here or listed as
-#       needing z3;
+#       inv_* file is indexed, every PROVED row is run here or listed as
+#       needing z3, and no COUNTEREXAMPLE row is left;
 #   T3  the CI step exists.
 #
 # Usage: bash tests/test-invariants.sh
@@ -85,6 +87,21 @@ for name in $PY_PROOFS; do
   fi
 done
 
+# ── T1b: the FIXED rows, as regression tests ─────────────────────
+FIXED_FILES="$(grep -E '^\|.*\| FIXED \|' "$INDEX" | grep -oE 'inv_[A-Za-z0-9_.-]+\.py' | sort -u)"
+for name in $FIXED_FILES; do
+  set +e
+  OUT="$(env -u IDD_PROP_ROOT python3 -B "$INV/$name" 2>&1)"
+  RC=$?
+  set -e
+  if [ "$RC" -eq 0 ] && printf '%s\n' "$OUT" | grep -q '^FIXED'; then
+    pass "T1b: $name"
+  else
+    fail "T1b: $name — the counterexample is back (exit $RC)"
+    printf '%s\n' "$OUT" | tail -5 | sed 's/^/      /'
+  fi
+done
+
 # ── T2: index and directory agree ────────────────────────────────
 INDEXED="$(grep -oE 'inv_[A-Za-z0-9_.-]+\.(py|smt2)' "$INDEX" | sort -u)"
 ON_DISK="$(cd "$INV" && ls inv_* | sort -u)"
@@ -104,7 +121,12 @@ else
   diff <(printf '%s\n' "$PROVED_FILES") <(printf '%s\n' "$COVERED") | head -6 | sed 's/^/      /' || true
 fi
 
-ROWS="$(grep -cE '^\|.*\| (PROVED|COUNTEREXAMPLE|UNRESOLVED) \|' "$INDEX" || true)"
+OPEN="$(grep -cE '^\|.*\| COUNTEREXAMPLE \|' "$INDEX" || true)"
+[ "$OPEN" -eq 0 ] \
+  && pass "T2: no COUNTEREXAMPLE row is left open" \
+  || fail "T2: $OPEN COUNTEREXAMPLE rows are still open"
+
+ROWS="$(grep -cE '^\|.*\| (PROVED|FIXED|COUNTEREXAMPLE|UNRESOLVED) \|' "$INDEX" || true)"
 if grep -qE "^$ROWS invariants: " "$INDEX"; then
   pass "T2: the index's total matches its $ROWS rows"
 else
