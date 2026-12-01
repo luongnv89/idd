@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+r"""INVARIANT (gi-sensitive): two spellings of the same planned path get the same
+class -- a path under .github/workflows/ or .circleci/ is ci-workflow however
+the planner wrote it ("a one-line change to ... a CI workflow cannot slip
+through", src/shared/scripts/gi-sensitive.py:4-6).
+
+Relied on at: gi-sensitive.py:257-267.  path_class strips "./" and converts
+backslashes, but the CI directory test is a substring test on the raw text
+(line 266) and the .circleci test is parts[0] only (line 267).
+
+STATUS: COUNTEREXAMPLE for the planned "paths" input (agent-authored, and the
+plan is shaped by the untrusted issue): ".github//workflows/ci.yml",
+".github/./workflows/ci.yml" and an absolute "/repo/.circleci/config.yml" all
+classify as standard (None).  The diff input is not affected -- git prints
+normalised relative paths -- so the Deliver-time reclassification with "diff"
+still catches the change; the hole is the Step 2 gate that decides whether
+probes and a challenge run at all.  Exit 1 = reproduced.
+"""
+
+import importlib.util
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+ROOT = os.environ.get("IDD_PROP_ROOT") or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SCRIPTS = os.path.join(ROOT, "src", "shared", "scripts")
+
+
+def load(name):
+    """Import the real script (hyphenated file name) as a module."""
+    path = os.path.join(SCRIPTS, name + ".py")
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def cli(name, args, stdin=b"", cwd=None, env=None):
+    """Run the real script as a subprocess; return (exit, stdout, stderr)."""
+    e = dict(os.environ)
+    e["PYTHONDONTWRITEBYTECODE"] = "1"
+    e.pop("IDD_AUTO_MODE", None)
+    if env:
+        e.update(env)
+    p = subprocess.run(
+        [sys.executable, "-B", os.path.join(SCRIPTS, name + ".py"), *args],
+        input=stdin, capture_output=True, cwd=cwd, env=e,
+    )
+    return p.returncode, p.stdout.decode("utf-8", "replace"), p.stderr.decode("utf-8", "replace")
+
+
+def last_line(text):
+    lines = text.strip().splitlines()
+    return lines[-1] if lines else ""
+
+
+def scratch():
+    """A temp dir outside any git work tree (honours TMPDIR); callers remove it."""
+    return tempfile.mkdtemp(prefix="idd-inv-")
+
+CASES = (
+    (".github/workflows/ci.yml", ".github//workflows/ci.yml"),
+    (".github/workflows/ci.yml", ".github/./workflows/ci.yml"),
+    (".circleci/config.yml", "/repo/.circleci/config.yml"),
+)
+
+
+def main():
+    sen = load("gi-sensitive")
+    missed = []
+    for canonical, variant in CASES:
+        a, b = sen.path_class(canonical), sen.path_class(variant)
+        rc, out, _ = cli("gi-sensitive", ["--classify"], stdin=json.dumps({"labels": [], "paths": [variant]}).encode())
+        print("  %-28s -> %-12s | %-30s -> %-5s  --classify: %s" % (canonical, a, variant, b, out.strip()))
+        if a == "ci-workflow" and b is None:
+            missed.append(variant)
+    if missed:
+        print("COUNTEREXAMPLE: CI workflow paths classified standard:", missed)
+        return 1
+    print("claim holds")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
