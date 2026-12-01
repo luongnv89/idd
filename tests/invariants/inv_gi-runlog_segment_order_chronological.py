@@ -1,33 +1,28 @@
 #!/usr/bin/env python3
 r"""INVARIANT: rotated segments are read oldest first, so the concatenation
-"segments then active" is append order ("fixed-width stamps sort in
-chronological order without parsing", segment_paths docstring lines 563-565;
-"oldest to newest is append order", read_log_lines lines 582-583).
+"segments then active" is append order (segment_paths and read_log_lines in
+src/shared/scripts/gi-runlog.py; count_failure_streak scans that concatenation
+backwards).
 
-RELIED ON AT: src/shared/scripts/gi-runlog.py:568-576 (sorted() of the segment
-paths) and 664 (count_failure_streak scans the concatenation backwards).
-rotate_log (lines 627-633) names a same-second collision "<stem>-<stamp>-N.jsonl".
-"-" (0x2D) sorts before "." (0x2E), so "runs-<stamp>-1.jsonl" -- the NEWER
-segment -- sorts before "runs-<stamp>.jsonl"; and "-10" sorts before "-2".
+THE RULE: rotate_log names a same-second collision "<stem>-<stamp>-N.jsonl", and
+segment_paths sorts by stamp, then by the numeric suffix N (none first). A plain
+name sort is wrong twice: "-" (0x2D) sorts before "." (0x2E), so
+"runs-<stamp>-1.jsonl" -- the NEWER segment -- came before "runs-<stamp>.jsonl";
+and "-10" sorts before "-2".
 
-STATUS: COUNTEREXAMPLE (trace on the real functions, clock pinned through
-rotate_log's own now= parameter).
+STATUS: COUNTEREXAMPLE, now a regression test (trace on the real functions,
+clock pinned through rotate_log's own now= parameter).
 Trace: append failed, failed; rotate; append success; rotate (same second);
        append failed.   True append order for issue 7: failed, failed, success, failed.
-Observed: segment_paths -> [runs-20260101T000000Z-1.jsonl, runs-20260101T000000Z.jsonl]
-          read order     -> success, failed, failed, failed
-          failure_streak -> {"streak": 3, "quarantine": true}
-Expected: read order == append order, streak 1, quarantine false.
+It used to read success, failed, failed, failed and report streak 3, quarantine
+true.
 
-CONSEQUENCE: an issue whose last success sits in a same-second segment is counted
-as a 3-failure streak and quarantined (label applied by /auto-pilot); the same
-mis-ordering makes segments[-limit:] drop the wrong segment from the tail window.
-Reachability: needs two rotations inside one second. With the default 1 MiB
-threshold that happens only through the unlocked --append race (process B finds
-rotation due, process A rotates and appends first, B then renames A's fresh log
-to "-1") or a small --rotate-max-bytes; it does not happen in a serial default run.
+WHAT THIS CHECKS:
+  1. The trace above reads back in append order and failure_streak is 1.
+  2. Twelve same-second rotations (suffixes up to -11) list in creation order,
+     so "-10" and "-11" come after "-2".
 
-Exit 0 = read order equals append order; exit 1 = counterexample reproduced.
+Exit 0 = read order equals append order; exit 1 = the rule is broken.
 """
 
 import importlib.util
@@ -102,10 +97,20 @@ def main():
     print("segment order:", segments)
     print("read order   :", read)
     print("failure_streak(issue 7, threshold 3):", json.dumps(verdict), "  (expected streak 1, quarantine false)")
-    if read != appended:
+
+    with tempfile.TemporaryDirectory(prefix="inv-runlog-") as workdir:
+        log = Path(workdir) / "runs.jsonl"
+        created = []
+        for _ in range(12):
+            rl.append_line(log, line(1, "failed"))
+            created.append(rl.rotate_log(log, now=NOW).name)
+        listed = [path.name for path in rl.segment_paths(log, 20)]
+    print("12 same-second rotations, listed:", listed[-3:], "...  (expected creation order)")
+
+    if read != appended or verdict["streak"] != 1 or listed != created:
         print("COUNTEREXAMPLE: the tail window is not read in append order")
         return 1
-    print("holds for this trace")
+    print("FIXED: rotated segments, same-second suffixes included, are read in append order")
     return 0
 
 

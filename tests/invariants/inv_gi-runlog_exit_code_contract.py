@@ -1,30 +1,31 @@
 #!/usr/bin/env python3
 r"""INVARIANT: gi-runlog.py exits only 0, 2, 3 or 4: an unusable record is exit 3
-("nothing was written"), a failed write exit 4; never a traceback / exit 1
-(docstring lines 60-68; main's own comment at 839-842 makes the same argument
-for undecodable stdin).
+("nothing was written"), a failed write exit 4; never a traceback / exit 1.
 
-RELIED ON AT: src/shared/scripts/gi-runlog.py:461 render() uses
-ensure_ascii=False; line 863 print(line) and line 467 fh.write(line) then encode
-to UTF-8. json.loads accepts a lone surrogate escape, UTF-8 does not encode it,
-and UnicodeEncodeError is a ValueError -- caught neither by "except RecordError"
-(857, 898) nor by "except OSError" (901).
+THE RULE: in src/shared/scripts/gi-runlog.py, render() raises RecordError on a
+string UTF-8 cannot encode (a lone surrogate), and main() renders before any
+rotation or write, so the record is exit 3 with nothing written; json.loads
+failures on stdin -- a JSON syntax error, an integer past Python's 4300-digit
+limit (a plain ValueError) and nesting past the recursion limit (RecursionError)
+-- are exit 3. The log readers (--failure-streak, --append-once's dedup scan)
+skip a line whose parse raises either one, as they skip any malformed line.
 
-STATUS: COUNTEREXAMPLE.
-Minimal input (stdin, pure ASCII; the mode value ends in a lone high-surrogate
-ESCAPE, i.e. the six characters backslash-u-d-8-3-d -- what a JSON string looks
-like when it was cut in the middle of an emoji's surrogate pair):
+STATUS: COUNTEREXAMPLE, now a regression test. Original input (stdin, pure ASCII;
+the mode value ends in a lone high-surrogate ESCAPE, i.e. the six characters
+backslash-u-d-8-3-d -- a JSON string cut in the middle of an emoji's surrogate
+pair):
   {"issue":1,"mode":"a<backslash>ud83d","skill":"issue-resolver","outcome":"failed","pr":null}
-Observed: --echo   -> UnicodeEncodeError traceback, exit 1, nothing printed
-          --append -> UnicodeEncodeError traceback, exit 1, an EMPTY log file is created
-Expected: exit 3 with "invalid record" (or the character escaped), nothing written.
+It used to exit 1 with a UnicodeEncodeError traceback under --echo and --append,
+and --append left an empty log file behind.
 
-CONSEQUENCE: the resolver's run record is lost with a code no call site
-classifies (the skill prose handles 3 = fix the record, 4 = best-effort skip);
-with --echo the orchestrator receives no normalized line at all.
-Reachability: a model-written JSON string truncated inside an astral character.
+WHAT THIS CHECKS:
+  1. The original input under --echo and --append -> exit 3, no log file created.
+  2. Stdin with a 5000-digit integer, and stdin nested 200,000 objects deep,
+     under --echo -> exit 3.
+  3. A log holding a line nested 200,000 objects deep -> --failure-streak and
+     --append-once exit inside 0/2/3/4.
 
-Exit 0 = both modes stayed inside 0/2/3/4; exit 1 = counterexample reproduced.
+Exit 0 = every mode stayed inside 0/2/3/4; exit 1 = the rule is broken.
 """
 
 import importlib.util
@@ -71,6 +72,11 @@ import tempfile
 BACKSLASH = chr(92)
 STDIN = ('{"issue":1,"mode":"a' + BACKSLASH + 'ud83d","skill":"issue-resolver",'
          '"outcome":"failed","pr":null}').encode("ascii")
+BIG_INT = ('{"issue":' + "9" * 5000 + ',"mode":"a","skill":"issue-resolver",'
+           '"outcome":"failed","pr":null}').encode("ascii")
+DEEP = b'{"a":' * 200000 + b"1" + b"}" * 200000
+RECORD = (b'{"event_id":"e1","issue":1,"mode":"a","skill":"issue-resolver",'
+          b'"outcome":"failed","pr":null}')
 
 
 def main():
@@ -80,14 +86,26 @@ def main():
         for label, args in (("--echo", ["--echo"]), ("--append", ["--append", "--path", log])):
             code, out, err = cli("gi-runlog", args, STDIN)
             print(f"{label}: stdin={STDIN.decode()!r}")
-            print(f"    exit={code} stdout={out.strip()!r} stderr-last={last_line(err)!r}")
-            violations += code not in (0, 2, 3, 4)
+            print(f"    exit={code} stdout={out.strip()!r} stderr-last={last_line(err)!r}   (expected 3)")
+            violations += code != 3
         if os.path.exists(log):
-            print(f"    log file after --append: exists, {os.path.getsize(log)} bytes")
+            print(f"    log file after --append: exists, {os.path.getsize(log)} bytes   (expected none)")
+            violations += 1
+        for label, stdin in (("5000-digit integer", BIG_INT), ("200,000-deep nesting", DEEP)):
+            code, _, err = cli("gi-runlog", ["--echo"], stdin)
+            print(f"--echo, stdin with a {label}: exit={code} stderr-last={last_line(err)[:90]!r}   (expected 3)")
+            violations += code != 3
+        with open(log, "wb") as handle:
+            handle.write(DEEP + b"\n")
+        for label, args, stdin in (("--failure-streak", ["--failure-streak", "1", "--path", log], b""),
+                                   ("--append-once", ["--append-once", "--path", log], RECORD)):
+            code, _, err = cli("gi-runlog", args, stdin)
+            print(f"{label}, log with a 200,000-deep line: exit={code} stderr-last={last_line(err)[:90]!r}")
+            violations += code not in (0, 2, 3, 4)
     if violations:
-        print(f"COUNTEREXAMPLE: {violations} of 2 modes exited outside 0/2/3/4 (expected exit 3)")
+        print(f"COUNTEREXAMPLE: {violations} probe(s) exited outside the expected code")
         return 1
-    print("holds: both modes exited inside 0/2/3/4")
+    print("FIXED: an unusable record is exit 3 with nothing written, and no probe exits outside 0/2/3/4")
     return 0
 
 

@@ -1,31 +1,24 @@
 #!/usr/bin/env python3
 r"""INVARIANT: a field that passed normalize_record has exactly its documented shape:
-ts is "an ISO-8601 UTC instant to the second, exactly as the schema's examples
-show" (lines 174-175), event_id is "1-128 safe identifier characters", a phase
-name is "1-32 chars of [a-z0-9_-]" -- in particular none of them can end in a
-newline. The script states the hazard itself for two other patterns: "Both end
-on \Z, not $, which would let a trailing newline through" (line 225).
+ts is an ISO-8601 UTC instant to the second that exists on the calendar,
+event_id is 1-128 safe identifier characters, a phase name is 1-32 chars of
+[a-z0-9_-] -- in particular none of them can end in a newline.
 
-RELIED ON AT: src/shared/scripts/gi-runlog.py:176 TS_RE, 177 EVENT_ID_RE and 218
-PHASE_NAME_RE all end in "$" and are applied with .match() (lines 348, 361, 385);
-"$" also matches just before a trailing "\n". TS_RE additionally checks digits
-only, never that the instant exists.
+THE RULE: in src/shared/scripts/gi-runlog.py, TS_RE, EVENT_ID_RE and
+PHASE_NAME_RE end on "\Z", not "$" ("$" also matches just before a trailing
+"\n"), and a ts that matches the pattern must also parse with
+datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").
 
-STATUS: COUNTEREXAMPLE (four probes through --echo, each expected exit 3):
-  1. "ts": "2026-01-01T00:00:00Z\n"   -> exit 0, ts echoed with the newline
-  2. "ts": "9999-99-99T99:99:99Z"     -> exit 0 (no such instant)
-  3. "event_id": "run-1:7\n"          -> exit 0, event_id echoed with the newline
-  4. "phases": {"build\n": 3}         -> exit 0, phase name echoed with the newline
+STATUS: COUNTEREXAMPLE, now a regression test. Each of these four probes through
+--echo used to exit 0:
+  1. "ts": "2026-01-01T00:00:00Z\n"
+  2. "ts": "9999-99-99T99:99:99Z"     (no such instant)
+  3. "event_id": "run-1:7\n"
+  4. "phases": {"build\n": 3}
 
-CONSEQUENCE: low. The newline is JSON-escaped, so the line is not broken; but
-(3) makes "run-1:7" and "run-1:7<newline>" two different idempotency keys, so an
---append-once retry whose id was built through a shell $(...) (which strips the
-newline) appends a second line for the same event; (1)/(2) are rows whose ts no
-reader can parse (gi-stats._merged_at_epoch returns None and drops them from
-time-window statistics). Reachability: a writer that reads the stamp or id from
-a file or command output without trimming.
+WHAT THIS CHECKS: all four exit 3.
 
-Exit 0 = all four rejected with exit 3; exit 1 = counterexample reproduced.
+Exit 0 = all four rejected with exit 3; exit 1 = the rule is broken.
 """
 
 import importlib.util
@@ -85,11 +78,11 @@ def main():
         code, out, err = cli("gi-runlog", ["--echo"], json.dumps(record).encode())
         print(f"{label}: stdin {json.dumps(extra)}")
         print(f"    exit={code} stdout={out.strip()} stderr={last_line(err)!r}   (expected exit 3)")
-        violations += code == 0
+        violations += code != 3
     if violations:
         print(f"COUNTEREXAMPLE: {violations} of {len(PROBES)} malformed tokens were accepted")
         return 1
-    print("holds: all malformed tokens rejected")
+    print("FIXED: ts, event_id and phase names are accepted only in their exact shape")
     return 0
 
 
