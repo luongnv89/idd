@@ -1,31 +1,24 @@
 #!/usr/bin/env python3
 r"""INVARIANT: gi-ratelimit.py exits only 0, 2, 3 or 4. A malformed instant or an
 out-of-range number is "invalid input -- exit 3"; exit 1 is never produced
-("There is deliberately no verdict exit code 1", docstring lines 77-91).
+("There is deliberately no verdict exit code 1").
 
-RELIED ON AT: src/shared/scripts/gi-ratelimit.py:558-563 (main catches only
-InvalidInput and Unavailable); every call site classifies 3 = stop, 4 = degrade.
+RULE: parse_instant() turns the ValueError of an impossible date (month 13, year
+0000) or of an integer string past CPython's 4300-digit limit into exit 3;
+verdict() turns the OverflowError of a --threshold beyond float range into exit 3;
+wait_chunk() turns the OverflowError of a chunk longer than time.sleep accepts
+into exit 3. Each prints one "✗ gi-ratelimit: <why>" line and nothing on stdout.
 
-STATUS: COUNTEREXAMPLE. Four kinds of documented-CLI input (five probes below) escape as an uncaught
-exception, i.e. a traceback and exit status 1:
-  1. --now 2026-13-01T00:00:00Z   TS_RE (line 130) checks the digit shape only;
-     datetime.strptime (line 159) raises ValueError for month 13. Same for
-     --started-at / --until / --deadline, and for year 0000.
-  2. --threshold 1 followed by 400 zeros: threshold * WARN_MULTIPLIER (line 224)
-     raises OverflowError (int too large to convert to float).
-  3. --wait --until 9e29 --chunk-s 9e29: time.sleep(chunk) (line 286) raises
-     OverflowError, which the "except OSError" at line 287 does not catch.
-  4. --now with more than 4300 digits: int(text) (line 156) raises ValueError
-     (CPython's integer-string conversion limit).
-Minimal input: case 1.
+STATUS: FIXED (regression test).
 
-CONSEQUENCE: a caller that maps "non-zero other than 3" to "degrade to prose"
-degrades instead of stopping on input the script documents as a stop; the
-traceback is the only diagnostic. Reachability: case 1 needs a syntactically
-well-formed but impossible stamp (a hand-written or model-written --now /
---started-at); cases 2-4 need absurd magnitudes and are low-reachability.
+INPUTS (the five original counterexample probes):
+  1. --now 2026-13-01T00:00:00Z (and year 0000 in --started-at)
+  2. --threshold 1 followed by 400 zeros
+  3. --wait --until 9e29 --chunk-s 9e29
+  4. --now with more than 4300 digits
 
-Exit 0 = every probe stayed inside {0, 2, 3, 4}; exit 1 = counterexample reproduced.
+CHECKS: every probe exits exactly 3 with an empty stdout and a one-line
+"✗ gi-ratelimit:" reason, never a traceback. Exit 0 = the rule holds.
 """
 
 import importlib.util
@@ -87,16 +80,17 @@ def main():
     for label, args, stdin in PROBES:
         code, out, err = cli("gi-ratelimit", args, stdin)
         shown = [a if len(a) < 40 else a[:12] + "...(%d chars)" % len(a) for a in args]
-        verdict = "ok" if code in (0, 2, 3, 4) else "VIOLATION"
-        print(f"{verdict}: {label}: gi-ratelimit.py {' '.join(shown)}")
-        print(f"    exit={code} stdout={out.strip()!r} stderr-last={last_line(err)!r}")
-        if code not in (0, 2, 3, 4):
+        clean = (code == 3 and not out.strip() and "Traceback" not in err
+                 and last_line(err).startswith("✗ gi-ratelimit:"))
+        print(f"{'ok' if clean else 'VIOLATION'}: {label}: gi-ratelimit.py {' '.join(shown)}")
+        print(f"    exit={code} stdout={out.strip()!r} stderr-last={last_line(err)[:100]!r}")
+        if not clean:
             violations += 1
     if violations:
-        print(f"COUNTEREXAMPLE: {violations} of {len(PROBES)} inputs left the 0/2/3/4 contract "
-              "(expected exit 3 with a one-line reason on stderr)")
+        print(f"COUNTEREXAMPLE: {violations} of {len(PROBES)} inputs were not exit 3 "
+              "with a one-line reason on stderr")
         return 1
-    print(f"holds: all {len(PROBES)} probes exited inside 0/2/3/4")
+    print(f"FIXED: all {len(PROBES)} malformed or out-of-range inputs are exit 3, never a traceback")
     return 0
 
 
