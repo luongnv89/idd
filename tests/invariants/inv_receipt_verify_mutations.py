@@ -5,17 +5,17 @@ records a clean tree and review: clean, was written by this user on this
 host" (src/shared/scripts/gi-receipt.py:51-56).  /issue-pr-review skips its own
 QA on the strength of that answer.
 
-Relied on at: gi-receipt.py:279-296 -- the checks use ==, so JSON true and 1.0
-equal the integer 1, and a float uid equals the integer uid.
+Enforced in verify(): the schema and executor.uid checks compare the type as
+well as the value, so JSON true and 1.0 are not schema 1 and a float uid is not
+this uid.
 
-STATUS: COUNTEREXAMPLE (low severity) for the literal reading: a receipt whose
-schema is true or 1.0, or whose executor.uid is a float, still verifies.  The
-rest of the grid -- 40+ single-field mutations (wrong sha, another commit's
-receipt copied under this name, dirty tree, other user/host, malformed tests,
-a symlink in place of the file, each required key deleted) -- is refused.  That
-part is bounded evidence, not a proof: "no forged field verifies" stays
-UNRESOLVED beyond this grid.  The store is writable only by the same user, so
-the loose equality opens no new write surface.  Exit 1 = a mutation verified.
+The test writes a real receipt, then rewrites it with each single-field
+mutation of a grid -- schema true / 1.0 / "1", a float or string uid, wrong
+sha, another commit's receipt copied under this name, dirty tree, other
+user/host, malformed tests, a symlink in place of the file, each required key
+deleted -- and asserts that every one is refused.  The grid is bounded
+evidence: "no forged field verifies" is not proved beyond it.  Exit 0 = every
+mutation refused; exit 1 = a mutation verified.
 """
 
 import importlib.util
@@ -165,7 +165,8 @@ def main():
             print("COUNTEREXAMPLE: verified: true for a receipt that is not literally "
                   "schema 1 / this uid:", verified)
             return 1
-        print("claim held on this grid of %d mutations" % refused)
+        print("FIXED: verified is true only for a literal schema 1 written by this uid; "
+              "all %d mutations refused" % refused)
         return 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

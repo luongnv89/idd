@@ -2,15 +2,15 @@
 r"""INVARIANT (gi-receipt): "This script never exits 1"
 (src/shared/scripts/gi-receipt.py:59-60); a malformed --write record is exit 3.
 
-Relied on at: gi-receipt.py:193-196 (json.loads guarded by "except ValueError")
-and main() lines 355-371, which catch InvalidInput and CannotComplete only.
+Enforced in gi-receipt.py: write() catches RecursionError beside ValueError
+at json.loads, so a record nested too deep to parse is exit 3 like any other
+non-JSON stdin; verify() refuses a stored receipt that is nested too deep
+("unreadable or not JSON", exit 0, verified false).
 
-STATUS: COUNTEREXAMPLE (contrived input).  A record of 300,000 nested "["
-makes json.loads raise RecursionError, which is not a ValueError: traceback,
-exit 1.  2,000 levels are still exit 3 on this interpreter (CPython 3.15), so
-the threshold is interpreter-dependent.  Reachability is low: the record is
-built by the resolver itself.  The same input gives exit 1 from gi-sensitive,
-gi-criteria and gi-ready, which share the pattern.  Exit 1 = reproduced.
+The test feeds --write 2,000 and 300,000 nested "[" (the deeper one raised
+RecursionError on CPython 3.15) and asserts neither exits 1, then stores a
+300,000-deep receipt under HEAD's name and asserts --verify answers exit 0
+with verified false.  Exit 0 = no exit 1 seen; exit 1 = an exit 1 seen.
 """
 
 import importlib.util
@@ -82,16 +82,26 @@ def make_repo(tmp):
 def main():
     tmp = scratch()
     try:
-        repo, _ = make_repo(tmp)
+        repo, sha = make_repo(tmp)
         seen = {}
         for depth in (2000, 300000):
             rc, out, err = cli("gi-receipt", ["--write"], stdin=b"[" * depth, cwd=repo)
             seen[depth] = rc
             print("--write with %6d nested '[' -> exit %d  %s" % (depth, rc, last_line(err)[:90]))
+        store = os.path.join(repo, ".git", "idd", "receipts")
+        os.makedirs(store)
+        with open(os.path.join(store, sha + ".json"), "wb") as fh:
+            fh.write(b"[" * 300000)
+        rc, out, err = cli("gi-receipt", ["--verify", sha], cwd=repo)
+        seen["verify"] = rc
+        print("--verify of a stored receipt nested 300000 deep -> exit %d  %s" % (rc, (out.strip() or last_line(err))[:90]))
+        if rc == 0 and json.loads(out)["verified"] is not False:
+            print("COUNTEREXAMPLE: a receipt nested too deep verified")
+            return 1
         if 1 in seen.values():
             print("COUNTEREXAMPLE: exit 1 from a script documented never to exit 1")
             return 1
-        print("claim holds on this interpreter:", seen)
+        print("FIXED: gi-receipt never exits 1 on nested input; exits seen:", seen)
         return 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
