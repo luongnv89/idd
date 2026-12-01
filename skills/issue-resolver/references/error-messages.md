@@ -393,7 +393,7 @@ Not confirmations: auto mode keeps every one of these.
   Unblock:   rerun diagnostics (tests_command or read-only commands you
              build) whose recorded results support a revised premise
 ```
-**Trigger:** `gi-premise.py` returns `blocked: true` and no revision was accepted. No further fix request is sent; neither the cycle cap nor an interactive continue overrides it. **Auto:** Deliver with the known issues recorded, no QA marker. **Interactive:** report it with the remaining issues.
+**Trigger:** `gi-premise.py` returns `blocked: true`. No further fix request is sent; neither the cycle cap nor an interactive continue overrides it. **Auto:** Deliver with the known issues recorded, no QA marker. **Interactive:** report it with the remaining issues.
 
 ## Auto-normalize
 

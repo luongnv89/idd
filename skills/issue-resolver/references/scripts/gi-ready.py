@@ -295,13 +295,13 @@ def main(argv: list[str] | None = None) -> int:
                       help="check a selected plan option's criteria_covered")
     args = parser.parse_args(argv)
     try:
-        raw = sys.stdin.read()
+        try:
+            raw = sys.stdin.read()
+            data = json.loads(raw) if raw.strip() else None
+        except (ValueError, RecursionError) as exc:  # not JSON, too deep, or a number past 4300 digits
+            raise CannotComplete(f"stdin is not JSON ({exc})") from exc
         if not raw.strip():
             raise CannotComplete("stdin is empty")
-        try:
-            data = json.loads(raw)
-        except json.JSONDecodeError as exc:
-            raise CannotComplete(f"stdin is not JSON ({exc.msg})") from exc
         result: dict[str, object]
         if args.coverage:
             result = coverage(data)

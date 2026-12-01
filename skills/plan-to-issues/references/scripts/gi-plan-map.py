@@ -124,8 +124,13 @@ def load():
         die("no input on stdin", "python3 gi-plan-map.py < dashboard-input.json")
     try:
         data = json.loads(raw)
-    except json.JSONDecodeError as exc:
+    except (ValueError, RecursionError) as exc:  # also too deep, or a number past 4300 digits
         die("input is not valid JSON (%s)" % exc, "validate it: python3 -m json.tool < dashboard-input.json")
+    try:  # a \u escape can decode to a lone surrogate, which no UTF-8 stdout can write
+        json.dumps(data, ensure_ascii=False).encode("utf-8")
+    except (ValueError, RecursionError) as exc:
+        die("input is not valid UTF-8 (%s)" % exc,
+            "write dashboard-input.json as UTF-8 — json.dump(..., ensure_ascii=False) on a UTF-8 stream")
     if not isinstance(data, dict):
         die("input must be a JSON object, got %s" % type(data).__name__)
     for key in ("plan_path", "synced", "epic", "phases"):

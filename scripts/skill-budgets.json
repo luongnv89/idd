@@ -11,10 +11,10 @@
           "references/step-reports.md",
           "references/summary-format.md"
         ],
-        "measured": 48828
+        "measured": 48880
       },
       "budget": 458217,
-      "measured": 458217,
+      "measured": 457218,
       "skill_md": {
         "budget": 27956,
         "measured": 27954
@@ -27,7 +27,7 @@
         "measured": 0
       },
       "budget": 130455,
-      "measured": 130455,
+      "measured": 129552,
       "skill_md": {
         "budget": 25315,
         "measured": 25168
@@ -43,7 +43,7 @@
         "measured": 34498
       },
       "budget": 184580,
-      "measured": 184580,
+      "measured": 183677,
       "skill_md": {
         "budget": 25714,
         "measured": 25714
@@ -62,8 +62,8 @@
         ],
         "measured": 47722
       },
-      "budget": 193913,
-      "measured": 193913,
+      "budget": 193844,
+      "measured": 192836,
       "skill_md": {
         "budget": 26965,
         "measured": 26965
@@ -81,8 +81,8 @@
         ],
         "measured": 128689
       },
-      "budget": 351816,
-      "measured": 351816,
+      "budget": 351747,
+      "measured": 350739,
       "skill_md": {
         "budget": 33853,
         "measured": 33853
@@ -98,8 +98,8 @@
         ],
         "measured": 11634
       },
-      "budget": 484283,
-      "measured": 484283,
+      "budget": 484178,
+      "measured": 483170,
       "skill_md": {
         "budget": 35393,
         "measured": 35393
@@ -115,7 +115,7 @@
         "measured": 28452
       },
       "budget": 153272,
-      "measured": 153272,
+      "measured": 152311,
       "skill_md": {
         "budget": 26355,
         "measured": 26355
@@ -130,7 +130,7 @@
         "measured": 5381
       },
       "budget": 180816,
-      "measured": 180816,
+      "measured": 180794,
       "skill_md": {
         "budget": 25900,
         "measured": 25556

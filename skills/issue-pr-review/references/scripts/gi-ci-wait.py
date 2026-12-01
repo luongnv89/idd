@@ -74,8 +74,8 @@ Exit codes
   0  a verdict was reached and printed — including `fail` and `pending`, which
      are answers, not errors. Read `verdict`, never the exit status, to decide.
   2  usage error
-  3  invalid input — a non-numeric PR number, or a non-positive interval or
-     timeout (stderr: `✗ gi-ci-wait: <why>`). Stop.
+  3  invalid input — a PR number that is not 1-18 digits, or a non-positive
+     interval or timeout (stderr: `✗ gi-ci-wait: <why>`). Stop.
   4  cannot complete — `gh` is missing, unauthenticated, or the PR cannot be
      resolved (stderr: `⚠ gi-ci-wait: <reason>`). Callers fall back to the
      documented manual polling procedure.
@@ -162,7 +162,7 @@ def poll_once(pr: str | None, repo: str | None) -> list[dict[str, object]] | Non
     if stripped:
         try:
             loaded = json.loads(stripped)
-        except json.JSONDecodeError as exc:
+        except (ValueError, RecursionError) as exc:
             raise Unavailable(f"gh printed unparsable JSON — {exc}") from exc
         if not isinstance(loaded, list):
             raise Unavailable("gh pr checks did not return a JSON array")
@@ -427,10 +427,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        if args.pr is not None and not args.pr.isdecimal():
+        if args.pr is not None and (not args.pr.isdecimal() or len(args.pr) > 18):
             # isdecimal(), not isdigit(): the latter accepts Unicode digits that
-            # int() rejects, and the ValueError would escape main().
-            raise InvalidInput(f"PR must be a number, got {args.pr!r}")
+            # int() rejects; past 4300 digits int() refuses, so bound the length.
+            raise InvalidInput(f"PR must be 1-18 digits, got {args.pr[:40]!r}")
         if args.interval < 1:
             raise InvalidInput("--interval must be >= 1")
         if args.timeout < 1:

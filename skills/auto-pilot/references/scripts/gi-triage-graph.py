@@ -56,7 +56,7 @@ Exit codes
   0  computed
   2  usage error
   3  invalid input — unparsable stdin, an issue without a number, a wrongly
-     typed `labels`, an edge naming an unknown issue,
+     typed `labels` or `needs_clarification`, an edge naming an unknown issue,
      an unparsable or out-of-range timestamp, or an out-of-range `triage.*`
      value (stderr: `✗ gi-triage-graph: …`). Stop.
   4  cannot complete — `--out` could not be written (stderr:
@@ -119,7 +119,10 @@ def _parse_scalar(raw: str, key: str) -> object:
     if raw == "false":
         return False
     if re.fullmatch(r"-?[0-9]+", raw):
-        return int(raw)
+        try:
+            return int(raw)
+        except ValueError as exc:  # past Python's int-string digit limit
+            raise InvalidInput(f"{CONFIG_SECTION}.{key} — integer too long") from exc
     return raw
 
 
@@ -297,6 +300,9 @@ def normalize_issues(request: dict) -> list[dict]:
             # Fall back to the labels before giving up: a repository that types
             # its issues only by label still gets the documented tie-breaks.
             kind = next((label.lower() for label in labels if label.lower() in TYPE_RANK), "")
+        unclear = entry.get("needs_clarification", False)
+        if not isinstance(unclear, bool):
+            raise InvalidInput(f"issues[{position}].needs_clarification must be true or false")
         files = entry.get("affected_files") or []
         if not isinstance(files, list):
             raise InvalidInput(f"issues[{position}].affected_files must be an array")
@@ -310,7 +316,7 @@ def normalize_issues(request: dict) -> list[dict]:
                 "updated": parse_time(entry.get("updatedAt"), f"issues[{position}].updatedAt"),
                 "affected_files": [str(f) for f in files],
                 "potentially_fixed_by": entry.get("potentially_fixed_by") or None,
-                "needs_clarification": entry.get("needs_clarification") is True,
+                "needs_clarification": unclear,
             }
         )
     return issues

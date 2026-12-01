@@ -95,6 +95,10 @@ shape as this marker, **not** as a doubt: it clears `current` and stays
 
 #### Parallel path (`max_parallel > 1` and at least two lanes)
 
+On resume, a host that fails the absolute-path check in
+`references/phases/phase-1-triage-pick.md` (*Bounded independent selection*)
+starts no lane: each lane not yet started is a lane failure.
+
 Prepare every worktree **sequentially before any resolver starts**, from the same
 fetched base. For each planned lane, derive the branch without putting issue text
 on a command line, then create the deterministic sibling worktree:
@@ -145,14 +149,6 @@ invent `cwd`, environment, or `subagent_type` fields. Each lane is role
 (the default) passes nothing, so the call stays exactly that shape. The
 validated lane record is structured prompt data and is the worker's complete
 workspace authority.
-
-Before fan-out, capability-gate the host: parallel mode requires workers whose
-Read/Edit/Write tools accept absolute paths and whose Bash tool can execute one
-quoted command at a time. If either capability is unavailable, print
-`⚠ Parallel resolver absolute-path isolation unavailable — using the
-sequential path`, remove only the unstarted worktrees this batch created, clear
-the planned batch, and execute the sequential path. This fallback is
-permitted only before any worker starts.
 
 A parallel worker may not use its ambient root for any repository operation.
 Every file tool call names an absolute path under the canonical

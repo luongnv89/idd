@@ -464,6 +464,11 @@ def score_pair(item: Item, target: ScoreTarget, config: ScoreConfig) -> ScoredPa
     }
 
 
+def _printable(value: object) -> None:
+    """Raise ValueError on a lone surrogate, which the UTF-8 output cannot print."""
+    json.dumps(value, ensure_ascii=False).encode("utf-8")
+
+
 def read_request() -> dict[str, object]:
     buffer = getattr(sys.stdin, "buffer", None)
     raw = buffer.read().decode("utf-8", errors="replace") if buffer else sys.stdin.read()
@@ -471,8 +476,9 @@ def read_request() -> dict[str, object]:
         raise InvalidInput("no request object on stdin")
     try:
         value = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise InvalidInput(f"stdin is not valid JSON — {exc.msg}") from exc
+        _printable(value)
+    except (ValueError, RecursionError) as exc:  # also too deep, or a number past 4300 digits
+        raise InvalidInput(f"stdin is not valid JSON — {exc}") from exc
     if not isinstance(value, dict):
         raise InvalidInput("stdin must hold a JSON object")
     return value
@@ -511,10 +517,11 @@ def normalize_items(request: dict[str, object], maximum: int) -> list[Item]:
 def load_issue_file(path: str, limit: int) -> tuple[list[ScoreTarget], bool]:
     try:
         value = json.loads(Path(path).read_text(encoding="utf-8"))
+        _printable(value)
     except OSError as exc:
         raise Unavailable(f"cannot read {path} — {exc}") from exc
-    except json.JSONDecodeError as exc:
-        raise InvalidInput(f"{path} is not valid JSON — {exc.msg}") from exc
+    except (ValueError, RecursionError) as exc:
+        raise InvalidInput(f"{path} is not UTF-8 JSON — {exc}") from exc
     if not isinstance(value, list):
         raise InvalidInput(f"{path} must hold a JSON array")
     issues: list[ScoreTarget] = [entry for entry in value if isinstance(entry, dict)]
@@ -531,8 +538,9 @@ def _gh_issue_list(limit: int, repo: str | None, fields: str) -> list[ScoreTarge
         raise Unavailable("gh issue list failed: " + (detail[-1] if detail else f"exit {result.returncode}"))
     try:
         value = _parse_gh_json(result.stdout)
-    except json.JSONDecodeError as exc:
-        raise Unavailable(f"gh printed unparsable JSON — {exc.msg}") from exc
+        _printable(value)
+    except (ValueError, RecursionError) as exc:
+        raise Unavailable(f"gh printed unparsable JSON — {exc}") from exc
     if not isinstance(value, list):
         raise Unavailable("gh issue list did not return a JSON array")
     return [entry for entry in value if isinstance(entry, dict)]
@@ -547,6 +555,7 @@ def _snapshot_issues(
         rows, truncated, _info = backlog["load"](
             limit, ["number", "title", "body", "labels"], repo, 300, False, cache_dir
         )
+        _printable(rows)
         return cast(list[ScoreTarget], rows), bool(truncated)
     except KeyboardInterrupt:
         raise
@@ -710,7 +719,7 @@ def main(argv: list[str] | None = None) -> int:
     }
     medium_issue_context: list[MediumIssueContext] = []
     for issue in issues:
-        if issue.get("number") not in medium_issue_numbers:
+        if not isinstance(issue.get("number"), int) or issue["number"] not in medium_issue_numbers:
             continue
         body = str(issue.get("body") or "")
         medium_issue_context.append({

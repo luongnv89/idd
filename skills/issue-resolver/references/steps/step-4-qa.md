@@ -183,11 +183,12 @@ status and a load-bearing output excerpt. Rerun each and keep its exit and outpu
 Form a revised premise those results support, with a new `premise_id`, and add a
 revision `{resets, after_cycle, premise_id, premise, supports, diagnostics:
 [{command, recorded: {exit, excerpt}, rerun: {exit, output}}]}` to the ledger. A
-failure's `cycle` is the QA cycle whose fix failed; `after_cycle` is the latest
-`cycle` failed under `resets` as you write it, never the next fix's cycle. Run
-the check again: an accepted revision lifts the block, and the next fixer spawn
-carries the revised premise and its diagnostics as context. A rerun that
-disagrees with its record, or a premise already failed, keeps it.
+failure's `cycle` is the QA cycle whose fix failed; `after_cycle` is the `cycle`
+of the failure it answers (outside a resume, the latest under `resets`), never
+the next fix's cycle. Run the check again: `blocked: false` lifts the block, and
+the next fixer spawn carries the revised premise and its diagnostics as
+context. A rerun that disagrees with its record, or a premise already failed,
+keeps it.
 
 **Still blocked:** print the `references/error-messages.md` block (*Safety stops →
 Premise reset*) and end QA non-clean — no third fix. **Interactive:** show it with
@@ -196,10 +197,10 @@ with the known issues recorded, as stagnation does; no QA marker is written.
 Record it in the Decision Record's conditional *Premise reset* line
 (`references/report-templates.md`).
 
-**On a resume** the ledger restored from the progress record is failures only,
-with `revisions: []`, and only grows: a restored failure can add a block, never
-lift one — only a revision earned in this session, its diagnostics rerun, does —
-and an unreadable ledger leaves the gate blocked.
+**On a resume** the restored ledger is failures only, with `revisions: []`: every
+failure under a blocking premise but its earliest needs its own revision earned in
+this session, `after_cycle` its `cycle`. A restored failure never lifts a block;
+an unreadable ledger leaves the gate blocked.
 
 ### After QA
 
