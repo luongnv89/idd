@@ -1,34 +1,24 @@
 #!/usr/bin/env python3
 r"""INVARIANT: a cached issue payload is served only while its age is between 0 and
-the TTL: "the TTL exists to collapse a burst of reads inside one step, not to
-remember an issue between sessions" and "a stale read is a real hazard"
-(docstring lines 10-14). The sibling cache states the rule in full: "a timestamp
-in the future -- is a miss" (gi-backlog.py docstring line 23, servable line 200).
+the TTL: the TTL exists to collapse a burst of reads inside one step, and a
+stale read is a real hazard. The sibling cache gi-backlog states the same rule:
+a timestamp in the future is a miss.
 
-RELIED ON AT: src/shared/scripts/gi-issue.py:105-109
-    age = int(time.time() - path.stat().st_mtime)
-    if age > ttl: return None, age
-There is no lower bound: an entry whose mtime is in the future has a negative
-age, which is never "> ttl".
+THE RULE: read_cache in src/shared/scripts/gi-issue.py serves an entry only when
+0 <= now - mtime <= ttl, compared in exact seconds. An entry dated in the future
+(a clock stepped back by NTP or a VM resume, a restored backup) has no knowable
+age and is a miss. The age was an int() with no lower bound, so a negative age
+was served, and truncation served an entry up to 0.999 s past the TTL.
 
-STATUS: COUNTEREXAMPLE.
-Minimal trace: write an entry through the real write_cache(), set its mtime one
-day ahead (what a clock stepped back by NTP / a VM resume / a restored backup
-leaves behind), call the real read_cache(path, ttl=300).
-Observed: ({"title": "stale"}, -86399 or -86400) -- the payload is served, and
-keeps being served for a day plus the TTL; the CLI reports "cached": true with a
-negative "age_s".
-Expected: a miss (None), as gi-backlog does.
-Second, smaller deviation in the same expression: int() truncates, so an entry
-is still served at age ttl + 0.999 s.
+STATUS: COUNTEREXAMPLE, now a regression test.
+Trace: write an entry through the real write_cache(), then call the real
+read_cache(path, ttl=300) with the entry fresh, with its mtime one day ahead,
+and with its mtime 300.6 s ago.
 
-CONSEQUENCE: the resolver reads a stale issue body/labels/state for as long as
-the clock is behind the file -- the hazard the short TTL exists to prevent
-(e.g. normalising an issue from a body that was edited since).
-Reachability: needs a backwards clock step between the write and the read, or a
-cache directory restored/copied with future mtimes; uncommon, not exotic.
+WHAT THIS CHECKS: the fresh entry is served; the future-dated entry and the
+entry 300.6 s old are misses.
 
-Exit 0 = a future-dated entry is a miss; exit 1 = counterexample reproduced.
+Exit 0 = only an entry inside [0, TTL] is served; exit 1 = the rule is broken.
 """
 
 import importlib.util
@@ -89,13 +79,19 @@ def main():
         os.utime(path, (past, past))
         late = gi.read_cache(path, 300)
     print("mtime 300.6 s ago    : read_cache(ttl=300) ->", late,
-          "  (int() truncation: served although older than the TTL)")
+          "  (expected (None, ...))")
     print("fresh entry          : read_cache(ttl=300) ->", fresh)
     print("mtime one day ahead  : read_cache(ttl=300) ->", served, "  (expected (None, ...))")
+    if fresh[0] is None:
+        print("COUNTEREXAMPLE: a fresh entry was not served")
+        return 1
     if served[0] is not None:
         print("COUNTEREXAMPLE: an entry with a negative age is served as fresh")
         return 1
-    print("holds: a future-dated entry is a miss")
+    if late[0] is not None:
+        print("COUNTEREXAMPLE: an entry older than the TTL is served")
+        return 1
+    print("FIXED: a cache entry is served only while 0 <= age <= TTL; a future-dated entry is a miss")
     return 0
 
 
