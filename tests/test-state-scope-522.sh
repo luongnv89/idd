@@ -165,7 +165,6 @@ sequence("parallel lane lifecycle through completed, sibling failed", [
                 "telemetry": {"run_log": {"issue": 45, "outcome": "failed"}}}]},
     {"lanes": [{"issue": 45, "phase": "logged"}]},
     {"phase": "triage", "current": None, "lanes": [{"issue": 45, "phase": "failed"}]},
-    {"lanes": []},
 ])
 sequence("failed lane logs without cleanup; blocked_dirty lane logs too", [
     LANES,
@@ -204,7 +203,7 @@ sequence("resume copies a draining lane into a fresh current", [
      "lanes": [{"issue": 42, "phase": "review"}]},
     {"phase": "merge", "current": {"phase": "merge"},
      "lanes": [{"issue": 42, "phase": "merge"}]},
-    {"current": None},
+    {"phase": "triage", "current": None},
     {"current": dict(PR, branch="feat/42-a", phase="merge")},
 ])
 sequence("a current recorded without its phase advances from the run's phase", [
@@ -294,6 +293,10 @@ refused("S3: top-level review without current.pr exits 3",
         "requires an integer pr")
 refused("S3: top-level merge with current cleared exits 3",
         [REVIEW], {"phase": "merge", "current": None}, "requires current.pr")
+refused("S3: clearing current while the run is in review exits 3",
+        [REVIEW], {"current": None}, "requires current.pr")
+refused("S3: an empty lanes patch over a batch that is not completed exits 3",
+        [LANES], {"lanes": []}, "clears only a batch whose every lane is completed")
 refused("S3: a returned lane without its PR exits 3",
         [LANES, {"lanes": [{"issue": 42, "phase": "resolve"}]}],
         {"lanes": [{"issue": 42, "phase": "returned"}]}, "requires an integer pr")

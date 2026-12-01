@@ -63,11 +63,16 @@ REVERT_SUBS = [
     ),
     (
         "src/shared/scripts/gi-state.py",
-        """    if "phase" in patch and patch["phase"] in _DRAIN:
+        """    run_phase = out.get("phase")
+    if (
+        ("phase" in patch or "current" in patch)
+        and isinstance(run_phase, str)
+        and run_phase in _DRAIN
+    ):
         current = out.get("current")
         if not (isinstance(current, dict) and _is_int(current.get("pr"))):
             raise InputError(
-                f"phase: '{patch['phase']}' requires current.pr (the PR under review)"
+                f"phase: '{run_phase}' requires current.pr (the PR under review)"
             )
 """,
         "",

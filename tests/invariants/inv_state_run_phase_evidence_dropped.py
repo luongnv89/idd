@@ -1,18 +1,14 @@
 #!/usr/bin/env python3
 """INVARIANT (gi-state.py): while the top-level phase is review/fix/merge the state carries the PR
   under review -- "phase: 'review' requires current.pr (the PR under review)".
-RELIED ON AT: src/shared/scripts/gi-state.py:920-927 (checked ONLY when the patch names
-  "phase"), versus :801-802 and :839-841 where lane and current evidence is re-checked on every
-  patch that touches the record.
-STATUS: COUNTEREXAMPLE.
-MINIMAL INPUT: state {phase "review", current {issue 1, phase review, pr 77}}; patch
-  {"current": null}.
-OBSERVED: accepted; persisted state has phase "review" and current null.
-EXPECTED: exit 3 (the same refusal the patch {"phase": "review"} gets on a state whose current
-  is null), or the run phase forced out of review/fix/merge.
-CONSEQUENCE: a resume is handed "phase: review" with no PR to review -- the "phase it cannot
-  honor" the evidence rule exists to prevent (lines 757-760).  Reachable from the documented
-  CLI in one call; phase-0-lock-resume.md:67 documents the bare {"current": null} patch.
+RELIED ON AT: src/shared/scripts/gi-state.py (merge_patch: the run-phase evidence check runs on
+  every patch that names phase or current, after current merges).
+RULE: a patch that clears or replaces current cannot leave a run phase of review/fix/merge
+  without current.pr, exactly as naming that phase on a current-less state is refused.
+CHECKS: state {phase "review", current {issue 1, phase review, pr 77}}; the patch
+  {"current": null} must be refused with "requires current.pr" and leave the state untouched.
+  Controls: {"phase": "review"} on a current-less state is still refused, and the documented
+  end-of-iteration patch {"phase": "triage", "current": null} is still accepted.
 """
 import importlib.util
 import json
@@ -43,27 +39,38 @@ def cli(script, args, stdin=b"", cwd=None, env=None):
                        input=stdin, capture_output=True, cwd=cwd, env=e)
     return p.returncode, p.stdout.decode("utf-8", "replace"), p.stderr.decode("utf-8", "replace")
 
+import copy
+
 st = load("gi-state")
 NOW = "2026-01-01T00:00:00Z"
 s = st.normalize_init({}, now=NOW)
 s = st.merge_patch(s, {"phase": "review", "current": {"issue": 1, "phase": "review", "pr": 77}},
                    now=NOW)
+failures = []
 # control: naming the phase on a current-less state IS refused
 control = st.merge_patch(st.normalize_init({}, now=NOW), {"phase": "triage"}, now=NOW)
 try:
     st.merge_patch(control, {"phase": "review"}, now=NOW)
-    control_refused = False
+    failures.append("control: {'phase':'review'} on current=null was accepted")
 except st.InputError as exc:
-    control_refused = True
     print("control  {'phase':'review'} on current=null ->", exc)
 patch = {"current": None}
+before = copy.deepcopy(s)
 try:
     out = st.merge_patch(s, patch, now=NOW)
+    print("patch", json.dumps(patch), "-> phase:", out["phase"], "current:", out["current"])
+    failures.append("run phase 'review' persisted with no current.pr")
 except st.InputError as exc:
-    print("HOLDS: refused --", exc)
-    sys.exit(0)
-print("patch", json.dumps(patch), "-> phase:", out["phase"], "current:", out["current"])
-if control_refused and out["phase"] in ("review", "fix", "merge") and out["current"] is None:
-    print("COUNTEREXAMPLE: run phase 'review' persisted with no current.pr")
+    print("patch", json.dumps(patch), "-> refused:", exc)
+    if "requires current.pr" not in str(exc):
+        failures.append(f"refused for the wrong reason: {exc}")
+if s != before:
+    failures.append("the refused patch mutated the state")
+end = st.merge_patch(s, {"phase": "triage", "current": None}, now=NOW)
+print("control end-of-iteration ->", end["phase"], end["current"])
+if end["phase"] != "triage" or end["current"] is not None:
+    failures.append("control: the end-of-iteration clear was not accepted")
+if failures:
+    print("COUNTEREXAMPLE:", "; ".join(failures))
     sys.exit(1)
-print("HOLDS")
+print("FIXED: a run phase of review/fix/merge never persists without current.pr")

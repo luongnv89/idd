@@ -159,7 +159,7 @@ printf '%s' "$resume" | python3 -c 'import json,sys; assert json.load(sys.stdin)
 status=0
 python3 "$STATE" --lock --dir "$TMP" --run-id other349 --pid $$ >/dev/null 2>&1 || status=$?
 [ "$status" -eq 3 ]
-python3 "$STATE" --unlock --dir "$TMP" --run-id run349 >/dev/null
+python3 "$STATE" --unlock --dir "$TMP" --run-id run349 --pid $$ >/dev/null
 
 echo "  ✓ normalizer round-trip and acquire/reacquire/refuse/unlock behavior"
 echo "✓ gi-state cleanup checks passed"
