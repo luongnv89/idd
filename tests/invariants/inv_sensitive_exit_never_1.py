@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
 r"""INVARIANT (gi-sensitive): "This script never exits 1"; a malformed ledger is
-exit 3 and an unanswerable one exit 4 (src/shared/scripts/gi-sensitive.py:
-151-160).  A caller that sees an undocumented code has no verdict to read.
+exit 3 and an unanswerable one exit 4 (src/shared/scripts/gi-sensitive.py
+module docstring, Exit codes).  A caller that sees an undocumented code has no
+verdict to read.
 
-Relied on at: gi-sensitive.py:427-428 (int() on the cited line numbers) and
-main() lines 555-563, which catch InvalidInput and OSError.  InvalidInput
-subclasses ValueError (line 251), but a plain ValueError is not caught.
+Relied on at: gi-sensitive.py citation_holds, which refuses a cited line number
+with more digits than the file's line count before calling int() (CPython
+refuses to convert more than 4300 digits), and read_stdin, which turns JSON
+nested too deeply to parse (RecursionError) into InvalidInput, exit 3.
 
-STATUS: COUNTEREXAMPLE.  A rebuttal citation "README.md:<4301 nines>" matches
-LINE_CITATION (line 232 puts no bound on the digits); once the file is found,
-int() exceeds CPython's 4300-digit limit: ValueError, traceback, exit 1, no
-stdout.  The ledger is written by the agent the gate is judging.
-Exit 1 = reproduced.
+STATUS: FIXED (regression test).  The ledger is written by the agent the gate
+is judging.  This runs the real --adjudicate on a rebuttal citing
+"README.md:<4301 nines>", and on "README.md:<4301 nines>-1", and requires exit
+0 with verdict "stop" and the blocker left open; and --classify on 200,000
+nested arrays, requiring exit 3.
+
+Exit 0 = no input reaches exit 1 and no oversized citation closes a blocker.
 """
 
 import importlib.util
@@ -65,22 +69,32 @@ def main():
     try:
         with open(os.path.join(tmp, "README.md"), "w") as fh:
             fh.write("one\ntwo\n")
-        ledger = {
-            "probes": [{"id": "p1", "assumption": "a", "phase": "pre", "command": "c",
-                        "expect": "e", "falsified_if": "f", "result": "held"}],
-            "replanned": False,
-            "challenge": {"independent": True, "blockers": [{
-                "id": "b1", "claim": "x", "disposition": "rebutted", "rechallenge": None,
-                "rebuttal": {"reason": "see the file", "citation": "README.md:" + "9" * 4301}}]},
-        }
-        rc, out, err = cli("gi-sensitive", ["--adjudicate"], stdin=json.dumps(ledger).encode(), cwd=tmp)
-        print("citation 'README.md:' + '9' * 4301 -> exit %d, stdout %r, stderr tail %r"
-              % (rc, out.strip(), last_line(err)[:90]))
-        if rc == 1:
-            print("COUNTEREXAMPLE: exit 1 from a script documented never to exit 1 (expected "
-                  "exit 0 with the blocker left open)")
+        wrong = []
+        for label, citation in (("'README.md:' + '9' * 4301", "README.md:" + "9" * 4301),
+                                ("'README.md:' + '9' * 4301 + '-1'", "README.md:" + "9" * 4301 + "-1")):
+            ledger = {
+                "probes": [{"id": "p1", "assumption": "a", "phase": "pre", "command": "c",
+                            "expect": "e", "falsified_if": "f", "result": "held"}],
+                "replanned": False,
+                "challenge": {"independent": True, "blockers": [{
+                    "id": "b1", "claim": "x", "disposition": "rebutted", "rechallenge": None,
+                    "rebuttal": {"reason": "see the file", "citation": citation}}]},
+            }
+            rc, out, err = cli("gi-sensitive", ["--adjudicate"], stdin=json.dumps(ledger).encode(), cwd=tmp)
+            print("citation %s -> exit %d, stdout %r, stderr tail %r"
+                  % (label, rc, out.strip(), last_line(err)[:90]))
+            verdict = json.loads(out) if rc == 0 else {}
+            if verdict.get("verdict") != "stop" or verdict.get("open_blockers") != ["b1"]:
+                wrong.append(label)
+        rc, out, err = cli("gi-sensitive", ["--classify"], stdin=b"[" * 200000 + b"]" * 200000)
+        print("--classify on 200,000 nested arrays -> exit %d, stderr %r" % (rc, last_line(err)[:90]))
+        if rc != 3:
+            wrong.append("deep nesting")
+        if wrong:
+            print("COUNTEREXAMPLE: expected exit 0 with the blocker left open (exit 3 for deep "
+                  "nesting), got otherwise for:", wrong)
             return 1
-        print("claim holds: exit", rc)
+        print("FIXED: the script never exits 1, and an oversized line number leaves the blocker open")
         return 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

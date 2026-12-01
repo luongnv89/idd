@@ -2,19 +2,21 @@
 r"""INVARIANT (gi-sensitive): two spellings of the same planned path get the same
 class -- a path under .github/workflows/ or .circleci/ is ci-workflow however
 the planner wrote it ("a one-line change to ... a CI workflow cannot slip
-through", src/shared/scripts/gi-sensitive.py:4-6).
+through", src/shared/scripts/gi-sensitive.py module docstring).
 
-Relied on at: gi-sensitive.py:257-267.  path_class strips "./" and converts
-backslashes, but the CI directory test is a substring test on the raw text
-(line 266) and the .circleci test is parts[0] only (line 267).
+Relied on at: gi-sensitive.py path_class, which rebuilds the path from its
+PurePosixPath parts (dropping "." parts and repeated slashes) before any test,
+and matches a .circleci directory at any depth, as it does .github/workflows/.
 
-STATUS: COUNTEREXAMPLE for the planned "paths" input (agent-authored, and the
-plan is shaped by the untrusted issue): ".github//workflows/ci.yml",
-".github/./workflows/ci.yml" and an absolute "/repo/.circleci/config.yml" all
-classify as standard (None).  The diff input is not affected -- git prints
-normalised relative paths -- so the Deliver-time reclassification with "diff"
-still catches the change; the hole is the Step 2 gate that decides whether
-probes and a challenge run at all.  Exit 1 = reproduced.
+STATUS: FIXED (regression test).  The planned "paths" input is agent-authored
+and shaped by the untrusted issue, and it decides at Step 2 whether probes and
+a challenge run at all.  This runs the real path_class and --classify on
+".github//workflows/ci.yml", ".github/./workflows/ci.yml" and an absolute
+"/repo/.circleci/config.yml", and on the directory spellings
+".github/workflows/", ".circleci/" and ".circleci", and requires class
+ci-workflow and tier "sensitive", the class of the canonical spelling.
+
+Exit 0 = every spelling classifies as ci-workflow; exit 1 = one did not.
 """
 
 import importlib.util
@@ -67,6 +69,9 @@ CASES = (
     (".github/workflows/ci.yml", ".github//workflows/ci.yml"),
     (".github/workflows/ci.yml", ".github/./workflows/ci.yml"),
     (".circleci/config.yml", "/repo/.circleci/config.yml"),
+    (".github/workflows/ci.yml", ".github/workflows/"),
+    (".circleci/config.yml", ".circleci/"),
+    (".circleci/config.yml", ".circleci"),
 )
 
 
@@ -77,12 +82,12 @@ def main():
         a, b = sen.path_class(canonical), sen.path_class(variant)
         rc, out, _ = cli("gi-sensitive", ["--classify"], stdin=json.dumps({"labels": [], "paths": [variant]}).encode())
         print("  %-28s -> %-12s | %-30s -> %-5s  --classify: %s" % (canonical, a, variant, b, out.strip()))
-        if a == "ci-workflow" and b is None:
+        if a != "ci-workflow" or b != "ci-workflow" or rc != 0 or json.loads(out)["tier"] != "sensitive":
             missed.append(variant)
     if missed:
-        print("COUNTEREXAMPLE: CI workflow paths classified standard:", missed)
+        print("COUNTEREXAMPLE: CI workflow paths not classified ci-workflow / sensitive:", missed)
         return 1
-    print("claim holds")
+    print("FIXED: every spelling of a CI workflow path classifies as ci-workflow")
     return 0
 
 

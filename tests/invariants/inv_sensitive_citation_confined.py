@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
 r"""INVARIANT (gi-sensitive): a path:line citation closes a blocker only when it
 names "a file under the working directory that has that line"
-(src/shared/scripts/gi-sensitive.py:142-145); tests/fixtures/sensitive-gate/
-citation-escapes-repo.json pins the "../" case.
+(src/shared/scripts/gi-sensitive.py module docstring, --adjudicate rules);
+tests/fixtures/sensitive-gate/citation-escapes-repo.json pins the "../" case.
 
-Relied on at: gi-sensitive.py:417-423.  The check rejects absolute paths, ".."
-parts and a symlink as the FINAL component; it never resolves the path, so a
-symlinked directory inside the tree is followed.
+Relied on at: gi-sensitive.py citation_holds, which rejects absolute paths,
+".." parts and a symlink as the final component, then resolves the root and
+the target and requires the resolved target to lie under the resolved root.
 
-STATUS: COUNTEREXAMPLE.  With link -> <a directory outside the work tree>, the
-citation "link/f.txt:2" holds and the only blocker closes: verdict "proceed".
-The "../outside/f.txt:2" spelling of the same file is refused.  A repository
-can commit such a symlink, so the cited line can live anywhere on the host.
-Impact is bounded by what a citation proves in the first place (existence of a
-line, not relevance).  Exit 1 = reproduced.
+STATUS: FIXED (regression test).  A repository can commit a symlinked
+directory, so without the resolve the cited line could live anywhere on the
+host.  With link -> <a directory outside the work tree>, this runs the real
+--adjudicate and requires verdict "stop" for both "../outside/f.txt:2" and
+"link/f.txt:2", while the control "f.txt:2", a real file in the tree, still
+closes the blocker ("proceed"): the root is resolved too, so a temp dir under
+a symlinked /var (macOS) is not refused.
+
+Exit 0 = only the in-tree file closes the blocker; exit 1 = otherwise.
 """
 
 import importlib.util
@@ -72,6 +75,8 @@ def main():
         with open(os.path.join(outside, "f.txt"), "w") as fh:
             fh.write("one\ntwo\n")
         os.symlink(outside, os.path.join(repo, "link"))
+        with open(os.path.join(repo, "f.txt"), "w") as fh:
+            fh.write("one\ntwo\n")
 
         def run(citation):
             ledger = {
@@ -87,12 +92,17 @@ def main():
 
         dotdot = run("../outside/f.txt:2")
         linked = run("link/f.txt:2")
+        inside = run("f.txt:2")
         print("citation ../outside/f.txt:2 ->", json.dumps(dotdot, sort_keys=True))
         print("citation link/f.txt:2       ->", json.dumps(linked, sort_keys=True))
-        if dotdot["verdict"] == "stop" and linked["verdict"] == "proceed":
+        print("citation f.txt:2 (control)  ->", json.dumps(inside, sort_keys=True))
+        if inside["verdict"] != "proceed":
+            print("setup failed: a real line of a file in the tree did not close the blocker")
+            return 2
+        if dotdot["verdict"] != "stop" or linked["verdict"] != "stop":
             print("COUNTEREXAMPLE: a file outside the working directory closed the blocker")
             return 1
-        print("claim holds")
+        print("FIXED: a citation closes a blocker only on a file under the working directory")
         return 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
