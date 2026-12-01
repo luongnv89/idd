@@ -3,23 +3,22 @@ r"""INVARIANT (gi-secscan): only keys written under the security: section are re
 as security.* -- in particular allow_pattern, which switches scanning off for
 every path it matches.
 
-Relied on at: src/shared/scripts/gi-secscan.py:725-733.  inside is cleared only
-by a line matching _SECTION_RE (line 684: a bare "name:" with nothing after the
-colon), so a top-level key that carries a value, an anchor or a comment does
-not end the security block.
+Enforced at: src/shared/scripts/gi-secscan.py parse_security_config, where any
+top-level (unindented) line ends the security block and only `security:` opens
+it again.
 
-STATUS: COUNTEREXAMPLE.  With
+This test uses
     security:
       max_file_size_mb: 10
     notes: x
       allow_pattern: "."
-the indented allow_pattern line (not valid YAML under a scalar, and not under
-security) is taken as security.allow_pattern: every path is skipped, the file
-holding a live AWS key id is reported clean with scanned 0.  gi-config's parser
-puts the same line at the top level (key `allow_pattern`, not security.*), so
-the two readers of one file disagree.  Reachable wherever the
-work-tree .idd.yml is the policy (any caller without --policy-ref).
-Exit 1 = reproduced.
+where the indented allow_pattern line sits under `notes`, not under security.
+It checks that the parser does not read it as security.allow_pattern and that
+the file holding a live AWS key id is still scanned and blocked.  A sibling
+input nests allow_pattern under a key inside the block (security.nested.*); it
+must not be read as security.allow_pattern either (it is exit 3: the parser
+reads one indent level only).  Exit 0 = the
+rule holds; exit 1 = a key outside the block disabled the scan (regression).
 """
 
 import importlib.util
@@ -69,29 +68,42 @@ def scratch():
     return tempfile.mkdtemp(prefix="idd-inv-")
 
 TEXT = 'security:\n  max_file_size_mb: 10\nnotes: x\n  allow_pattern: "."\n'
+# Sibling: a key nested under another key inside the block is not security.*.
+NESTED = 'security:\n  nested:\n    allow_pattern: "."\n'
 
 
 def main():
     sec = load("gi-secscan")
     cfg = load("gi-config")
     tmp = scratch()
+    leaked = []
     try:
-        with open(os.path.join(tmp, "v.yml"), "w") as fh:
-            fh.write(TEXT)
         with open(os.path.join(tmp, "t.txt"), "wb") as fh:
             fh.write(b"AKIA" + b"A" * 16 + b"\n")
         base_rc, base_out, _ = cli("gi-secscan", ["--no-config", "--quiet", "t.txt"], cwd=tmp)
-        rc, out, err = cli("gi-secscan", ["--config", "v.yml", "--quiet", "t.txt"], cwd=tmp)
-        parsed = sec.parse_security_config(TEXT)
-        print("config text       :", repr(TEXT))
-        print("gi-secscan parses :", parsed)
-        print("gi-config parses  :", cfg._parse_config_mapping(TEXT, "v.yml"))
         print("without config    : exit %d %s" % (base_rc, base_out.strip()))
-        print("with this config  : exit %d %s %s" % (rc, out.strip(), last_line(err)))
-        if "allow_pattern" in parsed and rc == 0:
-            print("COUNTEREXAMPLE: a key outside the security block disabled the scan")
+        for text in (TEXT, NESTED):
+            with open(os.path.join(tmp, "v.yml"), "w") as fh:
+                fh.write(text)
+            rc, out, err = cli("gi-secscan", ["--config", "v.yml", "--quiet", "t.txt"], cwd=tmp)
+            try:
+                parsed = sec.parse_security_config(text)
+            except sec.InvalidInput as exc:
+                parsed = {"refused": str(exc)}
+            try:
+                other = cfg._parse_config_mapping(text, "v.yml")
+            except cfg.ParseError as exc:
+                other = "refused: %s" % exc
+            print("config text       :", repr(text))
+            print("gi-secscan parses :", parsed)
+            print("gi-config parses  :", other)
+            print("with this config  : exit %d %s %s" % (rc, out.strip(), last_line(err)))
+            if "allow_pattern" in parsed or rc == 0:
+                leaked.append(text)
+        if leaked:
+            print("REGRESSION: a key outside the security block disabled the scan:", leaked)
             return 1
-        print("claim holds")
+        print("FIXED: only keys under security: are read as security.*")
         return 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

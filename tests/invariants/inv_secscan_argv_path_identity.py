@@ -5,17 +5,16 @@ disk, relative to the working directory, exactly as the caller named it"
 "The path reported for an entry is exactly the path ... byte for byte -- no
 strip" (lines 101-102).
 
-Relied on at: gi-secscan.py:590-595.  Positional paths are joined with "\n" and
-sent through _split_lines (lines 336-349), the repair meant only for a
-human-written list file: an argv element is split at every newline and loses
-one trailing "\r".
+Enforced at: gi-secscan.py collect_targets, which takes each positional path
+as one entry (only blanks and repeats are dropped).  The newline split and the
+"\r" repair of _split_lines apply to a --files-from list only.
 
-STATUS: COUNTEREXAMPLE.  A file literally named "a<LF>b.txt" holding a live AWS
-key id, passed as ONE argv element, is never opened: the scan reads the two
-clean siblings "a" and "b.txt" and prints verdict clean, scanned 2.  Likewise
-"x.txt<CR>" is scanned as "x.txt".  File names are attacker-controlled in a
-reviewed branch; reachable when a caller passes paths as arguments (for
-example from xargs -0 or an argv built from git output).  Exit 1 = reproduced.
+This test creates a file literally named "a<LF>b.txt" (and one named
+"x.txt<CR>") holding a live AWS key id beside clean siblings "a", "b.txt" and
+"x.txt", passes the name as ONE argv element with --emit-sources, and checks
+that the named file is the one read and that the scan blocks.  File names are
+attacker-controlled in a reviewed branch.  Exit 0 = the rule holds; exit 1 = a
+sibling was read in its place (regression).
 """
 
 import importlib.util
@@ -91,9 +90,9 @@ def main():
             if data["verdict"] != "block" and name not in read:
                 hits.append(name)
         if hits:
-            print("COUNTEREXAMPLE: the named file holds a live key and was never read:", hits)
+            print("REGRESSION: the named file holds a live key and was never read:", hits)
             return 1
-        print("claim holds")
+        print("FIXED: an argv path is scanned exactly as named")
         return 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

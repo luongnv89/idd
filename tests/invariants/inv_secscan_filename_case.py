@@ -3,13 +3,14 @@ r"""INVARIANT (gi-secscan): a secret-bearing file name blocks whatever its lette
 case -- server.PEM is the same kind of file as server.pem, and on the
 case-insensitive file systems macOS and Windows use, .ENV IS .env.
 
-Relied on at: src/shared/scripts/gi-secscan.py:168-171 (SECRET_FILE_PATTERN,
-compiled without re.IGNORECASE at line 1131) and line 1514.  Rule 2 does not
-back it up: no built-in value pattern matches a PEM private-key body.
+Enforced at: src/shared/scripts/gi-secscan.py build_rules, which compiles the
+built-in SECRET_FILE_PATTERN inside a case-insensitive (?i:...) group.  Rule 2
+does not back it up: no built-in value pattern matches a PEM private-key body.
 
-STATUS: COUNTEREXAMPLE.  A private key committed as server.PEM / prod.KEY /
-cert.PFX / ID_RSA / .ENV gets verdict clean, exit 0; the lower-case twin gets
-verdict block, exit 1.  Exit 1 = reproduced.
+This test writes a private key under each lower-case name and its upper-case
+twin (server.PEM, prod.KEY, cert.PFX, ID_RSA, .ENV), scans each with
+--no-config, and checks that every upper-case twin blocks as its lower-case
+name does.  Exit 0 = the rule holds; exit 1 = a twin passed clean (regression).
 """
 
 import importlib.util
@@ -79,9 +80,9 @@ def main():
             if row[0][2] == "block" and row[1][2] != "block":
                 bad.append(row[1][0])
         if bad:
-            print("COUNTEREXAMPLE: clean verdict for secret-bearing file names", bad)
+            print("REGRESSION: clean verdict for secret-bearing file names", bad)
             return 1
-        print("claim holds for %d name pairs" % len(PAIRS))
+        print("FIXED: a secret-bearing file name blocks in any letter case (%d name pairs)" % len(PAIRS))
         return 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

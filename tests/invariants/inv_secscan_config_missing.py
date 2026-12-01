@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 r"""INVARIANT (gi-secscan): policy_source "file:<path>" means that file was read,
-and an explicit --config naming a file that does not exist is exit 3 (the
-"config file not found" branch at src/shared/scripts/gi-secscan.py:1060-1061).
+and an explicit --config naming a file that does not exist is exit 3 ("config
+file not found").
 
-Relied on at: gi-secscan.py:1055-1063 and the policy-provenance contract
-(lines 53-55: "policy_source reports what was actually used").
+Enforced at: src/shared/scripts/gi-secscan.py find_config, which returns an
+explicit path only when it is a file, so load_overrides raises InvalidInput;
+and read_security_config, where a found file that cannot be read is exit 4,
+never an empty policy.
 
-STATUS: COUNTEREXAMPLE.  find_config() returns the explicit path without
-checking it (line 760-761), so the InvalidInput branch at 1060 is unreachable;
-read_security_config() swallows the OSError and returns {} (lines 704-708).
-A typo in --config therefore drops every security.extra_* pattern while the
-verdict claims policy_source "file:nope.yml".  Exit 1 = reproduced.
+This test runs --config good.yml (pattern applies) and --config nope.yml, and
+checks that the missing file is not reported as policy_source "file:nope.yml"
+over a clean scan.  Exit 0 = the rule holds; exit 1 = regression.
 """
 
 import importlib.util
@@ -70,11 +70,11 @@ def main():
         rc, out, err = cli("gi-secscan", ["--config", "nope.yml", "--quiet", "t.txt"], cwd=tmp)
         print("--config good.yml : exit %d %s" % (rc_ok, out_ok.strip()))
         print("--config nope.yml : exit %d %s %s" % (rc, out.strip(), last_line(err)))
-        if rc == 0 and out.strip() and json.loads(out)["policy_source"] == "file:nope.yml":
-            print("COUNTEREXAMPLE: a config file that does not exist is reported as the policy "
+        if rc != 3 or (out.strip() and json.loads(out)["policy_source"] == "file:nope.yml"):
+            print("REGRESSION: a config file that does not exist is reported as the policy "
                   "source, the scan is clean, and the extension pattern never ran (expected exit 3)")
             return 1
-        print("claim holds: exit", rc)
+        print("FIXED: a missing --config file is exit %d, never a policy source" % rc)
         return 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

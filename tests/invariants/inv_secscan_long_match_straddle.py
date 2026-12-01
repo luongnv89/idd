@@ -3,17 +3,17 @@ r"""INVARIANT (gi-secscan): a secret that straddles the cut of an over-long line
 always found ("a key whose prefix straddles the cut is still matched ... Any
 real key prefix is far shorter", src/shared/scripts/gi-secscan.py:206-210).
 
-Relied on at: gi-secscan.py:1203-1215.  The code keeps a fixed 4096-byte overlap
-and does not check that security.extra_secret_value_pattern (lines 1134-1136)
-can only match spans that short.
+Enforced at: gi-secscan.py _scan_stream.  Only the built-in pattern, whose
+matches are short, is scanned in trimmed windows (the fixed overlap that
+inv_secscan_window_coverage.smt2 proves sufficient for spans of up to
+_LINE_OVERLAP + 1 bytes).  Once an operator's extra_secret_value_pattern is in
+effect a match can be any length, so each line is searched whole.
 
-STATUS: COUNTEREXAMPLE for an operator-supplied pattern whose match spans more
-than _LINE_OVERLAP + 1 bytes.  Pattern: a three-segment JWT.  Token: 36-byte
-header, 6000-byte payload, 43-byte signature (6081 bytes).  Placed early in a
-1 MiB line it blocks; placed so that it starts 972 bytes before the cut it is
-reported clean: the pre-trim search sees no second dot yet, and the retained
-overlap no longer holds "eyJ".  inv_secscan_window_coverage.smt2 shows the
-bound is exact.  Exit 1 = reproduced; exit 0 = both placements block.
+This test uses an extra pattern for a three-segment JWT and a 6081-byte token
+(36-byte header, 6000-byte payload, 43-byte signature) in a line longer than
+the 1 MiB buffer, placed once well inside the first window and once starting
+972 bytes before the point where a windowed scan would cut.  It checks that
+both placements block.  Exit 0 = the rule holds; exit 1 = regression.
 """
 
 import importlib.util
@@ -87,11 +87,11 @@ def main():
             verdict = json.loads(out)["verdict"] if out.strip() else "exit %d: %s" % (rc, last_line(err))
             seen[label] = verdict
             print("%-20s token at byte %d (len %d)  ->  exit %d, verdict %s" % (label, at + 1, len(jwt), rc, verdict))
-        if seen["inside one window"] == "block" and seen["straddling the cut"] != "block":
-            print("COUNTEREXAMPLE: the same token is blocked in one position and passes clean in "
+        if seen["inside one window"] != "block" or seen["straddling the cut"] != "block":
+            print("REGRESSION: the same token is blocked in one position and passes clean in "
                   "another; --extra-secret-value-pattern", PATTERN)
             return 1
-        print("claim holds: verdicts", seen)
+        print("FIXED: a long operator-pattern match straddling the cut is found:", seen)
         return 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

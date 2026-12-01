@@ -1,21 +1,19 @@
 #!/usr/bin/env python3
 r"""INVARIANT (gi-secscan): exit status 1 means "scan completed, something
-blocking" and nothing else -- every other failure is 2, 3 or 4
-(src/shared/scripts/gi-secscan.py:126-141; the comment at 1071-1073 names the
-hazard: an escaped ValueError "would ... exit 1 -- the code reserved for 'a
-real secret was found'").
+blocking" and nothing else -- every other failure is 2, 3 or 4 (the exit-code
+list in the gi-secscan.py docstring).  An escaped exception is a traceback and
+exit 1, which a caller reads as "a real secret was found".
 
-Relied on at: main(), gi-secscan.py:1759-1784, which catches only UsageError,
-InvalidInput and Unavailable.
+Enforced at: gi-secscan.py main() catches only UsageError, InvalidInput and
+Unavailable, so malformed caller input is turned into InvalidInput (exit 3) at
+its parse boundary: collect_targets refuses a --files-from path holding a NUL,
+_parse_scalar an integer past CPython's int-string limit, load_overrides a
+--config-json that raises ValueError or RecursionError, and _compile a regex
+that raises RecursionError or OverflowError.
 
-STATUS: COUNTEREXAMPLE.  Two inputs reachable from the documented CLI end in a
-Python traceback, exit 1 and an empty stdout:
-  1. --files-from with a path holding a NUL byte: os.lstat raises ValueError,
-     _read_worktree (lines 1409-1414) catches OSError only.
-  2. .idd.yml  security.max_file_size_mb: <4301 digits>: int() at line 698
-     raises ValueError (CPython's int-string limit), not InvalidInput.
-A caller that stops on exit 1 stops for a secret that does not exist; a caller
-that parses stdout first gets nothing.  Exit 1 here = reproduced.
+This test runs each of those inputs through the CLI and checks that none of
+them exits 1 without a block verdict on stdout.  Exit 0 = the rule holds;
+exit 1 = an input crashed to exit 1 (regression).
 """
 
 import importlib.util
@@ -77,6 +75,17 @@ def main():
              ["--no-config", "--quiet", "--files-from", "-"], b"a\0b\n"),
             ("security.max_file_size_mb with 4301 digits",
              ["--config", "big.yml", "--quiet", "t.txt"], b""),
+            ("--config-json with a 4301-digit number",
+             ["--no-config", "--quiet", "--config-json", "-", "t.txt"],
+             b'{"security.max_file_size_mb": ' + b"9" * 4301 + b"}"),
+            ("--config-json nested 100000 deep",
+             ["--no-config", "--quiet", "--config-json", "-", "t.txt"], b"[" * 100000),
+            ("extra pattern nested 2000 groups deep",
+             ["--no-config", "--quiet", "--extra-secret-value-pattern",
+              "(" * 2000 + ")" * 2000, "t.txt"], b""),
+            ("extra pattern with a repeat count past the limit",
+             ["--no-config", "--quiet", "--extra-secret-value-pattern",
+              "a{99999999999}", "t.txt"], b""),
         )
         for label, args, stdin in cases:
             rc, out, err = cli("gi-secscan", args, stdin=stdin, cwd=tmp)
@@ -90,9 +99,9 @@ def main():
             if rc == 1 and not is_block:
                 bad.append(label)
         if bad:
-            print("COUNTEREXAMPLE: exit 1 without a block verdict for:", bad)
+            print("REGRESSION: exit 1 without a block verdict for:", bad)
             return 1
-        print("claim holds")
+        print("FIXED: exit 1 means a block verdict and nothing else (%d inputs)" % len(cases))
         return 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
