@@ -3,27 +3,23 @@ r"""INVARIANT: summary.suggested_order (documented as "Execution order by issue
 number") is a topological order of the emitted dependency graph: every issue
 appears after everything in its own blocked_by list.
 
-RELIED ON AT: src/shared/scripts/gi-triage-graph.py:697-703. Line 697 flattens the
-Kahn levels (a topological order); lines 698-703 then move every maybe-fixed and
-every needs_clarification issue to the tail WITHOUT moving what they block.
-Consumers: /auto-pilot Step 1.2 walks suggested_order front to back
-(src/skills/auto-pilot/references/phases/phase-1-triage-pick.md:266).
+RELIED ON AT: src/shared/scripts/gi-triage-graph.py main(). The Kahn levels are
+flattened (a topological order), then unclear issues sort after the ready ones
+and maybe-fixed issues last. Each issue takes the latest tier of itself and its
+blockers, and the sort is stable, so an issue blocked by an unclear or
+maybe-fixed issue moves down with it and stays after it.
+Consumers: /auto-pilot Step 1.2 walks suggested_order front to back; the triage
+report renders it as the execution order.
 
-STATUS: COUNTEREXAMPLE.
-Minimal input (documented stdin shape):
-  {"issues":[{"number":1,"needs_clarification":true},{"number":2}],
-   "edges":[{"from":1,"to":2}]}
-Observed: suggested_order == [2, 1] while issue 2 carries blocked_by == [1].
-Expected: 1 before 2 (or 2 not listed ahead of its blocker).
-The same happens with "potentially_fixed_by" on the blocker.
+STATUS: REGRESSION TEST. Inputs (documented stdin shape):
+  1. {"issues":[{"number":1,"needs_clarification":true},{"number":2}],
+      "edges":[{"from":1,"to":2}]}
+  2. the same with "potentially_fixed_by" on the blocker instead
+Checks: in suggested_order every blocker comes before the issue it blocks
+(input 1 was [2, 1]).
 
-CONSEQUENCE: the emitted "execution order" lists a blocked issue ahead of its
-blocker. /auto-pilot's pick skips issues whose status is "blocked", so it does not
-resolve them out of order, but any reader that trusts the list as an order (the
-triage report, a human, the interactive skill) is told to do #2 first.
-Reachability: any backlog where an unclear or maybe-fixed issue blocks another.
-
-Exit 0 = order is topological for the probe; exit 1 = counterexample reproduced.
+Exit 0 = the order is topological for every input; exit 1 = a blocked issue
+is listed ahead of its blocker again.
 """
 
 import importlib.util
@@ -69,10 +65,17 @@ import json
 
 
 def main():
-    request = {
-        "issues": [{"number": 1, "needs_clarification": True}, {"number": 2}],
-        "edges": [{"from": 1, "to": 2}],
-    }
+    for blocker in ({"number": 1, "needs_clarification": True},
+                    {"number": 1, "potentially_fixed_by": "#9"}):
+        result = check({"issues": [blocker, {"number": 2}], "edges": [{"from": 1, "to": 2}]})
+        if result:
+            return result
+    print("FIXED: suggested_order lists every blocker before the issues it blocks, "
+          "unclear and maybe-fixed blockers included")
+    return 0
+
+
+def check(request):
     code, out, err = cli(
         "gi-triage-graph", ["--no-config", "--now", "2026-01-01T00:00:00Z"],
         json.dumps(request).encode(),
@@ -93,10 +96,9 @@ def main():
     print("output: suggested_order =", order, "| per issue (number, status, blocked_by) =",
           [(r["number"], r["status"], r["blocked_by"]) for r in payload["issues"]])
     if violations:
-        print("COUNTEREXAMPLE: (issue, blocker listed after it) =", violations,
+        print("REGRESSION: (issue, blocker listed after it) =", violations,
               "-- expected every blocker earlier in suggested_order")
         return 1
-    print("holds for this probe")
     return 0
 
 
