@@ -267,19 +267,28 @@ def _target_runs(
 def phrase_hit(
     item_tokens: list[str | None], target_tokens: list[str | None], minimum: int
 ) -> list[str]:
-    """Longest contiguous active phrase; ignored tokens are hard barriers."""
+    """Shared contiguous active phrase with the most distinct tokens (then the
+    longest, then the first); ignored tokens are hard barriers.
+
+    The phrase pays per distinct token, so picking by length would let a stop
+    word that breaks a repetitive phrase ("xx yy xx") promote a richer one and
+    raise the score. Ranked by distinct tokens, the best phrase can only lose
+    candidates when a stop word is added, never gain them.
+    """
     if len(item_tokens) < minimum or len(target_tokens) < minimum:
         return []
     target_runs = _target_runs(tuple(target_tokens))
+    best: list[str] = []
+    best_distinct = 0
     for size in range(min(len(item_tokens), len(target_tokens)), minimum - 1, -1):
-        if size not in target_runs:
-            continue
-        runs = target_runs[size]
+        if size <= best_distinct:
+            break  # a run of this size has at most `size` distinct tokens
+        runs = target_runs.get(size, frozenset())
         for start in range(len(item_tokens) - size + 1):
             run = item_tokens[start:start + size]
-            if None not in run and tuple(run) in runs:
-                return [str(token) for token in run]
-    return []
+            if None not in run and tuple(run) in runs and len(set(run)) > best_distinct:
+                best, best_distinct = [str(token) for token in run], len(set(run))
+    return best
 
 
 def _flatten_config(raw: object) -> dict[str, object]:
@@ -401,6 +410,9 @@ def score_pair(item: Item, target: ScoreTarget, config: ScoreConfig) -> ScoredPa
     )
 
     consumed: set[str] = set()
+    # A signal claims the tokens it matched even at weight 0, so a token a
+    # higher-precedence signal matched is never paid by a lower one.
+    claimed: set[str] = set()
     payments: list[Payment] = []
     score = 0
 
@@ -409,13 +421,15 @@ def score_pair(item: Item, target: ScoreTarget, config: ScoreConfig) -> ScoredPa
     )
     if phrase:
         novel = sorted(set(phrase) - consumed)
+        claimed.update(novel)
         amount = len(novel) * config["weights.phrase"]
         if amount:
             score += amount
             consumed.update(novel)
             payments.append({"signal": "phrase", "tokens": novel, "amount": amount})
 
-    shared_title = sorted((set(item_title) & set(target_title)) - consumed)
+    shared_title = sorted((set(item_title) & set(target_title)) - claimed)
+    claimed.update(shared_title)
     if shared_title:
         amount = len(shared_title) * config["weights.title_overlap"]
         if amount:
@@ -425,7 +439,7 @@ def score_pair(item: Item, target: ScoreTarget, config: ScoreConfig) -> ScoredPa
                 {"signal": "title_overlap", "tokens": shared_title, "amount": amount}
             )
 
-    shared_keywords = sorted((keyword_tokens & target_all) - consumed)
+    shared_keywords = sorted((keyword_tokens & target_all) - claimed)
     if shared_keywords:
         amount = len(shared_keywords) * config["weights.keyword"]
         if amount:
@@ -652,8 +666,10 @@ def main(argv: list[str] | None = None) -> int:
                 medium_matches.append(record)
 
     if mode == "batch":
-        for left_pos, left in enumerate(items):
-            for right in items[left_pos + 1:]:
+        # By index, so "forward" (pair[0] -> pair[1]) never depends on list order.
+        by_index = sorted(items, key=lambda item: item["index"])
+        for left_pos, left in enumerate(by_index):
+            for right in by_index[left_pos + 1:]:
                 forward = score_pair(left, right, config)
                 backward = score_pair(right, left, config)
                 reverse_wins = backward["score"] > forward["score"] or (

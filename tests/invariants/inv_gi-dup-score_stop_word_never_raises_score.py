@@ -1,33 +1,29 @@
 #!/usr/bin/env python3
 r"""INVARIANT: adding a stop word (duplicate_detection.extra_stop_words) can only
-remove evidence, so it never RAISES a pair's score ("Adding a stop word could
-then create a new phrase and *raise* a score, the inverse of the option's
-contract", _evidence_cached docstring; resolve_config enforces
-weights.phrase >= weights.title_overlap at 348-351 for the same reason).
+remove evidence, so it never RAISES a pair's score (docs/config-schema.md:
+extra_stop_words "cannot raise a score"; resolve_config enforces
+weights.phrase >= weights.title_overlap for the same reason).
 
-RELIED ON AT: src/shared/scripts/gi-dup-score.py:417-436. phrase_hit (277-292)
-returns only the single longest shared phrase and pays set(phrase) -- its
-DISTINCT tokens -- at weights.phrase; every other shared title token is paid at
-weights.title_overlap. When the longest phrase repeats a token (2 distinct
-tokens in 3 positions) and a stop word breaks it, a different phrase with more
-distinct tokens is promoted from the overlap rate to the phrase rate.
+RELIED ON AT: src/shared/scripts/gi-dup-score.py, phrase_hit() and score_pair().
+  * phrase_hit picks the shared phrase with the most DISTINCT tokens (then the
+    longest, then the first). The phrase pays per distinct token, and a stop
+    word only removes candidate phrases, so the best one can never improve.
+    Picking the longest by position let a stop word break a repetitive phrase
+    ("xx yy xx", 2 distinct tokens) and promote a richer one to the phrase rate.
+  * score_pair lets a signal CLAIM the tokens it matched even when its weight
+    is 0, so a token a higher-precedence signal matched is never paid by a
+    lower one. Otherwise a stop word that demotes a phrase token onto a
+    zero-weight title_overlap left it free to be paid as a keyword.
 
-STATUS: COUNTEREXAMPLE (needs weights.phrase > 2 * weights.title_overlap, a
-configuration resolve_config accepts; with the shipped defaults 2/2 the score
-drops as intended -- the probe prints both).
-Minimal input: item title  "xx yy xx then cc dd ee"
-               issue title "xx yy xx also cc dd ee"
-               weights.phrase 3, weights.title_overlap 1
-  without extra stop words: score 9  = phrase {xx,yy} 6 + title_overlap {cc,dd,ee} 3
-  with extra_stop_words ["xx"]: score 10 = phrase {cc,dd,ee} 9 + title_overlap {yy} 1
-Expected: score with the stop word <= score without it.
+STATUS: REGRESSION TEST. Probes (score without, then with, the extra stop word):
+  1. item title "xx yy xx then cc dd ee", issue title "xx yy xx also cc dd ee",
+     stop word "xx", weights phrase/title_overlap 2/2, 3/1 and 5/1 (the original
+     counterexample was 3/1: 9 -> 10).
+  2. item title "aa bb cc" with keywords ["aa"], issue title "aa bb cc", stop word
+     "bb", weights phrase 1, title_overlap 0, keyword 5 (was 3 -> 5).
+Checks: the score with the stop word is <= the score without it in every probe.
 
-CONSEQUENCE: a user who adds a noisy word to extra_stop_words to cut false
-duplicates can push a pair UP a band (medium -> high duplicate) instead. Low
-reachability: needs a non-default phrase/overlap weight ratio and a title whose
-longest shared phrase repeats a word.
-
-Exit 0 = score did not rise in any probe; exit 1 = counterexample reproduced.
+Exit 0 = the rule holds; exit 1 = a stop word raised a score again.
 """
 
 import importlib.util
@@ -95,10 +91,24 @@ def main():
         print(f"{flag}: weights phrase={phrase} title_overlap={overlap}: "
               f"score {before} {how_before} -> with stop word 'xx': {after} {how_after}")
         violations += after > before
+    item = {"index": 1, "title": "aa bb cc", "keywords": ["aa"], "type": None}
+    issue = {"number": 5, "title": "aa bb cc", "body": ""}
+    weights = {"phrase": 1, "title_overlap": 0, "keyword": 5}
+    scores = []
+    for extra in ([], ["bb"]):
+        config = dup.resolve_config(
+            {"duplicate_detection": {"weights": weights, "extra_stop_words": extra}}, ARGS)
+        scored = dup.score_pair(item, issue, config)
+        scores.append((scored["score"], [(p["signal"], p["tokens"], p["amount"]) for p in scored["payments"]]))
+    flag = "VIOLATION" if scores[1][0] > scores[0][0] else "ok"
+    print(f"{flag}: item {item['title']!r} keywords {item['keywords']} vs issue {issue['title']!r}, "
+          f"weights {weights}: score {scores[0][0]} {scores[0][1]} -> with stop word 'bb': "
+          f"{scores[1][0]} {scores[1][1]}")
+    violations += scores[1][0] > scores[0][0]
     if violations:
-        print("COUNTEREXAMPLE: adding a stop word raised the score (expected after <= before)")
+        print("REGRESSION: adding a stop word raised the score (expected after <= before)")
         return 1
-    print("holds for these probes")
+    print("FIXED: adding a stop word never raised a score in any probe")
     return 0
 
 
