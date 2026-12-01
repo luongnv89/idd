@@ -233,13 +233,16 @@ def load_run_rows(path: Path) -> list[dict] | None:
             text = candidate.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
-        for line in text.splitlines():
+        # "\n" only: splitlines() would also split a record at a raw U+2028.
+        for line in text.split("\n"):
             line = line.strip()
             if not line:
                 continue
             try:
-                row = json.loads(line)
-            except json.JSONDecodeError:
+                # An integer past 16 characters is no real count; it reads as
+                # absent, so no median or total overflows on it.
+                row = json.loads(line, parse_int=lambda s: int(s) if len(s) <= 16 else None)
+            except (ValueError, RecursionError):
                 continue
             if isinstance(row, dict):
                 rows.append(row)
@@ -316,8 +319,8 @@ def collect_run_stats(rows: list[dict] | None) -> dict | None:
     for r in rows:
         o = str(r.get("outcome", "unknown"))
         outcomes[o] = outcomes.get(o, 0) + 1
-    attempted = [r for r in rows if r.get("outcome") not in SKIP_OUTCOMES]
-    succeeded = [r for r in attempted if r.get("outcome") in SUCCESS_OUTCOMES]
+    attempted = [r for r in rows if str(r.get("outcome")) not in SKIP_OUTCOMES]
+    succeeded = [r for r in attempted if str(r.get("outcome")) in SUCCESS_OUTCOMES]
     qa = [r["qa_cycles"] for r in rows if isinstance(r.get("qa_cycles"), int)]
     dur = [r["duration_s"] for r in rows if isinstance(r.get("duration_s"), (int, float))]
     by_complexity: dict[str, dict] = {}
@@ -706,15 +709,28 @@ def choose_ref(branch: str | None) -> tuple[str, list[str]]:
     return remote, warnings
 
 
+# The type of each page field, when present and not null.
+PAGE_FIELD_TYPES = {
+    "number": int, "body": str, "mergedAt": str, "mergeCommit": dict, "state": str,
+    "stateReason": str, "createdAt": str, "labels": list, "title": str,
+}
+
+
 def _gh_page(args: list[str]) -> list:
     proc = _RUN_GH(args, Unavailable)
     if proc.returncode != 0:
         raise Unavailable("gh unavailable, unauthenticated, or offline")
     try:
         page = json.loads(proc.stdout)
-    except json.JSONDecodeError as exc:
+    except (ValueError, RecursionError) as exc:
         raise Unavailable("gh printed unparsable JSON") from exc
-    if not isinstance(page, list):
+    if not isinstance(page, list) or not all(
+        isinstance(item, dict) and not isinstance(item.get("number"), bool) and all(
+            item.get(key) is None or isinstance(item[key], kind)
+            for key, kind in PAGE_FIELD_TYPES.items()
+        )
+        for item in page
+    ):
         raise Unavailable("gh printed an unexpected JSON shape")
     return page
 
@@ -930,7 +946,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.json:
         print(json.dumps(report, indent=2, sort_keys=True))
     else:
-        print(render_text(report))
+        # A raw-appended row can carry a lone surrogate: escape it, never crash.
+        print(render_text(report).encode("utf-8", "backslashreplace").decode("utf-8"))
     return 0
 
 
