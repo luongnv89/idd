@@ -4,7 +4,7 @@ reported "pass" only for exactly one readable, non-deferred judge row with
 status "pass" and green-test or observed-command evidence at head.  This file
 ties that SMT model to the real code.
 
-Relied on at: src/shared/scripts/gi-criteria.py:95-115 and 177-206.
+Relied on at: src/shared/scripts/gi-criteria.py:114-134 and 201-231.
 
 STATUS: PROVED over the boolean abstraction, by enumeration with the real
 decide(): every combination of concrete representatives for the 13 conditions
@@ -16,7 +16,7 @@ status is one of pass/fail/unverified/deferred.
 
 NOT covered: values outside the representatives are covered only by the
 argument that the code reads these fields through the 13 conditions alone
-(by reading lines 95-115 and 180-204, not mechanised); the meaning of the
+(by reading lines 114-134 and 204-229, not mechanised); the meaning of the
 conditions themselves (any non-blank test name with exit 0 is "re-runnable").
 """
 

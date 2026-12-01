@@ -3,17 +3,15 @@ r"""INVARIANT (gi-criteria): head is accepted only when it is exactly 40 lowerca
 hex characters; anything else is exit 3 ("a head that is not 40 lowercase hex
 ... is exit 3", src/shared/scripts/gi-criteria.py:19-21).
 
-Relied on at: gi-criteria.py:69 and 150 (SHA_RE = ^[0-9a-f]{40}$ with .match:
-"$" also matches before a trailing newline; gi-config.py:137-139 uses fullmatch
-for this reason).
+Enforced in decide(): head is checked with SHA_RE.fullmatch, because "$" with
+.match also matches before a trailing newline.  Accepted, such a head could
+never equal a stripped evidence SHA, so every genuine pass was downgraded with
+the self-contradicting reason "evidence ran at aaaaaaa, not head aaaaaaa", and
+the orchestrator's bad record was reported as the judge's fault.
 
-STATUS: COUNTEREXAMPLE.  head = "<40 hex>\n" (what an unstripped $(git
-rev-parse HEAD) capture inside a JSON string looks like) is accepted with
-exit 0.  Evidence SHAs are stripped before the comparison (line 112), so they
-can never equal that head: every genuine pass is downgraded, with the
-self-contradicting reason "evidence ran at aaaaaaa, not head aaaaaaa".  Fails
-closed, but the orchestrator's bad record is reported as the judge's fault
-instead of exit 3.  Exit 1 = reproduced.
+The test sends head = "<40 hex>\n" (an unstripped $(git rev-parse HEAD)
+capture) with one green test row and asserts exit 3.  Exit 0 = refused with
+exit 3; exit 1 = accepted.
 """
 
 import importlib.util
@@ -79,7 +77,7 @@ def main():
     if rc == 0:
         print("COUNTEREXAMPLE: a 41-character head was accepted (expected exit 3)")
         return 1
-    print("claim holds: exit", rc)
+    print("FIXED: head is accepted only as exactly 40 lowercase hex characters; got exit", rc)
     return 0
 
 

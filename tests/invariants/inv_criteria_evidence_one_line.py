@@ -3,16 +3,18 @@ r"""INVARIANT (gi-criteria): rows[].evidence is "one table-cell line for the
 evidence, whatever its kind" (render, src/shared/scripts/gi-criteria.py:118-131).
 /issue-pr-review pastes the cell into the PR's acceptance-criteria table.
 
-Relied on at: gi-criteria.py:126 and 130 -- the test name and the command are
-passed through _text (strip only); only the command's output is cut to its
-first line.
+Enforced in gi-criteria.py: render() passes every evidence form (test name,
+command, free text, a non-object value) through _line, which turns each
+whitespace run, newlines included, into one space, and evidence_gap() does the
+same for the SHA it quotes.  A newline inside the cell would end the table row
+and let the text after it render as a forged row; the judge sees an untrusted
+diff, so the text is attacker-influenced.
 
-STATUS: COUNTEREXAMPLE.  A fail row whose evidence.command holds a newline
-followed by "| 2 | forged | pass |" comes back with that newline and those
-pipes inside the evidence cell.  The JSON status stays "fail", so the Merge
-floor is not affected; the damage is to the rendered table a person reads,
-where an extra row can be made to appear.  The judge sees an untrusted diff, so
-the text is attacker-influenced.  Exit 1 = reproduced.
+The test sends a fail row whose evidence.command holds a newline followed by
+"| 2 | forged criterion | pass | ok |", and renders a test name holding a
+newline, and asserts neither evidence cell contains a newline.  Pipes are not
+escaped, so the line keeps its "|" characters.  Exit 0 = one line; exit 1 = a
+newline in the cell.
 """
 
 import importlib.util
@@ -78,7 +80,7 @@ def main():
     if "\n" in cell or "\n" in also:
         print("COUNTEREXAMPLE: the evidence cell spans more than one line and carries table pipes")
         return 1
-    print("claim holds")
+    print("FIXED: rows[].evidence is one line whatever the judge put in it")
     return 0
 
 
