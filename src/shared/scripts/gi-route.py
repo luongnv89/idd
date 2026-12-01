@@ -215,7 +215,7 @@ def main(argv: list[str] | None = None) -> int:
             raw = buffer.read() if buffer is not None else sys.stdin.read().encode()
             try:
                 payload = json.loads(raw.decode("utf-8"))
-            except (UnicodeDecodeError, ValueError) as exc:
+            except (ValueError, RecursionError) as exc:
                 raise InvalidInput(f"stdin is not UTF-8 JSON: {exc}") from exc
             result = judge(payload)
             if args.comment:
