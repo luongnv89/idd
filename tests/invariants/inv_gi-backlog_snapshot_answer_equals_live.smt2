@@ -10,14 +10,14 @@
 ; STATUS: PROVED (z3: negation unsat) under A1-A3.
 ;
 ; SOURCE MAPPING (src/shared/scripts/gi-backlog.py):
-;   rule (c)                      line 202   limit + 1 <= meta["fetch_limit"] or meta["row_count"] < meta["fetch_limit"]
-;   snapshot written with         lines 268-279  issues = fetch(limit0 + 1); fetch_limit = limit0 + 1; row_count = len(issues)
-;   answer from any source        lines 280-281  rows = issues[:limit]; truncated = len(issues) > limit
-;   limit >= 1                    line 246
-;   read_snapshot enforces row_count == len(issues)                         line 181
+;   rule (c)                      line 194   limit + 1 <= meta["fetch_limit"] or meta["row_count"] < meta["fetch_limit"]
+;   snapshot written with         lines 260-271  issues = fetch(limit0 + 1); fetch_limit = limit0 + 1; row_count = len(issues)
+;   answer from any source        lines 272-273  rows = issues[:limit]; truncated = len(issues) > limit
+;   limit >= 1                    line 238
+;   read_snapshot enforces row_count == len(issues)                         line 173
 ; ASSUMPTIONS (not enforced by the code):
 ;   A1  gh returned exactly min(requested, N) rows for a backlog of N open issues, i.e.
-;       row_count == min(fetch_limit, N).  (fetch() also drops non-object rows, line 145;
+;       row_count == min(fetch_limit, N).  (fetch() also drops non-object rows, line 137;
 ;       gh never emits any.)
 ;   A2  gh lists the backlog in one stable order, so both answers are prefixes of it.
 ;   A3  the snapshot file was written by write_snapshot (fetch_limit >= 2). A hand-edited
