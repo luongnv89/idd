@@ -28,6 +28,8 @@ A practice was kept only when it applies to code one issue's diff writes in an e
 
 Paths are relative to the source repo's `skills/` or `extras/` directory.
 
+Five rules come from the optimization strategy the maintainer applied to this repo on 2026-12-01 (four targets: speed, deletion, property tests for past bug fixes, implicit invariants proved or refuted). The strategy's targets and its report format are a one-off pass and were not adopted; the rules kept are the ones that apply to a single issue's diff and pass the *Filter*: T11, C12, C13, P11 and the amended P5.
+
 ### `practice-tests.md`
 
 | Rule | Source |
@@ -42,6 +44,7 @@ Paths are relative to the source repo's `skills/` or `extras/` directory.
 | T8 | test-coverage/references/unit-test-quality.md; code-review/references/tdd-checklist.md |
 | T9 | user-test/references/testing.md |
 | T10 | test-coverage/references/unit-test-quality.md; user-test/references/testing.md |
+| T11 | maintainer's optimization strategy, 2026-12-01 (*Property tests from bug history*): a fix's test encodes the general property the bug violated, and fails with the fix reverted |
 
 ### `practice-code.md`
 
@@ -58,6 +61,8 @@ Paths are relative to the source repo's `skills/` or `extras/` directory.
 | C9 | code-review/references/code-smells.md, review-mode.md; agents/deduplicator.md |
 | C10 | code-review/agents/slop-comment-cleaner.md; references/code-smells.md, review-mode.md |
 | C11 | code-review/references/clean-code-checklist.md, review-mode.md |
+| C12 | maintainer's optimization strategy, 2026-12-01 (*Deletion*): each removal is justified by no references, a passing suite or a coverage report, and no test, assertion, error handling or input validation is removed to hit a target |
+| C13 | maintainer's optimization strategy, 2026-12-01 (*Implicit invariants*): non-null, ordering, uniqueness, range and state-transition assumptions the code relies on but does not enforce |
 
 ### `practice-performance.md`
 
@@ -67,12 +72,13 @@ Paths are relative to the source repo's `skills/` or `extras/` directory.
 | P2 | code-review/references/perf-mode.md, language-checks.md; codebase-modernizer/references/dimension-map.md |
 | P3 | codebase-modernizer/references/dimension-map.md; code-review/references/language-checks.md |
 | P4 | codebase-modernizer/references/dimension-map.md; code-review/references/language-checks.md |
-| P5 | code-review/references/perf-mode.md, language-checks.md; codebase-modernizer/references/plan-template.md |
+| P5 | code-review/references/perf-mode.md, language-checks.md; codebase-modernizer/references/plan-template.md; same machine and inputs, and reporting a missed target, from the maintainer's optimization strategy, 2026-12-01 (*Hard rules*) |
 | P6 | codebase-modernizer/references/dimension-map.md; code-review/references/language-checks.md |
 | P7 | codebase-modernizer/references/dimension-map.md; code-review/references/perf-mode.md |
 | P8 | code-review/references/perf-mode.md, language-checks.md; codebase-modernizer/references/dimension-map.md |
 | P9 | code-review/references/language-checks.md, perf-mode.md; agents/defensive-programming-remover.md |
 | P10 | code-review/references/language-checks.md, perf-mode.md |
+| P11 | maintainer's optimization strategy, 2026-12-01 (*Hard rules*): preserve all externally observable behavior |
 
 ### `practice-security.md`
 

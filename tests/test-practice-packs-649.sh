@@ -111,6 +111,22 @@ has "$TESTS_PACK" '*Check:* no added test line sleeps.' "T7's check covers every
 lacks "$TESTS_PACK" 'on a new test' "T5 no longer stops at new tests"
 lacks "$TESTS_PACK" 'no new test sleeps' "T7 no longer stops at new tests"
 lacks "$TESTS_PACK" 'no added line sleeps' "T7's check stays on test lines"
+# Rules adopted from the optimization strategy: a fix's test states the general
+# rule, a deletion needs evidence, relied-on assumptions are enforced, and speed
+# claims carry comparable numbers and unchanged results.
+CODE_PACK="$PRACTICES/practice-code.md"
+PERF_PACK="$PRACTICES/practice-performance.md"
+has "$TESTS_PACK" '**T11 Bug fixes test the rule.**' "T11 is in the tests pack"
+has "$TESTS_PACK" 'not only the reported input' "T11 asks for more than the reported input"
+has "$TESTS_PACK" '*Check:* the test fails with the fix reverted and covers an input other than the reported one.' "T11's check is red on revert plus a second input"
+has "$CODE_PACK" '**C12 Evidence before deletion.**' "C12 is in the code pack"
+has "$CODE_PACK" 'Never delete a test, assertion, error path or input check to shrink the diff.' "C12 never deletes a check"
+has "$CODE_PACK" '**C13 Enforce what the code relies on.**' "C13 is in the code pack"
+has "$CODE_PACK" 'that nothing upstream guarantees' "C13 stops at what upstream guarantees"
+has "$PERF_PACK" 'before and after numbers from the same machine and inputs' "P5 compares like with like"
+has "$PERF_PACK" 'a missed target states the number reached and what blocks the rest' "P5 reports a missed target"
+has "$PERF_PACK" '**P11 Same results, faster.**' "P11 is in the performance pack"
+has "$PERF_PACK" '*Check:* the old and the new code give identical results on the same inputs' "P11's check compares old and new results"
 count="$(find "$PRACTICES" -type f -name 'practice-*.md' | wc -l | tr -d ' ')"
 if [ "$count" -eq 9 ]; then pass "8 packs plus the selection file are shared references"; else fail "src/shared/references holds $count practice-*.md files, expected 9"; fi
 

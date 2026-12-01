@@ -98,10 +98,6 @@ class InvalidInput(Exception):
     """Caller-supplied input is unusable — exit 3."""
 
 
-class Unavailable(Exception):
-    """The result could not be delivered where asked — exit 4."""
-
-
 # --- configuration -----------------------------------------------------------
 
 
