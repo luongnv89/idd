@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
 """INVARIANT (gi-progress.py): "qa.premise_ledger only grows (the stored list must stay its
   prefix)" -- an accepted --write never changes an entry already stored.
-RELIED ON AT: src/shared/scripts/gi-progress.py:702-706 (the prefix test is Python ==, under
-  which 1 == True == 1.0; the NEW list is then stored whole).
-STATUS: COUNTEREXAMPLE (low severity).
-MINIMAL INPUT: stored ledger [{"kind":"failure","cycle":1,"premise_id":"A"}]; --write stdin
-  {"qa":{"premise_ledger":[{"kind":"failure","cycle":true,"premise_id":"A"}]}}
-OBSERVED: accepted; the stored entry's cycle is now true (also reproducible with 1.0).
-EXPECTED: exit 3 "qa.premise_ledger may only grow".
-CONSEQUENCE: a stored failure is rewritten in place.  It fails CLOSED downstream: gi-premise's
-  _int() rejects a bool or float cycle, so the restored ledger exits 3 there instead of
-  unblocking.  premise_id and kind are strings and cannot be altered this way.  Driven here
-  through the real validate_patch + _merge (no git needed); the same patch works on the CLI.
+RULE: _merge compares the stored ledger with the new list's prefix as canonical JSON text
+  (sort_keys), not with Python ==, under which 1 == True == 1.0; a changed type is a changed
+  entry and the write is exit 3.
+STATUS: FIXED (regression test).
+INPUT: stored ledger [{"kind":"failure","cycle":1,"premise_id":"A"},
+  {"kind":"failure","cycle":2,"premise_id":"A"}]; --write patch rewriting them to cycle true
+  and 2.0.
+CHECKS: driven through the real validate_patch + _merge, the rewriting write is refused with
+  InvalidInput (exit 3 on the CLI); a write that only appends an entry is still accepted.
 """
 import importlib.util
 import json
@@ -55,20 +53,18 @@ second = {"qa": {"premise_ledger": [{"kind": "failure", "cycle": True, "premise_
 rec = pg._merge(pg._blank(SKILL, 7, NOW), pg.validate_patch(first, SKILL, "start"), SKILL,
                 MEASURED, NOW, "start")
 before = json.dumps(rec["qa"]["premise_ledger"], sort_keys=True)
+grow = {"qa": {"premise_ledger": first["qa"]["premise_ledger"]
+                                 + [{"kind": "failure", "cycle": 3, "premise_id": "B"}]}}
+grown = pg._merge(rec, pg.validate_patch(grow, SKILL, "write"), SKILL, MEASURED, NOW, "write")
+print("append-only write accepted:", len(grown["qa"]["premise_ledger"]), "entries")
 try:
     rec2 = pg._merge(rec, pg.validate_patch(second, SKILL, "write"), SKILL, MEASURED, NOW, "write")
 except pg.InvalidInput as exc:
-    print("HOLDS: refused --", exc)
+    print("rewriting write refused --", exc)
+    print("FIXED: a write that changes a stored premise_ledger entry, even 1 -> true or 2 -> 2.0, is exit 3")
     sys.exit(0)
 after = json.dumps(rec2["qa"]["premise_ledger"], sort_keys=True)
 print("stored before:", before)
 print("stored after :", after)
-try:
-    verdict = pm.decide({"failures": rec2["qa"]["premise_ledger"], "revisions": []})
-    print("gi-premise on the rewritten ledger:", verdict)
-except pm.InvalidInput as exc:
-    print("gi-premise on the rewritten ledger: exit 3 --", exc)
-if before != after:
-    print("COUNTEREXAMPLE: stored ledger entries were rewritten by a 'grow-only' write")
-    sys.exit(1)
-print("HOLDS")
+print("COUNTEREXAMPLE: stored ledger entries were rewritten by a 'grow-only' write")
+sys.exit(1)

@@ -3,23 +3,14 @@
   tests, qa_handoff, review, receipt, marker, qa_clean, verdict, ..." and "Nested objects are
   closed key sets too; research alone is opaque data" -- outside the opaque research object, no
   FORBIDDEN_KEYS name appears as a key anywhere in a stored record.
-RELIED ON AT: src/shared/scripts/gi-progress.py:64-75 (contract), :211-217 (FORBIDDEN_KEYS),
-  :402-412 (_closed), :420-434 (_finding), :551-558 (_qa: a premise_ledger entry is checked for
-  kind == "failure" and for size only -- its other keys are never screened).
-STATUS: COUNTEREXAMPLE.
-MINIMAL INPUT: --start --skill issue-resolver --number 7, stdin
+RULE: every qa.premise_ledger entry is walked to any depth and a FORBIDDEN_KEYS name anywhere in
+  it is exit 3 with nothing written, exactly as a forbidden key at the top level of the patch.
+STATUS: FIXED (regression test).
+INPUT: --start --skill issue-resolver --number 7, stdin
   {"qa": {"premise_ledger": [{"kind": "failure", "verdict": "pass", "qa_clean": true,
   "receipt": "r", "tests_state": "green"}]}}
-OBSERVED: exit 0; --read returns status ok with all four forbidden keys stored (and the same
-  keys at the top level of the patch are refused with exit 3 -- the control below).
-EXPECTED: exit 3 "... is never recorded -- a record cannot carry it", as for every other
-  nested object.
-CONSEQUENCE: the "never carries a gate fact" guarantee has a hole one level down: a resumed
-  session reads back a ledger entry asserting verdict/qa_clean/receipt/tests_state.  The
-  premise gate itself reads only cycle and premise_id from an entry, so nothing in these four
-  scripts acts on the smuggled keys; the exposure is an agent trusting the restored record.
-  Reachable from the documented CLI in one call.  (The docstring's own shape for an entry is
-  "{kind: failure, ...}", so the entry is under-specified rather than deliberately open.)
+CHECKS: the control (verdict at the top level) is exit 3; the ledger entry is exit 3 too, and
+  --read then finds no record (status absent), so nothing was stored.
 """
 import importlib.util
 import json
@@ -71,7 +62,7 @@ print("nested in premise_ledger[0] -> exit", start[0])
 stored = ((answer.get("record") or {}).get("qa") or {}).get("premise_ledger") or [{}]
 print("--read status:", answer.get("status"), "stored entry:", json.dumps(stored[0], sort_keys=True))
 forbidden = sorted(k for k in stored[0] if k in ("verdict", "qa_clean", "receipt", "tests_state"))
-if control[0] == 3 and start[0] == 0 and answer.get("status") == "ok" and forbidden:
-    print("COUNTEREXAMPLE: forbidden keys stored inside a premise_ledger entry:", forbidden)
+if not (control[0] == 3 and start[0] == 3 and answer.get("status") == "absent" and not forbidden):
+    print("COUNTEREXAMPLE: forbidden keys inside a premise_ledger entry were not refused")
     sys.exit(1)
-print("HOLDS")
+print("FIXED: a forbidden key inside a premise_ledger entry is exit 3 and nothing is stored")
