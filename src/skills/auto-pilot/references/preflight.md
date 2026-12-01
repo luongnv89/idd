@@ -231,7 +231,8 @@ python3 shared/scripts/gi-ratelimit.py --wait \
 ```
 
 After **every** chunk, refresh the heartbeat with the ordinary checkpoint of
-`references/phases/phase-0-lock-resume.md` (*Step 1.0b*) — `gi-state.py` stays the single writer of
+`references/phases/phase-0-lock-resume.md` (*Step 1.0b*), patch
+`{"phase": "<current phase>"}` — `gi-state.py` stays the single writer of
 `.idd/run.lock`, and nothing here may touch that file directly. Repeat until
 the line reports `done: true`, then re-probe. A line with `done: false` and
 `waited_s: 0` means a further chunk would run past the deadline: stop cleanly,
@@ -267,8 +268,8 @@ Prerequisite 8:
   the prerequisites simply carry on to the run lock.
 
 Mid-run every one of those reads normally — the lock is held, the heartbeat is
-refreshed between chunks, the budget check brackets the pause, and `--unlock`
-releases the lock on the stop path.
+refreshed between chunks, the budget check brackets the pause, and
+`--unlock --pid "$PPID"` releases the lock on the stop path.
 
 **Prose fallback**, per the rule that every script call site documents one. No
 `python3`, exit 2, or exit 4: print

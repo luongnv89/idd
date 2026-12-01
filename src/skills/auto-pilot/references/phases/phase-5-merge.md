@@ -490,7 +490,8 @@ branch; it never removes an unclean worktree, so it cannot bypass
 `blocked_dirty`. Handle its answer as on the sequential path below. Mark
 `completed` only after `logged`, cache
 update, and non-forced cleanup; retain `failed`/`blocked_dirty` lanes for resume.
-Then clear `current` and select the next returned lane. Clear `lanes` only when
+Then clear `current` with `phase` in one patch (*End-of-iteration
+checkpoint*) and select the next returned lane. Clear `lanes` only when
 every lane completed cleanly; otherwise retain terminal blocked records in the
 final report/state.
 
