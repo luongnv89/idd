@@ -314,7 +314,7 @@ The loop stops on any row except those marked *loop continues* (outcome recorded
 | API rate budget too low to wait out | `✗ Insufficient GitHub API rate budget for auto-pilot`; the summary is persisted with `--report` and reports `Result: RATE LIMITED` |
 | User cancellation | `○ Auto-pilot stopped by user` |
 
-**Release the run lock on every exit path** — every row above, the critical-issue pause, and any unhandled failure — with `python3 references/scripts/gi-state.py --unlock` as the run's last mutation. If the script is unavailable, delete `.idd/run.lock` (or legacy `.gitissue/run.lock`) by hand.
+**Release the run lock on every exit path** — every row above, the critical-issue pause, and any unhandled failure — with `python3 references/scripts/gi-state.py --unlock --pid "$PPID"` as the last mutation. Without the script, delete `.idd/run.lock` (or legacy `.gitissue/run.lock`) by hand.
 
 ## Final Summary
 

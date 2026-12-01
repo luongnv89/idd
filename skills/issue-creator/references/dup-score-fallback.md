@@ -25,8 +25,10 @@ are in `references/docs/config-schema.md`.
 
 - NFKC/case-fold tokens.
 - One minimum-length policy and one additive stop-word policy.
-- Fixed precedence: phrase → title-overlap → keyword.
-- Each payment derived only from newly consumed item tokens.
+- Fixed precedence: phrase → title-overlap → keyword. The phrase is the shared
+  run with the most distinct tokens.
+- Each payment derived only from newly consumed item tokens; a signal consumes
+  what it matched even at weight 0.
 - One same-type payment.
 - The configured weights and thresholds, with the phrase per-token weight
   greater than or equal to the title-overlap weight — otherwise removing

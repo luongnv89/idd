@@ -24,7 +24,9 @@ Input on stdin, one JSON object:
 
 `needs_clarification` (optional, default false) is the caller's `gi-ready.py`
 verdict: such an issue gets status `unclear` and sorts after every ready one,
-ahead of the `maybe-fixed` tail — kept in the order, never dropped from it.
+ahead of the `maybe-fixed` tail — kept in the order, never dropped from it. An
+issue blocked by an unclear or maybe-fixed one sorts with it, after it, so the
+order stays topological. A label is a name or gh's `{"name": …}` object.
 
 An edge with `from`/`to` is already directed. An edge with `a`/`b` (or a
 two-element array) is undirected and is directed here by the three heuristics
@@ -53,9 +55,10 @@ Output on stdout (or `--out FILE`) is the `.idd/triage.json` payload:
 Exit codes
   0  computed
   2  usage error
-  3  invalid input — unparsable stdin, an issue without a number, an edge
-     naming an unknown issue, an unparsable timestamp, or an out-of-range
-     `triage.*` value (stderr: `✗ gi-triage-graph: …`). Stop.
+  3  invalid input — unparsable stdin, an issue without a number, a wrongly
+     typed `labels`, an edge naming an unknown issue,
+     an unparsable or out-of-range timestamp, or an out-of-range `triage.*`
+     value (stderr: `✗ gi-triage-graph: …`). Stop.
   4  cannot complete — `--out` could not be written (stderr:
      `⚠ gi-triage-graph: …`). The computed payload is still printed on stdout,
      so the caller can persist it another way; degrade to the prose procedure.
@@ -243,9 +246,12 @@ def parse_time(value: object, label: str) -> dt.datetime | None:
         text = text[:-1] + "+00:00"
     try:
         parsed = dt.datetime.fromisoformat(text)
-    except ValueError as exc:
+        if not parsed.tzinfo:
+            parsed = parsed.replace(tzinfo=dt.timezone.utc)
+        # In UTC now, so later arithmetic cannot leave the datetime range.
+        return parsed.astimezone(dt.timezone.utc)
+    except (ValueError, OverflowError) as exc:
         raise InvalidInput(f"{label} is not an ISO-8601 timestamp: {value!r} ({exc})") from exc
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=dt.timezone.utc)
 
 
 def read_stdin_object() -> dict:
@@ -255,7 +261,7 @@ def read_stdin_object() -> dict:
         raise InvalidInput("no request object on stdin")
     try:
         loaded = json.loads(raw)
-    except json.JSONDecodeError as exc:
+    except (ValueError, RecursionError) as exc:  # also over-long integers, deep nesting
         raise InvalidInput(f"stdin is not valid JSON — {exc}") from exc
     if not isinstance(loaded, dict):
         raise InvalidInput("stdin must hold a JSON object")
@@ -277,7 +283,15 @@ def normalize_issues(request: dict) -> list[dict]:
         if number in seen:
             raise InvalidInput(f"issue #{number} appears twice in 'issues'")
         seen.add(number)
-        labels = [str(label) for label in entry.get("labels") or []]
+        labels = entry.get("labels") or []
+        if not isinstance(labels, list):
+            raise InvalidInput(f"issues[{position}].labels must be an array")
+        # gh prints label objects; a name is what every rule here reads.
+        labels = [label.get("name") if isinstance(label, dict) else label for label in labels]
+        if not all(isinstance(label, str) for label in labels):
+            raise InvalidInput(
+                f'issues[{position}].labels must hold label names or {{"name": …}} objects'
+            )
         kind = str(entry.get("type") or "").strip().lower()
         if kind not in TYPE_RANK:
             # Fall back to the labels before giving up: a repository that types
@@ -568,8 +582,9 @@ def parallel_groups(
     Audited in issue #278. Two properties, one of them a deliberate bound:
 
     * **Sound.** Every reported group is genuinely independent — no pair in it
-      shares an edge or a file. That holds against the *original* graph too, not
-      just `acyclic`: a broken back edge `(u, v)` exists only because `v` is an
+      shares an edge or a file. The caller passes the `co_dependent` pairs in
+      `edges` too: they have no direction, but they are related. That holds
+      against the *original* graph too, not just `acyclic`: a broken back edge `(u, v)` exists only because `v` is an
       ancestor of `u` in the DFS, so a `v → … → u` path always survives the
       break and separates their levels. Two issues in a cycle can therefore
       never be reported as parallelizable. Verified over 1200 randomly
@@ -692,11 +707,13 @@ def main(argv: list[str] | None = None) -> int:
 
     order: list[int] = [n for level in levels for n in level]
     maybe_fixed = [n for n in order if index[n]["potentially_fixed_by"]]
-    unclear = [
-        n for n in order if index[n]["needs_clarification"] and n not in maybe_fixed
-    ]
-    order = [n for n in order if n not in maybe_fixed and n not in unclear]
-    order += unclear + maybe_fixed
+    # Unclear issues sort after the ready ones, maybe-fixed ones last; an issue
+    # takes the latest tier of itself and its blockers, so it stays after them.
+    tier: dict[int, int] = {}
+    for number in order:  # topological, so every blocker is tiered first
+        own = 2 if number in maybe_fixed else 1 if index[number]["needs_clarification"] else 0
+        tier[number] = max([own] + [tier[src] for src in blocked_by[number]])
+    order.sort(key=lambda number: tier[number])  # stable: Kahn order within a tier
 
     records: list[dict] = []
     stale_count = 0
@@ -750,7 +767,10 @@ def main(argv: list[str] | None = None) -> int:
         "analyzed_count": len(records),
         "issues": records,
         "summary": {
-            "parallel_groups": parallel_groups(levels, acyclic, index),
+            # A co-dependent pair has no edge but is still related.
+            "parallel_groups": parallel_groups(
+                levels, acyclic + [(a, b) for a, b in co_dependent], index
+            ),
             "stale_count": stale_count,
             "stale_threshold_days": stale_days,
             "potentially_fixed_count": len(maybe_fixed),

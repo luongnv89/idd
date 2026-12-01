@@ -10,10 +10,12 @@ split, decided by code instead of by re-reading a document.
 
 The rules, in the order they are reported:
 
-  1. block  secret-bearing filenames (`.env`, `*.key`, `*.pem`, `id_rsa`, ...)
+  1. block  secret-bearing filenames (`.env`, `*.key`, `*.pem`, `id_rsa`, ...),
+            in any letter case
   2. block  real API-key values inside text files, matched on known prefix plus
             length so placeholders (`your-key`, `xxx`, `<key>`, `${VAR}`) do not
-            fire
+            fire. A file with a NUL in its first 8 KiB is not searched; it
+            gets a `binary-unscanned` warning instead
   3. warn   files larger than `--max-file-size-mb` without Git LFS
   4. warn   build artifacts and temp files (gitignore hygiene)
   5. warn   the current branch is a protected one (main/master/production/...)
@@ -131,11 +133,13 @@ Exit codes
      outcome this gate exists to prevent.
   2  usage error
   3  invalid input — an unusable `--config-json`, a `security.*` value in
-     `.idd.yml` that is the wrong type, or a regex that does not compile
-     (stderr: `✗ gi-secscan: <why>`). Stop; a scan configured wrongly has not
-     run, so its silence means nothing.
+     `.idd.yml` that is the wrong type or in a form this parser does not read,
+     a regex that does not compile, a `--config` file that does not exist, or a
+     `--files-from` path holding a NUL (stderr: `✗ gi-secscan: <why>`). Stop; a
+     scan configured wrongly has not run, so its silence means nothing.
   4  cannot complete — no file list could be determined, a declared byte source
-     could not be read, or `git` was needed and is unavailable (stderr:
+     or a config file that exists could not be read, or `git` was needed and is
+     unavailable (stderr:
      `⚠ gi-secscan: <reason>`). Callers fall back to the Primary Pattern in the
      pre-commit security conventions document. This is the fail-closed exit: it
      is *always* preferred to a clean verdict over bytes that were never read.
@@ -205,8 +209,8 @@ _BINARY_SNIFF = 8192
 
 # Bytes of a too-long line carried across a chunk boundary. A minified bundle or
 # a serialized config can be one line of many megabytes; the buffer is scanned
-# and then trimmed to this overlap, so a key whose prefix straddles the cut is
-# still matched while memory stays bounded. Any real key prefix is far shorter.
+# and then trimmed to this overlap, so a built-in key straddling the cut is
+# still matched while memory stays bounded. Every built-in key is far shorter.
 _LINE_OVERLAP = 4096
 
 
@@ -589,7 +593,9 @@ def collect_targets(args: argparse.Namespace) -> tuple[list[Target], str, bool]:
     """
     if args.paths:
         return (
-            [Target(path, "worktree") for path in _split_lines("\n".join(args.paths))],
+            # Each argv element is one path already: no line splitting, no
+            # `\r` repair. A name holding a newline is a legal file name.
+            [Target(path, "worktree") for path in _dedupe(args.paths)],
             "",
             False,
         )
@@ -609,7 +615,11 @@ def collect_targets(args: argparse.Namespace) -> tuple[list[Target], str, bool]:
                     text = os.fsdecode(handle.read())
             except OSError as exc:
                 raise Unavailable(f"cannot read {args.files_from} — {exc}") from exc
-        return [Target(path, "worktree") for path in _split_lines(text)], "", False
+        paths = _split_lines(text)
+        if any("\0" in path for path in paths):
+            # No file name holds a NUL, so the list is malformed, not a typo.
+            raise InvalidInput("--files-from: a listed path contains a NUL byte")
+        return [Target(path, "worktree") for path in paths], "", False
     # `-z` on every git read: without it git applies core.quotePath and emits
     # `"conf\303\257gs/keys.txt"` for any path with a non-ASCII, quoted, or
     # escaped character. That string names no file on disk, so the file would
@@ -663,7 +673,7 @@ def current_branch() -> str | None:
 def _compile(pattern: str, label: str) -> re.Pattern[str]:
     try:
         return re.compile(pattern)
-    except re.error as exc:
+    except (re.error, RecursionError, OverflowError) as exc:
         raise InvalidInput(f"{label} is not a valid regex — {exc}") from exc
 
 
@@ -681,7 +691,8 @@ LEGACY_CONFIG_NAME = ".gitissue.yml"
 # Only the `security:` block, only its four documented scalars. This is not a
 # general YAML parser and must not become one — it exists so a config value
 # never has to travel on a command line (see `load_overrides`).
-_SECTION_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*):\s*$")
+_SECTION_RE = re.compile(r"^security:(.*)$")
+_HEADER_TAIL_RE = re.compile(r"\s*(#.*)?")
 _ENTRY_RE = re.compile(r"^\s+([a-z_][a-z0-9_]*):[ \t]+(.*?)\s*$")
 
 
@@ -695,17 +706,24 @@ def _parse_scalar(raw: str, key: str) -> object:
     if raw.startswith("'") and raw.endswith("'") and len(raw) >= 2:
         return raw[1:-1].replace("''", "'")
     if re.fullmatch(r"-?[0-9]+", raw):
-        return int(raw)
+        try:
+            return int(raw)
+        except ValueError as exc:  # past Python's integer-string digit limit
+            raise InvalidInput(f"security.{key} — integer too long") from exc
+    if re.search(r"\s#", raw):
+        # YAML reads ` #` as the start of a comment, so the value the author
+        # meant is not the text here; guessing either way can corrupt a regex.
+        raise InvalidInput(f"security.{key} — quote a value that carries a comment")
     return raw
 
 
 def read_security_config(path: str) -> dict[str, object]:
-    """Read the `security:` block of a `.idd.yml`, or {} when absent."""
+    """Read the `security:` block of the config file `find_config` found."""
     try:
         text = open(path, encoding="utf-8", errors="replace").read()
-    except OSError:
-        # No config file is the normal zero-config case, not an error.
-        return {}
+    except OSError as exc:
+        # `find_config` found this file, so the policy exists and was not read.
+        raise Unavailable(f"cannot read {path} — {exc}") from exc
     return parse_security_config(text)
 
 
@@ -719,15 +737,26 @@ def parse_security_config(text: str) -> dict[str, object]:
     """
     values: dict[str, object] = {}
     inside = False
-    for line in text.splitlines():
+    indent: int | None = None
+    for line in text.removeprefix("\ufeff").splitlines():
         if not line.strip() or line.lstrip().startswith("#"):
             continue
-        section = _SECTION_RE.match(line)
-        if section:
-            inside = section.group(1) == "security"
+        if not line[0].isspace():
+            # Any top-level line ends the block; only `security:` opens it.
+            section = _SECTION_RE.match(line)
+            inside = section is not None
+            if inside and not _HEADER_TAIL_RE.fullmatch(section.group(1)):
+                raise InvalidInput("security: must be followed by its indented keys")
+            indent = None
             continue
         if not inside:
             continue
+        depth = len(line) - len(line.lstrip())
+        if indent is None:
+            indent = depth
+        elif depth != indent:
+            # A nested key or a continued value: neither is a security.* scalar.
+            raise InvalidInput("security: keys must be one line each, at one indent")
         entry = _ENTRY_RE.match(line)
         if entry and entry.group(1) in SECURITY_KEYS:
             values[entry.group(1)] = _parse_scalar(entry.group(2), entry.group(1))
@@ -758,7 +787,8 @@ def find_config(explicit: str | None) -> str | None:
     that is absent at a level, the legacy `.gitissue.yml` — at or above the
     working directory but never above the working-tree root."""
     if explicit:
-        return explicit
+        # Checked here so a missing file is exit 3, never `file:<path>` over defaults.
+        return explicit if os.path.isfile(explicit) else None
     here = os.path.abspath(os.getcwd())
     ceiling = os.path.abspath(config_search_ceiling())
     while True:
@@ -1078,7 +1108,7 @@ def load_overrides(args: argparse.Namespace) -> tuple[dict[str, object], str]:
                     else sys.stdin.read()
                 )
             loaded = json.loads(text)
-        except (json.JSONDecodeError, UnicodeDecodeError, OSError) as exc:
+        except (ValueError, RecursionError, OSError) as exc:
             raise InvalidInput(f"--config-json is not valid JSON — {exc}") from exc
         if not isinstance(loaded, dict):
             raise InvalidInput("--config-json must be a JSON object")
@@ -1128,8 +1158,12 @@ def build_rules(overrides: dict[str, object]) -> dict[str, object]:
         raise InvalidInput("security.allow_pattern must be a string")
 
     return {
+        # Case-blind: `server.PEM` is the same file kind, and `.ENV` is `.env`
+        # on the case-insensitive file systems of macOS and Windows.
         "secret_file": _alternate(
-            SECRET_FILE_PATTERN, "extra_secret_file_pattern", "secret-file pattern"
+            f"(?i:{SECRET_FILE_PATTERN})",
+            "extra_secret_file_pattern",
+            "secret-file pattern",
         ),
         "secret_value": _alternate(
             SECRET_VALUE_PATTERN, "extra_secret_value_pattern", "secret-value pattern"
@@ -1174,6 +1208,18 @@ class _Tap:
         return self._digest.hexdigest()
 
 
+# Bytes kept in front of a trimmed carry as left context only: the built-in
+# pattern's lookbehinds read at most three characters (`%XX`). Without them the
+# trimmed buffer's first byte looks like a token start, so `ri|sk-…` blocks.
+_LEFT_CONTEXT = 3
+
+
+def _search(pattern: re.Pattern[str], lead: bytes, raw: bytes) -> re.Match[str] | None:
+    """Search `raw`, letting lookbehinds see `lead` but never matching in it."""
+    head = lead.decode("utf-8", errors="replace")
+    return pattern.search(head + raw.decode("utf-8", errors="replace"), len(head))
+
+
 def _scan_stream(handle, pattern: re.Pattern[str]) -> tuple[bool, str | None]:
     """Return `(decided, detail)` for one byte stream.
 
@@ -1189,7 +1235,12 @@ def _scan_stream(handle, pattern: re.Pattern[str]) -> tuple[bool, str | None]:
     head = handle.read(_BINARY_SNIFF)
     if _looks_binary(head):
         return True, None
+    # Only the built-in pattern is scanned in windows: its matches are short.
+    # An operator's extra pattern can match any length, so its lines stay whole
+    # (memory then grows with the longest line; running out of it is exit 4).
+    windowed = pattern.pattern == SECRET_VALUE_PATTERN
     line_number = 0
+    lead = b""
     carry = b""
     chunk = head
     while chunk:
@@ -1197,26 +1248,28 @@ def _scan_stream(handle, pattern: re.Pattern[str]) -> tuple[bool, str | None]:
         *lines, carry = carry.split(b"\n")
         for raw in lines:
             line_number += 1
-            match = pattern.search(raw.decode("utf-8", errors="replace"))
+            match = _search(pattern, lead, raw)
+            lead = b""
             if match:
                 return True, f"line {line_number}: {match.group(0)[:8]}… (redacted)"
-        if len(carry) > _CHUNK:
+        if windowed and len(carry) > _CHUNK:
             # A single line longer than the buffer. Scan it *before*
             # trimming — dropping the head unscanned would hide a
             # secret anywhere but the final megabyte of a minified
             # bundle — then keep an overlap so a prefix straddling the
             # cut is still matched on the next pass.
-            match = pattern.search(carry.decode("utf-8", errors="replace"))
+            match = _search(pattern, lead, carry)
             if match:
                 return True, (
                     f"line {line_number + 1}: "
                     f"{match.group(0)[:8]}… (redacted)"
                 )
+            lead = carry[-_LINE_OVERLAP - _LEFT_CONTEXT : -_LINE_OVERLAP]
             carry = carry[-_LINE_OVERLAP:]
         chunk = handle.read(_CHUNK)
     if carry:
         line_number += 1
-        match = pattern.search(carry.decode("utf-8", errors="replace"))
+        match = _search(pattern, lead, carry)
         if match:
             return True, f"line {line_number}: {match.group(0)[:8]}… (redacted)"
     return False, None
@@ -1446,8 +1499,8 @@ def _read_worktree(
                 meter.hexdigest() if meter else None,
                 decided,
             )
-    except OSError as exc:
-        if strict:
+    except (OSError, MemoryError) as exc:
+        if strict or isinstance(exc, MemoryError):
             # The file is there and git says it ships; we simply could not read
             # it. Counting that as clean is the silent pass this gate exists to
             # prevent.
@@ -1588,6 +1641,17 @@ def scan(
 
             if reading is None:
                 continue
+            if reading.decided_early and reading.detail is None:
+                # Decided with no match only by the binary sniff: the content
+                # was never searched, so the verdict must not read as if it was.
+                warnings.append(
+                    {
+                        "rule": "binary-unscanned",
+                        "path": path,
+                        "detail": "binary (a NUL in the first 8 KiB) — its contents "
+                        "were not searched for secret values",
+                    }
+                )
             if reading.detail is not None:
                 blocking.append(
                     {"rule": "secret-value", "path": path, "detail": reading.detail}

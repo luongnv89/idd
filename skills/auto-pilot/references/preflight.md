@@ -150,10 +150,10 @@ other run is dead — never as a way to make a contended lock go away.
 **Under `--dry-run`, add `--dry-run`** — the call reports who holds the lock and
 creates nothing.
 
-**Release on every exit path.** `python3 references/scripts/gi-state.py --unlock` is
-the run's last action, on success, on every stop condition, and after the
-critical-issue pause. It releases only a lock whose id matches the run state's,
-so in the one case where `--init` never wrote a state for this run (its exit-3
+**Release on every exit path.** `python3 references/scripts/gi-state.py --unlock --pid "$PPID"`
+is the run's last action (SKILL.md → *Stop Conditions*). It releases only a
+lock whose id matches the run state's and whose live owner, if any, is this
+`--pid`. Where `--init` wrote no state for the holder (its exit-3
 path in `references/phases/phase-0-lock-resume.md` *Step 1.0*) the recorded id belongs to some other
 run and the release needs `--unlock --force`.
 

@@ -29,8 +29,8 @@ and does nothing unless `state` is `MERGED`. Then, all from the MAIN worktree
      cannot hide a file. A kept untracked/ignored worktree lists its `files`
      (first 20), `file_count`, `nested_repos` (listed directories holding a
      `.git`: a removal deletes that repository and its history) and `digest`,
-     a fingerprint of the full list. A stale entry whose directory is gone is
-     pruned.
+     a fingerprint of the full list and of what each listed entry holds. A
+     stale entry whose directory is gone is pruned.
   3. The main worktree switches to the base branch and fast-forwards it to
      `origin/<base>`, but only when it is on the head branch or already on the
      base, and no operation is in progress there. A dirty tree is stashed
@@ -52,7 +52,9 @@ the only way this script deletes untracked or ignored files. DIGEST is the
 `digest` an earlier run reported for the list the user was shown and said yes
 to. The probes are re-run at removal time, and the worktree is removed with
 `git worktree remove --force` only when the fresh digest equals DIGEST, so a
-file that appeared after the user answered is never deleted unseen. It is
+file that appeared or was rewritten after the user answered is never deleted
+unseen. An entry that cannot be read as a regular file, a symlink or a
+directory gives a digest no run repeats, so its removal is always refused. It is
 refused (kept, reported) when DIGEST is missing or differs, or the worktree
 now has tracked changes, a lock, or an operation in progress, or is not a
 linked worktree on the merged branch. A worktree that is clean by then gets
@@ -93,7 +95,7 @@ Exit codes
      not merged is an answer (`merged: false`, `ok: false`, nothing touched).
      This script never exits 1.
   2  usage error.
-  3  invalid input: `--pr` is not a positive integer.
+  3  invalid input: `--pr` is not a positive integer of at most 18 digits.
   4  cannot complete: not inside a git repository (or the current directory
      is gone), gh unavailable or failing, or a PR record that is malformed.
      Raised before any change, except a git failure mid-run, which may leave
@@ -112,6 +114,7 @@ import json
 import os
 import re
 import runpy
+import stat
 import subprocess
 import sys
 import time
@@ -143,8 +146,10 @@ class Unavailable(RuntimeError):
 
 def git(args: list[str], cwd: str) -> subprocess.CompletedProcess[str]:
     try:
+        # A path is any byte string: decode git's output losslessly, never strictly.
         return subprocess.run(
-            ["git", "-C", cwd, *args], capture_output=True, text=True, check=False
+            ["git", "-C", cwd, *args], capture_output=True, text=True,
+            errors="surrogateescape", check=False,
         )
     except OSError as exc:
         raise Unavailable(f"cannot run git: {exc}") from exc
@@ -270,13 +275,48 @@ def canon(path: str) -> str:
         return os.path.abspath(path)
 
 
+def _fold_contents(h, root: str, files: list[str]) -> bool:
+    """Fold what each listed entry holds into `h`: a regular file's bytes, a
+    symlink's target, a directory's tree (`.git` excluded; a nested repository
+    is folded by HEAD and status). False when any entry cannot be read so.
+    """
+    stack = [(os.path.join(root, name), name) for name in sorted(files, reverse=True)]
+    while stack:
+        full, label = stack.pop()
+        h.update(b"\0\0" + label.encode("utf-8", "surrogateescape"))
+        try:
+            mode = os.lstat(full).st_mode
+            if stat.S_ISLNK(mode):
+                h.update(b"\0L" + os.fsencode(os.readlink(full)))
+            elif stat.S_ISDIR(mode):
+                children = sorted(c for c in os.listdir(full) if c != ".git")
+                stack.extend((os.path.join(full, c), f"{label.rstrip('/')}/{c}") for c in reversed(children))
+            elif stat.S_ISREG(mode):
+                fd = os.open(full, os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0))
+                content = hashlib.sha256()
+                with os.fdopen(fd, "rb") as handle:
+                    if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                        return False
+                    for chunk in iter(lambda: handle.read(1 << 20), b""):
+                        content.update(chunk)
+                h.update(b"\0F" + content.digest())
+            else:
+                return False
+        except OSError:
+            return False
+    return True
+
+
 def file_digest(path: str, files: list[str], nested: list[str]) -> str:
-    """Fingerprint the files a forced removal would delete.
+    """Fingerprint the files a forced removal would delete: names and contents.
 
     A nested repository is one status entry (`nested/`), so its own HEAD and
-    status are folded in: work added inside it also changes the digest.
+    status are folded in: work added inside it also changes the digest. An
+    entry that cannot be read leaves a digest no later run repeats.
     """
     h = hashlib.sha256("\0".join(sorted(files)).encode("utf-8", "surrogateescape"))
+    if not _fold_contents(h, path, files):
+        h.update(os.urandom(16))
     for name in sorted(nested):
         sub = os.path.join(path, name)
         h.update(b"\0\0" + out(["rev-parse", "--verify", "--quiet", "HEAD"], sub).encode())
@@ -721,8 +761,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     try:
-        if not re.fullmatch(r"[1-9][0-9]*", args.pr):
-            raise InvalidInput(f"--pr must be a positive integer, got {args.pr!r}")
+        # Bounded, so int() never meets Python's integer-string digit limit.
+        if not re.fullmatch(r"[1-9][0-9]{0,17}", args.pr):
+            raise InvalidInput(f"--pr must be a positive integer of at most 18 digits, got {args.pr[:40]!r}")
         result = cleanup(int(args.pr), args.dry_run, args.delete_remote, args.remove_worktree)
     except InvalidInput as exc:
         print(f"✗ gi-postmerge: {exc}", file=sys.stderr)

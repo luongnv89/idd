@@ -41,6 +41,14 @@ give it: every accepted `compaction.threshold.<skill>` must be an integer from
 else exit 3. Like the agents guard it runs whether or not the section is in
 view.
 
+An integer outside the range the schema's comment for its key states
+(`Minimum: N`, `Maximum: N`, `integer A..B`, `integers >= N`), or a non-string
+item in a key documented as a list of strings, is exit 3 for a key in view.
+A key given twice, a key indented under a scalar, an integer of more than
+4300 digits and (with PyYAML) a date, bytes or set value are exit 3 too; a
+key with no value is null, as in YAML. Without PyYAML, YAML the restricted
+parser does not model (a flow list such as `[a, b]`) is still exit 4.
+
 `review.merge_method` (issue #564) is an enum the type check cannot see: an
 accepted value outside squash, merge and rebase is exit 3, in view or not.
 
@@ -155,13 +163,24 @@ _REF_LOOKUP_RULES = (
 # else is not an answer this script will resolve a path against.
 _CDUP_RE = re.compile(r"^(\.\./)*$")
 
+# The schema's own comments state each integer's range and which lists hold
+# strings; documented_rules() reads them so no range is restated here.
+_RULE_PATTERNS = (
+    ("min", re.compile(r"\bMinimum:\s*(-?\d+)")),
+    ("max", re.compile(r"\bMaximum:\s*(-?\d+)")),
+    ("span", re.compile(r"\b[Ii]ntegers?\s+(-?\d+)\s*(?:\.\.|-)\s*(-?\d+)\b")),
+    ("floor", re.compile(r"\b[Ii]ntegers?\s*>=\s*(-?\d+)")),
+    ("strings", re.compile(r"\b(?:list|array) of strings\b")),
+)
+
 # --- Vendored config parsing -------------------------------------------------
 #
-# These four definitions are a deliberate verbatim copy of the restricted-YAML
-# parser in scripts/build.py. This script ships inside installed skills, where
-# the build tree does not exist, so it cannot import from it; the copy is kept
-# behavior-identical instead and a test asserts both parsers agree on the
-# canonical schema and template files.
+# These definitions started as a copy of the restricted-YAML parser in
+# scripts/build.py. This script ships inside installed skills, where the build
+# tree does not exist, so it cannot import from it. This copy also reads a
+# trailing ` # comment` and `[]`, and refuses a key given twice or indented
+# under a scalar, because it reads user files; a test asserts both parsers
+# still agree on the canonical schema and template files.
 
 _FULL_SCHEMA_FENCE_RE = re.compile(
     r"^## Full Schema \(advanced reference\).*?^```yaml\n(.*?)^```",
@@ -169,6 +188,10 @@ _FULL_SCHEMA_FENCE_RE = re.compile(
 )
 _YAML_MAPPING_RE = re.compile(r"^(?P<indent> *)(?P<key>[A-Za-z_][A-Za-z0-9_-]*):(?:[ ]+(?P<value>.*))?$")
 _YAML_LIST_RE = re.compile(r"^(?P<indent> *)- (?P<value>.*)$")
+# A YAML comment starts at a "#" that follows whitespace; a single-quoted
+# scalar doubles its quotes and may be followed by one.
+_COMMENT_RE = re.compile(r"\s+#.*")
+_SINGLE_QUOTED_RE = re.compile(r"'((?:[^']|'')*)'(?:\s+#.*)?")
 
 # A Defaults Table row whose first cell tombstones the key, e.g.
 # `| *(removed)* `resolve.pr_auto_link` | — | Deprecated; ... |`.
@@ -191,8 +214,9 @@ _AGENT_VALUE_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,63}")
 _AGENT_KNOBS = ("model", "effort")
 
 # `compaction.threshold.<skill>` is a percent of context *remaining*. The schema
-# documents 1-99, but its Min/Max comments are not enforced by the type check:
-# 0 would never fire and 100 would fire on every step, so both are exit 3.
+# documents 1-99, which documented_rules() enforces only for a key in view:
+# 0 would never fire and 100 would fire on every step, so both are exit 3
+# here in view or not.
 _COMPACTION_ENABLED = "compaction.enabled"
 _COMPACTION_THRESHOLD_PREFIX = "compaction.threshold."
 _COMPACTION_MIN = 1
@@ -235,6 +259,10 @@ class ParseError(Exception):
     """The restricted-YAML parser met syntax it does not support."""
 
 
+class DuplicateKey(ParseError):
+    """A key is given twice or indented under a scalar: invalid, not unsupported."""
+
+
 class UsageError(Exception):
     """A malformed invocation — exit 2."""
 
@@ -243,17 +271,27 @@ def _parse_yaml_scalar(value: str) -> object:
     """Parse the restricted scalar syntax used by the canonical config files.
 
     This deliberately accepts mappings, block lists, quoted strings, booleans,
-    integers, null, and init-template replacement tokens; unsupported YAML
-    raises rather than silently producing a wrong value.
+    integers, null, `[]` and init-template replacement tokens, each optionally
+    followed by a ` # comment`; unsupported YAML raises rather than silently
+    producing a wrong value.
     """
     value = value.strip()
     if value.startswith('"'):
         try:
-            return json.loads(value)
+            parsed, end = json.JSONDecoder().raw_decode(value)
         except json.JSONDecodeError as exc:
             raise ParseError(f"invalid quoted YAML scalar: {value!r} ({exc.msg})") from exc
-    if value.startswith("'") and value.endswith("'"):
-        return value[1:-1].replace("''", "'")
+        if value[end:].strip() and not _COMMENT_RE.fullmatch(value[end:]):
+            raise ParseError(f"invalid quoted YAML scalar: {value!r}")
+        return parsed
+    if value.startswith("'"):
+        quoted = _SINGLE_QUOTED_RE.fullmatch(value)
+        if quoted is None:
+            raise ParseError(f"invalid quoted YAML scalar: {value!r}")
+        return quoted.group(1).replace("''", "'")
+    value = _COMMENT_RE.split(value, 1)[0].strip()
+    if value == "[]":
+        return []
     if value == "true":
         return True
     if value == "false":
@@ -261,7 +299,7 @@ def _parse_yaml_scalar(value: str) -> object:
     if value == "null":
         return None
     if re.fullmatch(r"-?[0-9]+", value):
-        return int(value)
+        return int(value)  # ValueError past 4300 digits: the caller's exit 3
     if re.fullmatch(r"\{[a-z_]+\}", value):
         return value
     if value and not any(char in value for char in "[]{}#,\t"):
@@ -270,10 +308,20 @@ def _parse_yaml_scalar(value: str) -> object:
 
 
 def _parse_config_mapping(text: str, label: str) -> dict[str, object]:
-    """Flatten the project's restricted YAML config syntax into dotted keys."""
+    """Flatten the project's restricted YAML config syntax into dotted keys.
+
+    A key given twice (directly or by repeating its section), and a line
+    indented unlike its siblings (a child under a scalar), raise
+    DuplicateKey: YAML would reject the file or keep only one of the values.
+    A key with no value and nothing under it is null, as in YAML.
+    """
     result: dict[str, object] = {}
     parents: list[tuple[int, str]] = []
     pending_lists: list[tuple[int, str]] = []
+    seen: set[str] = set()
+    child_indent: dict[str, int] = {}
+    empty: dict[str, None] = {}  # valueless keys nothing has been put under yet
+    kinds: dict[str, str] = {}  # what a valueless key holds: keys or list items
 
     for line_number, raw_line in enumerate(text.splitlines(), start=1):
         if not raw_line.strip() or raw_line.lstrip().startswith("#"):
@@ -283,14 +331,28 @@ def _parse_config_mapping(text: str, label: str) -> dict[str, object]:
             indent = len(mapping.group("indent"))
             key = mapping.group("key")
             value = mapping.group("value")
+            if value is not None and _COMMENT_RE.fullmatch(" " + value):
+                value = None  # `key: # note` opens a mapping like `key:`
             while parents and parents[-1][0] >= indent:
                 parents.pop()
             while pending_lists and pending_lists[-1][0] >= indent:
                 pending_lists.pop()
-            path = ".".join([part for _, part in parents] + [key])
+            parent = ".".join(part for _, part in parents)
+            if child_indent.setdefault(parent, indent) != indent:
+                raise DuplicateKey(
+                    f"{label}:{line_number}: '{key}' is indented unlike the keys beside it"
+                )
+            path = f"{parent}.{key}" if parent else key
+            if path in seen:
+                raise DuplicateKey(f"{label}:{line_number}: {path} is given more than once")
+            seen.add(path)
+            empty.pop(parent, None)
+            if kinds.setdefault(parent, "keys") != "keys":
+                raise ParseError(f"mixed YAML container types for {parent} in {label}:{line_number}")
             if value is None:
                 parents.append((indent, key))
                 pending_lists.append((indent, path))
+                empty[path] = None
             else:
                 result[path] = _parse_yaml_scalar(value)
             continue
@@ -302,8 +364,10 @@ def _parse_config_mapping(text: str, label: str) -> dict[str, object]:
             if not candidates:
                 raise ParseError(f"invalid YAML list item in {label}:{line_number}")
             path = candidates[-1][1]
+            empty.pop(path, None)
             result.setdefault(path, [])
-            if not isinstance(result[path], list):
+            if (kinds.setdefault(path, "items") != "items" or not isinstance(result[path], list)
+                    or child_indent.setdefault(path, indent) != indent):
                 raise ParseError(
                     f"mixed YAML container types for {path} in {label}:{line_number}"
                 )
@@ -311,6 +375,8 @@ def _parse_config_mapping(text: str, label: str) -> dict[str, object]:
             continue
 
         raise ParseError(f"unsupported YAML syntax in {label}:{line_number}: {raw_line!r}")
+    for path in empty:
+        result[path] = None
     return result
 
 
@@ -384,8 +450,8 @@ def find_schema(explicit: str | None, allow_walk: bool = True) -> Path:
     )
 
 
-def load_schema(path: Path) -> tuple[dict[str, object], frozenset[str], bool]:
-    """Return (documented defaults, tombstoned keys, schema-is-complete)."""
+def _schema_block(path: Path) -> tuple[str, str]:
+    """(the schema document, its Full Schema YAML block)."""
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
@@ -398,12 +464,65 @@ def load_schema(path: Path) -> tuple[dict[str, object], frozenset[str], bool]:
     match = _FULL_SCHEMA_FENCE_RE.search(text)
     if match is None:
         raise Unavailable(f"{path} has no Full Schema YAML block")
+    return text, match.group(1)
+
+
+def load_schema(path: Path) -> tuple[dict[str, object], frozenset[str], bool]:
+    """Return (documented defaults, tombstoned keys, schema-is-complete)."""
+    text, block = _schema_block(path)
     try:
-        defaults = _parse_config_mapping(match.group(1), str(path))
+        defaults = _parse_config_mapping(block, str(path))
     except ParseError as exc:
         raise Unavailable(f"cannot parse the schema defaults — {exc}") from exc
     removed = frozenset(_REMOVED_ROW_RE.findall(text))
     return defaults, removed, _SECTION_MAP_RE.search(text) is not None
+
+
+def documented_rules(path: Path) -> dict[str, tuple[int | None, int | None, bool]]:
+    """{dotted key: (minimum, maximum, items must be strings)} from the schema.
+
+    Read from the Full Schema comments: `Minimum: N`, `Maximum: N`,
+    `integer A..B` (or `A-B`), `integers >= N` and `list|array of strings`.
+    A comment block covers each key below it until a blank line or the next
+    comment, and a key also takes what its parent mappings' blocks state.
+    """
+    rules: dict[str, tuple[int | None, int | None, bool]] = {}
+    note, in_comment = "", False
+    parents: list[tuple[int, str, str]] = []
+    for line in _schema_block(path)[1].splitlines():
+        stripped = line.strip()
+        if stripped.startswith("#"):
+            note = f"{note} {stripped[1:]}" if in_comment else stripped[1:]
+            in_comment = True
+            continue
+        in_comment = False
+        if not stripped:
+            note = ""
+            continue
+        mapping = _YAML_MAPPING_RE.fullmatch(line)
+        if mapping is None:
+            continue
+        indent = len(mapping.group("indent"))
+        while parents and parents[-1][0] >= indent:
+            parents.pop()
+        notes = [note] + [n for _, _, n in reversed(parents)]
+        path_key = ".".join([k for _, k, _ in parents] + [mapping.group("key")])
+        found = {}
+        for name, pattern in _RULE_PATTERNS:
+            hit = next((m for m in map(pattern.search, notes) if m), None)
+            if hit:
+                found[name] = hit
+        lo = found.get("min") or found.get("span") or found.get("floor")
+        hi = found.get("max") or found.get("span")
+        if lo or hi or "strings" in found:
+            rules[path_key] = (
+                int(lo.group(1)) if lo else None,
+                int(hi.group(hi.lastindex)) if hi else None,
+                "strings" in found,
+            )
+        if mapping.group("value") is None:
+            parents.append((indent, mapping.group("key"), note))
+    return rules
 
 
 # --- User configuration ------------------------------------------------------
@@ -414,10 +533,11 @@ def _flatten(mapping: dict, prefix: str = "") -> dict[str, object]:
     out: dict[str, object] = {}
     for key, value in mapping.items():
         dotted = f"{prefix}{key}"
-        if isinstance(value, dict):
-            out.update(_flatten(value, dotted + "."))
-        else:
-            out[dotted] = value
+        pairs = _flatten(value, dotted + ".").items() if isinstance(value, dict) else [(dotted, value)]
+        for path, item in pairs:
+            if path in out:  # `a: {b: 1}` beside a literal `a.b: 2`
+                raise DuplicateKey(f"{path} is given more than once")
+            out[path] = item
     return out
 
 
@@ -455,23 +575,65 @@ def parse_user_config(data: bytes, label: str) -> dict[str, object]:
     try:
         import yaml  # type: ignore[import-not-found]
     except ImportError:
-        pass
-    else:
+        yaml = None
+    try:
+        if yaml is None:
+            return _parse_config_mapping(text, label)
         try:
-            loaded = yaml.safe_load(text)
+            if hasattr(yaml, "SafeLoader"):
+                loaded = yaml.load(text, Loader=_unique_key_loader(yaml))
+            else:  # a stand-in module offering only safe_load
+                loaded = yaml.safe_load(text)
         except yaml.YAMLError as exc:
             raise ConfigError(f"{label} is not valid YAML — {exc}") from exc
         if loaded is None:
             return {}
         if not isinstance(loaded, dict):
             raise ConfigError(f"{label} must contain a mapping at the top level")
-        return _flatten(loaded)
-    try:
-        return _parse_config_mapping(text, label)
+        flat = _flatten(loaded)
+    except DuplicateKey as exc:
+        raise ConfigError(str(exc)) from exc
     except ParseError as exc:
         raise Unavailable(
             f"cannot parse {label} without PyYAML — {exc}"
         ) from exc
+    except (ValueError, RecursionError) as exc:
+        # An integer past Python's 4300-digit limit, an impossible date, or
+        # nesting too deep to walk: the file's content is unreadable, exit 3.
+        raise ConfigError(f"{label} holds a value that cannot be read — {exc}") from exc
+    for key, value in flat.items():
+        # PyYAML also builds dates, bytes and sets, which no key documents and
+        # json.dumps cannot print: refuse them here, not with a traceback later.
+        stack = [value]
+        while stack:
+            item = stack.pop()
+            if isinstance(item, list):
+                stack.extend(item)
+            elif isinstance(item, dict):
+                stack.extend(item.keys())
+                stack.extend(item.values())
+            elif item is not None and not isinstance(item, (str, int, float)):
+                raise ConfigError(f"{key} — a {type(item).__name__} value is not supported")
+    return flat
+
+
+def _unique_key_loader(yaml):
+    """A SafeLoader that refuses a mapping key given twice (PyYAML keeps the last)."""
+
+    class Loader(yaml.SafeLoader):
+        def construct_mapping(self, node, deep=False):
+            seen = set()
+            for key_node, _ in node.value:
+                if isinstance(key_node, yaml.ScalarNode):
+                    if key_node.value in seen:
+                        raise DuplicateKey(
+                            f"line {key_node.start_mark.line + 1}: "
+                            f"{key_node.value} is given more than once"
+                        )
+                    seen.add(key_node.value)
+            return super().construct_mapping(node, deep)
+
+    return Loader
 
 
 # --- Reading a git ref -------------------------------------------------------
@@ -679,11 +841,31 @@ def _type_problem(value: object, default: object) -> str | None:
     return None
 
 
+def _rule_problem(value: object, rule: tuple[int | None, int | None, bool] | None) -> str | None:
+    """Describe how a value of the right type breaks its documented rule, or None."""
+    if rule is None:
+        return None
+    low, high, strings = rule
+    if isinstance(value, list):
+        ok = not strings or all(isinstance(item, str) for item in value)
+        return None if ok else "must be a list of strings"
+    if not isinstance(value, int) or isinstance(value, bool):
+        return None
+    if (low is not None and value < low) or (high is not None and value > high):
+        if high is None:
+            return f"must be an integer >= {low}"
+        if low is None:
+            return f"must be an integer <= {high}"
+        return f"must be an integer from {low} to {high}"
+    return None
+
+
 def merge(
     defaults: dict[str, object],
     overrides: dict[str, object],
     removed: frozenset[str],
     complete: bool,
+    rules: dict[str, tuple[int | None, int | None, bool]] | None = None,
 ) -> tuple[dict[str, object], list[str]]:
     """Validate overrides against the schema and merge them onto the defaults.
 
@@ -703,7 +885,9 @@ def merge(
             warnings.append(f"{key} was removed from the schema — ignoring it")
             continue
         if key in defaults:
-            problem = _type_problem(value, defaults[key])
+            problem = _type_problem(value, defaults[key]) or _rule_problem(
+                value, (rules or {}).get(key)
+            )
             if problem is None:
                 accepted[key] = value
             else:
@@ -834,8 +1018,9 @@ def load_from_ref(args: argparse.Namespace) -> tuple[dict[str, object], list[str
             file=sys.stderr,
         )
     overrides = {} if data is None else parse_user_config(data, f"{args.ref}:{name}")
-    defaults, removed, complete = load_schema(find_schema(args.schema, allow_walk=False))
-    config, warnings = merge(defaults, overrides, removed, complete)
+    schema = find_schema(args.schema, allow_walk=False)
+    defaults, removed, complete = load_schema(schema)
+    config, warnings = merge(defaults, overrides, removed, complete, documented_rules(schema))
     fields: dict[str, object] = {
         "config_file": name,
         "config_source": f"ref:{args.ref}",
@@ -953,14 +1138,15 @@ def main(argv: list[str] | None = None) -> int:
             config_path = legacy_path
             config_name = LEGACY_CONFIG_NAME
     try:
-        defaults, removed, complete = load_schema(find_schema(args.schema))
+        schema = find_schema(args.schema)
+        defaults, removed, complete = load_schema(schema)
         if config_path.is_file():
             overrides = load_user_config(config_path)
         elif explicit_config:
             raise Unavailable(f"config file not found: {args.config}")
         else:
             overrides = {}
-        config, warnings = merge(defaults, overrides, removed, complete)
+        config, warnings = merge(defaults, overrides, removed, complete, documented_rules(schema))
     except ConfigError as exc:
         for line in str(exc).splitlines():
             print(f"✗ Invalid {config_name}: {line}", file=sys.stderr)

@@ -49,7 +49,7 @@ oldest first — so streaks and idempotency checks survive rotation.
 The count is deliberately **soft**. The run log is gitignored, best-effort and
 deletable, so it can only ever carry *progress toward* quarantine — the durable
 state is the label `/auto-pilot` applies at the threshold. That asymmetry sets
-the failure behavior: a log that cannot be opened at all is not an error that
+the failure behavior: a log that cannot be read in full is not an error that
 stops a run, it is exit 4 with a `streak` of 0 and `quarantine` false, printed
 anyway so a caller that ignores the exit code still cannot quarantine an issue
 on evidence it never read. Losing the log loses progress toward a quarantine,
@@ -173,8 +173,9 @@ DEFAULT_HIGH_CEILING = 5
 
 # `ts` is absent-or-valid: absent is filled from the clock, present must be an
 # ISO-8601 UTC instant to the second, exactly as the schema's examples show.
-TS_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
-EVENT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+# It must also exist on the calendar. Token patterns end on `\Z`, not `$`.
+TS_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\Z")
+EVENT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}\Z")
 
 # Terminal outcomes, per writing skill. A resolver row can never carry an
 # auto-pilot merge outcome and vice versa — that mix-up is what silently
@@ -215,7 +216,7 @@ MAX_RULES_HIT = 64
 # {phase name: non-negative int} map in the writer's pipeline order. Names are
 # open (any skill may record its own phases) but bounded, so a reader can print
 # them without escaping; the entry cap keeps one line from growing unbounded.
-PHASE_NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
+PHASE_NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}\Z")
 MAX_PHASES = 16
 
 # Cost and provenance (issue #562). `model` and `effort` are whatever the host
@@ -345,8 +346,15 @@ def normalize_record(record: object, *, now: str | None = None) -> dict[str, obj
     ts = out.get("ts")
     if ts is None:
         out["ts"] = now or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    elif not TS_RE.match(ts):
-        raise RecordError(f"ts '{ts}' is not an ISO-8601 UTC instant (YYYY-MM-DDTHH:MM:SSZ)")
+    else:
+        try:
+            if not TS_RE.match(ts):
+                raise ValueError
+            datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ")
+        except ValueError:
+            raise RecordError(
+                f"ts {ts!r} is not an ISO-8601 UTC instant (YYYY-MM-DDTHH:MM:SSZ)"
+            ) from None
 
     complexity = out.get("complexity")
     if complexity is not None:
@@ -384,7 +392,7 @@ def normalize_record(record: object, *, now: str | None = None) -> dict[str, obj
         for name, seconds in phases.items():
             if not PHASE_NAME_RE.match(name):
                 raise RecordError(
-                    f"phase name '{name}' must be 1-32 chars of [a-z0-9_-], "
+                    f"phase name {name!r} must be 1-32 chars of [a-z0-9_-], "
                     "starting with a letter"
                 )
             if not _is_int(seconds) or seconds < 0:
@@ -456,9 +464,26 @@ def normalize_record(record: object, *, now: str | None = None) -> dict[str, obj
     return {key: out[key] for key in KEY_ORDER if key in out}
 
 
+# The characters str.splitlines() breaks on that json.dumps(ensure_ascii=False)
+# leaves raw (it escapes only C0 controls). Escaped, a record stays one line for
+# every reader.
+LINE_BREAKS = "\x85\N{LINE SEPARATOR}\N{PARAGRAPH SEPARATOR}"
+
+
 def render(record: dict[str, object]) -> str:
-    """One compact JSON line, key order preserved, no trailing newline."""
-    return json.dumps(record, separators=(",", ":"), ensure_ascii=False)
+    """One compact JSON line, key order preserved, no trailing newline.
+
+    Raises RecordError when a string holds a lone surrogate, which UTF-8
+    cannot encode: the line could be neither printed nor written.
+    """
+    line = json.dumps(record, separators=(",", ":"), ensure_ascii=False)
+    for char in LINE_BREAKS:
+        line = line.replace(char, "\\u%04x" % ord(char))
+    try:
+        line.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise RecordError(f"record is not valid UTF-8 — {exc.reason}") from exc
+    return line
 
 
 def append_line(path: Path, line: str) -> None:
@@ -467,6 +492,12 @@ def append_line(path: Path, line: str) -> None:
         fh.write(line + "\n")
         fh.flush()
         os.fsync(fh.fileno())
+
+
+def _log_lines(text: str) -> list[str]:
+    """Non-blank lines split on \\n only, the one separator a writer emits:
+    str.splitlines() would also split a hand-appended record on U+2028."""
+    return [line for line in text.split("\n") if line.strip()]
 
 
 @contextmanager
@@ -527,11 +558,11 @@ def append_once(
         lines: list[str] = []
         for segment in segment_paths(path, tail):
             try:
-                lines.extend(segment.read_text(encoding="utf-8").splitlines())
+                lines.extend(_log_lines(segment.read_text(encoding="utf-8")))
             except (OSError, UnicodeDecodeError):
                 continue
         try:
-            lines.extend(path.read_text(encoding="utf-8").splitlines())
+            lines.extend(_log_lines(path.read_text(encoding="utf-8")))
         except FileNotFoundError:
             pass
         except (OSError, UnicodeDecodeError) as exc:
@@ -540,7 +571,7 @@ def append_once(
         for raw in lines:
             try:
                 existing = json.loads(raw)
-            except (json.JSONDecodeError, ValueError):
+            except (ValueError, RecursionError):
                 continue
             if not isinstance(existing, dict) or existing.get("event_id") != event_id:
                 continue
@@ -560,16 +591,20 @@ def append_once(
 def segment_paths(path: Path, limit: int = DEFAULT_TAIL_SEGMENTS) -> list[Path]:
     """This log's rotated segments, oldest first, at most `limit` of them.
 
-    Segments are `<stem>-<stamp>.jsonl` siblings of the active file — a shape
-    that cannot collide with the active log itself or with `runs.jsonl.lock`,
-    and whose fixed-width stamps sort in chronological order without parsing.
+    Segments are `<stem>-<stamp>[-N].jsonl` siblings of the active file — a
+    shape that cannot collide with the active log itself or with
+    `runs.jsonl.lock`. They sort by stamp, then by the numeric same-second
+    suffix: a plain name sort would put `-1` before the unsuffixed segment and
+    `-10` before `-2`.
     """
+
+    def append_order(candidate: Path) -> tuple[str, int, str]:
+        stamp, _, suffix = candidate.name[len(path.stem) + 1 : -len(".jsonl")].partition("-")
+        return (stamp, len(suffix), suffix)
+
     try:
-        segments = sorted(
-            candidate
-            for candidate in path.parent.glob(f"{path.stem}-*.jsonl")
-            if candidate.is_file()
-        )
+        found = [c for c in path.parent.glob(f"{path.stem}-*.jsonl") if c.is_file()]
+        segments = sorted(found, key=append_order)
     except OSError:
         return []
     # `[-0:]` would be `[:]` — every segment — so 0 needs its own branch.
@@ -581,18 +616,21 @@ def read_log_lines(path: Path, limit: int = DEFAULT_TAIL_SEGMENTS) -> tuple[list
 
     The order matters — oldest to newest is append order, so both consumers can
     treat the concatenation exactly like the single file they used to read. A
-    component that cannot be opened or decoded is skipped; `readable` is true
-    when any component was read, which keeps the fail-open streak contract
-    (`exit 4` only when there was nothing at all to read).
+    missing component is skipped. `readable` is false when nothing was read, or
+    when any component that exists cannot be opened or decoded: a partial read
+    could miss the record that ends a streak, so the fail-open streak contract
+    (`exit 4`, `streak: 0`) covers it too.
     """
     lines: list[str] = []
     readable = False
     for candidate in (*segment_paths(path, limit), path):
         try:
-            lines.extend(candidate.read_text(encoding="utf-8").splitlines())
+            lines.extend(_log_lines(candidate.read_text(encoding="utf-8")))
             readable = True
-        except (OSError, UnicodeDecodeError):
+        except FileNotFoundError:
             continue
+        except (OSError, UnicodeDecodeError):
+            return [], False
     return lines, readable
 
 
@@ -621,16 +659,27 @@ def rotate_log(path: Path, *, now: datetime | None = None) -> Path:
     """Rename the active log to a timestamped segment; return the segment path.
 
     Same-second collisions get a numeric `-N` suffix rather than clobbering.
-    OSError propagates — rotation is best-effort, so callers warn and append
-    to the un-rotated file instead of failing the record.
+    The name is claimed with an exclusive create before the rename, so the
+    rename only ever replaces this call's own empty placeholder, never a
+    segment another writer rotated in the meantime. OSError propagates —
+    rotation is best-effort, so callers warn and append to the un-rotated file
+    instead of failing the record.
     """
     stamp = (now or datetime.now(timezone.utc)).strftime(SEGMENT_STAMP_FORMAT)
     target = path.with_name(f"{path.stem}-{stamp}.jsonl")
     suffix = 0
-    while target.exists():
-        suffix += 1
-        target = path.with_name(f"{path.stem}-{stamp}-{suffix}.jsonl")
-    path.rename(target)
+    while True:
+        try:
+            os.close(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644))
+            break
+        except FileExistsError:
+            suffix += 1
+            target = path.with_name(f"{path.stem}-{stamp}-{suffix}.jsonl")
+    try:
+        path.rename(target)
+    except OSError:
+        target.unlink(missing_ok=True)
+        raise
     return target
 
 
@@ -667,7 +716,7 @@ def count_failure_streak(lines: list[str], issue: int) -> int:
             continue
         try:
             record = json.loads(raw)
-        except (json.JSONDecodeError, ValueError):
+        except (ValueError, RecursionError):
             continue
         if not isinstance(record, dict) or record.get("issue") != issue:
             continue
@@ -847,18 +896,20 @@ def main(argv: list[str] | None = None) -> int:
         return 3
     try:
         submitted = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        print(f"✗ gi-runlog: stdin is not valid JSON — {exc.msg}", file=sys.stderr)
+    except (ValueError, RecursionError) as exc:
+        # JSONDecodeError, an integer past Python's digit limit (a plain
+        # ValueError) and nesting past the recursion limit are all stdin that
+        # is no record: exit 3, never a traceback.
+        print(f"✗ gi-runlog: stdin is not valid JSON — {getattr(exc, 'msg', exc)}", file=sys.stderr)
         return 3
 
     ts_was_supplied = isinstance(submitted, dict) and submitted.get("ts") is not None
     try:
         record = normalize_record(submitted)
+        line = render(record)
     except RecordError as exc:
         print(f"✗ gi-runlog: {exc}", file=sys.stderr)
         return 3
-
-    line = render(record)
     if args.echo:
         print(line)
         return 0
@@ -885,9 +936,9 @@ def main(argv: list[str] | None = None) -> int:
         else:
             path = Path(args.path)
             # Plain --append has no lock of its own, so rotation races are
-            # tolerated rather than serialized where fcntl is missing: the
-            # rename is best-effort and a lost race just appends to the
-            # segment instead of the fresh log.
+            # tolerated rather than serialized: rotate_log never renames over
+            # an existing segment, and a writer that loses the race either
+            # rotates the fresh log or appends to it.
             if not args.no_rotate:
                 maybe_rotate(
                     path,

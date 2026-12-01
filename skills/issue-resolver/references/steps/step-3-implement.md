@@ -20,17 +20,17 @@ is **installed-only**. When true, the propose set is the **full
 catalog**, each entry marked `installed` or `available to borrow`.
 
 **One exit-code rule for this whole sub-step — the single home.** Every
-`gi-state.py` call below (`--read`, `--init`, `--update`) is a call about a
-machine-local, gitignored file on an **opt-in** path, so no exit code here
-stops the resolve. Exit 3 included: it is a **borrow-path stop, not a resolve
-stop** — print `⚠ gi-state unavailable — skipping leftover borrow teardown`,
+`gi-state.py` call below (`--read`; `--init`/`--update` with `--pid "$PPID"`)
+is a call about a machine-local, gitignored file on an **opt-in** path, so no
+exit code here stops the resolve. Exit 3 included: it is a **borrow-path stop,
+not a resolve stop** — print `⚠ gi-state unavailable — skipping leftover borrow teardown`,
 borrow nothing this run, tear nothing down, keep the propose set
 installed-only, and continue the pipeline. This is the one documented
-exception to the repo-wide `3` = *invalid input, stop* vocabulary, and it is
-scoped to this sub-step: the same exit 3 from the run-log or config path is
-still a stop. Never repair the state file by hand and never invent a second
-writer for it. `--read` reporting `{"corrupt": true, …}` at exit **0** is an
-answer, not a failure, and takes the same path.
+exception to the repo-wide `3` = *invalid input, stop* vocabulary, scoped to
+this sub-step: exit 3 on the run-log or config path is still a stop. Never
+repair the state file by hand and never invent a second writer for it.
+`--read` reporting `{"corrupt": true, …}` at exit **0** is an answer, not a
+failure, and takes the same path.
 
 #### Parallel lanes — borrowing is off (`IDD_CALLER_WORKTREE=1`)
 
