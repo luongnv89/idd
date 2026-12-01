@@ -548,3 +548,6 @@ jobs:
 
       - name: test-bug-properties
         run: bash tests/test-bug-properties.sh
+
+      - name: test-invariants
+        run: bash tests/test-invariants.sh
