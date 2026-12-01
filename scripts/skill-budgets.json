@@ -3,7 +3,7 @@
   "skills": {
     "auto-pilot": {
       "always_read": {
-        "budget": 48830,
+        "budget": 48880,
         "files": [
           "references/preflight.md",
           "references/run-log.md",
