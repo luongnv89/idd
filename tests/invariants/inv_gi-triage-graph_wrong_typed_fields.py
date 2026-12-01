@@ -1,35 +1,30 @@
 #!/usr/bin/env python3
 r"""INVARIANT: a wrong-typed field in the stdin request is rejected as invalid input
 (exit 3, "Stop"), never a traceback (exit 1) and never silently misread. The
-script validates number, affected_files, edges and timestamps this way
-(normalize_issues, lines 269-306) and its docstring lists exit codes 0/2/3/4 only.
+script's exit codes are 0/2/3/4 only.
 
-RELIED ON AT: src/shared/scripts/gi-triage-graph.py:284 --
-    labels = [str(label) for label in entry.get("labels") or []]
-assumes labels is a list of strings; lines 741 and 749 call astimezone() on a
-timestamp that fromisoformat() accepted.
+RELIED ON AT: src/shared/scripts/gi-triage-graph.py normalize_issues() and
+parse_time().
+  * labels must be an array; each entry is a label name or gh's {"name": ...}
+    object (read as its name), anything else is exit 3.
+  * read_stdin_object() turns every json.loads failure (an over-long integer,
+    deep nesting) into exit 3.
+  * parse_time() converts every timestamp, --now included, to UTC inside its
+    own try, so one that parses but cannot be represented in UTC is exit 3
+    rather than an OverflowError later.
 
-STATUS: COUNTEREXAMPLE (four probes, all through the documented CLI; probe 4 is
-probe 3's timestamp passed as --now):
-  1. {"issues":[{"number":1,"labels":5}]}
-       observed: TypeError: 'int' object is not iterable, exit 1; expected exit 3.
+STATUS: REGRESSION TEST. Probes, all through the documented CLI:
+  1. {"issues":[{"number":1,"labels":5}]}                         -> exit 3
   2. {"issues":[{"number":1,"type":"feature","labels":[{"name":"critical"}]}]}
-       (the label OBJECT shape "gh issue list --json labels" prints)
-       observed: exit 0, priority "P3" -- the escalating label is stringified to
-       "{'name': 'critical'}" and never matches; expected P1 (or exit 3).
-  3. {"issues":[{"number":1,"updatedAt":"0001-01-01T00:00:00+23:59"}]}
-       observed: OverflowError: date value out of range, exit 1; expected exit 3.
-       The same value given as --now also exits 1.
+     (the label object shape "gh issue list --json labels" prints)  -> exit 0, P1
+  3. {"issues":[{"number":1,"updatedAt":"0001-01-01T00:00:00+23:59"}]} -> exit 3
+  4. --now 0001-01-01T00:00:00+23:59 with stdin {"issues":[]}      -> exit 3
+  5. {"issues":[{"number":1,"labels":[5]}]}                        -> exit 3
+  6. an issue number of 5000 digits (past Python's int-string limit) -> exit 3
+Before the fix, 1, 3, 4 and 6 exited 1 with a traceback and 2 ranked the
+critical issue P3.
 
-CONSEQUENCE: (1),(3) a caller that treats "not 0, not 3" as an environment
-problem degrades to the prose procedure and recomputes from the same wrong scan
--- the outcome the exit-3 rule exists to prevent. (2) is silent: a critical /
-urgent issue is prioritised P3 and typed "null" when the scan passes gh's label
-objects through instead of flattening them to names.
-Reachability: (2) is one un-flattened jq projection away; (1),(3) need a
-malformed scan (timestamps come from GitHub and are normally sane).
-
-Exit 0 = all probes handled as invalid input / read correctly; exit 1 = reproduced.
+Exit 0 = every probe is rejected with exit 3 or read correctly; exit 1 = one is not.
 """
 
 import importlib.util
@@ -108,10 +103,27 @@ def main():
     if code not in (0, 2, 3, 4):
         violations += 1
 
+    request = {"issues": [{"number": 1, "labels": [5]}]}
+    code, out, err = cli("gi-triage-graph", ARGS, json.dumps(request).encode())
+    print("probe 5 input :", json.dumps(request))
+    print(f"probe 5 output: exit={code} stderr-last={last_line(err)!r}")
+    if code != 3:
+        violations += 1
+
+    for label, payload in (
+        ("probe 6", '{"issues":[{"number":' + "9" * 5000 + '}]}'),
+    ):
+        code, out, err = cli("gi-triage-graph", ARGS, payload.encode())
+        print(f"{label} input : {payload[:70]}{'...' if len(payload) > 70 else ''}")
+        print(f"{label} output: exit={code} stderr-last={last_line(err)[:120]!r}")
+        if code != 3:
+            violations += 1
+
     if violations:
-        print(f"COUNTEREXAMPLE: {violations} of 4 wrong-typed inputs were not rejected with exit 3")
+        print(f"REGRESSION: {violations} of 6 wrong-typed inputs were not rejected with exit 3 or read correctly")
         return 1
-    print("holds: all probes rejected or read correctly")
+    print("FIXED: wrong-typed labels, over-long integers and out-of-range timestamps exit 3; "
+          "gh label objects are read by name")
     return 0
 
 

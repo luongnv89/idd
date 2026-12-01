@@ -1,33 +1,21 @@
 #!/usr/bin/env python3
 r"""INVARIANT: every summary.parallel_groups entry is genuinely independent: no two
-issues in it are linked by an input edge ("Sound. Every reported group is
-genuinely independent -- no pair in it shares an edge or a file. That holds
-against the original graph too", parallel_groups docstring, lines 574-580).
+issues in it are linked by an input edge, directed or not.
 
-RELIED ON AT: src/shared/scripts/gi-triage-graph.py:589 builds "linked" from the
-ACYCLIC DIRECTED edges only. An undirected input pair that ties on all three
-precedence tests gets no edge (direct_edges lines 445-450) and is reported in
-summary.co_dependent -- so it is absent from "linked" and both issues land in
-the same Kahn level. Consumer: /auto-pilot fans out parallel resolver lanes from
-one parallel_groups entry and is told "never infer independence ... here --
-/issue-triage already computed the group"
-(src/skills/auto-pilot/references/phases/phase-1-triage-pick.md:283-289).
+RELIED ON AT: src/shared/scripts/gi-triage-graph.py main() and parallel_groups().
+An undirected input pair that ties on all three precedence tests gets no
+directed edge and is reported in summary.co_dependent; main() passes those
+pairs to parallel_groups() together with the acyclic edges, so the two issues
+never share a group even when they land in the same Kahn level. Consumer:
+/auto-pilot fans out parallel resolver lanes from one parallel_groups entry and
+never infers independence itself.
 
-STATUS: COUNTEREXAMPLE.
-Minimal input: {"issues":[{"number":1},{"number":2}],"edges":[[1,2]]}
-Observed: summary.co_dependent == [[1, 2]] AND summary.parallel_groups == [[1, 2]].
-Expected: a pair the scanner linked is never reported as parallelizable.
+STATUS: REGRESSION TEST.
+Input: {"issues":[{"number":1},{"number":2}],"edges":[[1,2]]}
+Checks: summary.co_dependent is [[1, 2]] and no parallel_groups entry holds
+both 1 and 2 (it was [[1, 2]]).
 
-CONSEQUENCE: the same payload says "1 and 2 are co-dependent" and "1 and 2 can be
-worked in parallel"; with autopilot.max_parallel > 1 the two issues may be resolved
-in parallel worktrees although the scanner related them. The shared-file guard
-(line 598) only helps when both issues list an overlapping affected_files entry;
-an edge whose issues list no (or differently spelled) files slips through.
-Reachability: two related issues with equal createdAt-absent/equal degree/equal
-type -- e.g. untyped issues from a payload without createdAt, or same-second,
-same-type issues created by /plan-to-issues in one batch.
-
-Exit 0 = no linked pair shares a group; exit 1 = counterexample reproduced.
+Exit 0 = no linked pair shares a group; exit 1 = a linked pair is grouped again.
 """
 
 import importlib.util
@@ -91,10 +79,13 @@ def main():
     print("output: co_dependent =", summary["co_dependent"],
           "| parallel_groups =", summary["parallel_groups"])
     if offending:
-        print("COUNTEREXAMPLE: group(s) containing an input-linked pair:", offending,
+        print("REGRESSION: group(s) containing an input-linked pair:", offending,
               "-- expected no group to contain two issues the input links")
         return 1
-    print("holds for this probe")
+    if summary["co_dependent"] != [[1, 2]]:
+        print("REGRESSION: the tied pair is no longer reported in co_dependent")
+        return 1
+    print("FIXED: a co-dependent pair is never reported as a parallel group")
     return 0
 
 
