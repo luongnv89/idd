@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
 r"""INVARIANT (gi-ready): reason "no_criteria" is absent only when the body shows a
 reader at least one acceptance criterion ("an Acceptance Criteria heading ...
-with at least one list item under it", src/shared/scripts/gi-ready.py:5-7).
+with at least one list item under it", src/shared/scripts/gi-ready.py module
+docstring).
 
-Relied on at: gi-ready.py:79 and 141-143.  ITEM_RE is applied to every line of
-the section; HTML comments are not skipped (only blockquotes and fences are,
-lines 99-103), and "- - -" matches as a bullet whose text is "- -".
+Relied on at: gi-ready.py _sections, which skips an HTML comment block (a line
+starting "<!--" through the line holding "-->"), and _items, which drops
+same-line comments and treats a thematic break ("- - -", "* * *") as the end
+of the list, never as an item.
 
-STATUS: COUNTEREXAMPLE.  Both bodies render on GitHub with an EMPTY Acceptance
-Criteria section, and the script answers ready: true:
+STATUS: FIXED (regression test).  Both bodies render on GitHub with an EMPTY
+Acceptance Criteria section:
   1. the section holds only an HTML comment with a template hint
      ("<!--", "- [ ] example criterion", "-->");
   2. the section holds only a thematic break written "- - -".
---criteria numbers the phantom item as AC1, so plan coverage is then checked
-against a criterion nobody wrote.  Exit 1 = reproduced.
+This runs the real CLI and --criteria on each and requires ready: false, so
+no phantom AC1 is numbered for plan coverage to be checked against.
+Exit 0 = neither body is ready; exit 1 = one was.
 """
 
 import importlib.util
@@ -86,7 +89,7 @@ def main():
     if wrong:
         print("COUNTEREXAMPLE: ready: true with no visible criterion:", wrong)
         return 1
-    print("claim holds")
+    print("FIXED: a hidden comment or a thematic break is never counted as a criterion")
     return 0
 
 

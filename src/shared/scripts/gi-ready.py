@@ -9,9 +9,12 @@ it — and neither the value under the `Type` heading nor any of those criteria
 ends with the `(needs review)` marker. A marker ending any line of a criterion,
 its wrapped continuation lines included, counts.
 
-Only a *trailing* marker counts, so an issue that merely discusses the marker is
-not flagged: inline code spans are dropped first, and blockquote lines (the
-preserved `> Reporter Context`) and fenced code are never read.
+Only a *trailing* marker counts (punctuation or closing emphasis after it is
+ignored), so an issue that merely discusses the marker is not flagged: inline
+code spans are dropped first, and blockquote lines (the preserved `> Reporter
+Context`), HTML comments and fenced code are never read. A fence closes, as in
+CommonMark, only on a run of its own character at least as long as the
+opener's, and a thematic break such as `- - -` is not a list item.
 
 Input on stdin, one JSON value: a `gi-issue.py` envelope (`{"issue": {...}}`),
 a `gi-backlog.py` envelope (`{"issues": [...]}`), a bare issue object, or an
@@ -75,11 +78,14 @@ import re
 import sys
 
 HEADING_RE = re.compile(r"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
-FENCE_RE = re.compile(r"^\s{0,3}(```|~~~)")
+FENCE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})(.*)$")
+COMMENT_RE = re.compile(r"^\s{0,3}<!--")
+INLINE_COMMENT_RE = re.compile(r"<!---?>|<!--.*?-->")
+BREAK_RE = re.compile(r"^\s{0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
 ITEM_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s*)?(.*)$")
 MARKER_COL_RE = re.compile(r"^(\s*)(?:[-*+]|\d+[.)])\s+")
 CODE_SPAN_RE = re.compile(r"`+[^`]*`+")
-MARKER_RE = re.compile(r"\(needs review\)\s*$", re.IGNORECASE)
+MARKER_RE = re.compile(r"\(needs review\)[\s.,;:!?*_~]*$", re.IGNORECASE)
 CONFIDENCE_RE = re.compile(r"\((?:high confidence|needs review)\)\s*$", re.IGNORECASE)
 
 
@@ -92,14 +98,28 @@ class InvalidPlan(ValueError):
 
 
 def _sections(body: str) -> list[tuple[str, int, list[str]]]:
-    """Split a body into (heading, level, lines), skipping fences and quotes."""
+    """Split a body into (heading, level, lines), skipping fences, HTML comment
+    blocks and quotes."""
     sections: list[tuple[str, int, list[str]]] = [("", 0, [])]
-    fenced = False
+    fence = ""  # the open fence's run of backticks or tildes
+    comment = False
     for line in body.splitlines():
-        if FENCE_RE.match(line):
-            fenced = not fenced
+        if comment:
+            comment = "-->" not in line
             continue
-        if fenced or line.lstrip().startswith(">"):
+        run = FENCE_RE.match(line)
+        if fence:
+            if run and run.group(1)[0] == fence[0] and len(run.group(1)) >= len(fence) \
+                    and not run.group(2).strip():
+                fence = ""
+            continue
+        if run and not (run.group(1)[0] == "`" and "`" in run.group(2)):
+            fence = run.group(1)
+            continue
+        if COMMENT_RE.match(line):
+            comment = "-->" not in line  # <!--> closes on its own line
+            continue
+        if line.lstrip().startswith(">"):
             continue
         heading = HEADING_RE.match(line)
         if heading:
@@ -138,7 +158,11 @@ def _items(body: str) -> list[tuple[str, str, bool]]:
         after_blank = False
         last = None  # index in `found` of the item a continuation line extends
         for line in lines:
-            bare_line = CODE_SPAN_RE.sub("", line)
+            bare_line = INLINE_COMMENT_RE.sub("", CODE_SPAN_RE.sub("", line))
+            if BREAK_RE.match(bare_line):  # a thematic break ends the list
+                content_col = last = None
+                after_blank = False
+                continue
             item = ITEM_RE.match(bare_line)
             if not (item and item.group(1).strip()):
                 indent = len(line.expandtabs(4)) - len(line.expandtabs(4).lstrip())
@@ -177,7 +201,7 @@ def readiness(body: str) -> list[str]:
     type_values: list[str] = []
     for heading, _, lines in _sections(body or ""):
         if heading == "type":
-            stripped = (CODE_SPAN_RE.sub("", line) for line in lines)
+            stripped = (INLINE_COMMENT_RE.sub("", CODE_SPAN_RE.sub("", line)) for line in lines)
             type_values.append(next((line for line in stripped if line.strip()), ""))
     reasons = []
     if not texts:
