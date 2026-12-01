@@ -73,7 +73,8 @@ resolve:
   # "auto" uses type-based prefixes: fix/, feat/, refactor/, docs/, test/, chore/
   # Branch format: {type}/{issue_number}-{short-description}
   # Examples: fix/42-mobile-auth-redirect, feat/15-add-dark-mode
-  # Set a custom string (e.g., "issue-") to override type-based naming
+  # Set a custom string (e.g., "issue-") to override type-based naming: lowercase
+  # letters and digits joined by single - or /, optionally ending in one
   branch_prefix: "auto"
 
   # Run tests before creating PR
