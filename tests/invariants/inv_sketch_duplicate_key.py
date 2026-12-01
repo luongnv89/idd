@@ -1,17 +1,13 @@
 #!/usr/bin/env python3
 """INVARIANT (gi-sketch.py): the ledger parser never loses an option -- "a misspelled options must
-  never read as nothing to check"; a malformed top level is exit 3, never "proceed".
-RELIED ON AT: src/shared/scripts/gi-sketch.py:28-32 and :152-168 (missing / unknown / duplicate
-  NUMBER checks), :228 (json.loads keeps the LAST value of a repeated key, silently).
-STATUS: COUNTEREXAMPLE (low severity: no gi-sketch verdict stops a run).
-MINIMAL INPUT: {"recommended":1,"options":[<option 1 whose checker ACCEPTS the invalid caller>,
+  never read as nothing to check"; a malformed ledger is exit 3, never "proceed".
+RULE: gi-sketch parses stdin with an object_pairs_hook that refuses a key repeated in any
+  object, so a repeated "options" member is exit 3 instead of the last value silently winning.
+STATUS: FIXED (regression test).
+INPUT: {"recommended":1,"options":[<option 1 whose checker ACCEPTS the invalid caller>,
   <option 2 clean>],"options":[<option 1 clean>,<option 2 clean>]}
-OBSERVED: exit 0, verdict "proceed", selected 1 -- the first "options" member, which records
-  that design 1 lets the invalid transition through (verdict "switch" to 2 when given alone),
-  is discarded.
-EXPECTED: exit 3 for a repeated top-level key.
-CONSEQUENCE: verdict fails open on a malformed ledger.  Needs the caller to emit a repeated
-  key (hand-assembled JSON); a JSON library never does.
+CHECKS: the first "options" member alone is exit 0 with verdict "switch" (the control); the
+  repeated-key ledger is exit 3 with a "repeated key" reason on stderr and nothing on stdout.
 """
 import importlib.util
 import json
@@ -55,7 +51,8 @@ code, out, err = cli("gi-sketch.py", [], ('{"recommended":1,"options":' + first 
 c = json.loads(control[1])
 print("first options member alone:", control[0], c["verdict"], "selected", c["selected"])
 print("repeated 'options' key    :", code, out.strip()[:90] or err.strip())
-if code == 0 and c["verdict"] == "switch" and json.loads(out)["verdict"] == "proceed":
-    print("COUNTEREXAMPLE: a repeated top-level key discarded the failing evidence; verdict is proceed")
+if not (control[0] == 0 and c["verdict"] == "switch" and code == 3 and not out.strip()
+        and "repeated key" in err):
+    print("COUNTEREXAMPLE: a repeated top-level key was not refused with exit 3")
     sys.exit(1)
-print("HOLDS")
+print("FIXED: a key repeated anywhere in the sketch ledger is exit 3, so no option is lost")
