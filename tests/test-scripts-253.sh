@@ -277,7 +277,7 @@ qout="$(python3 "$GRAPH" --no-config --now 2026-03-20T00:00:00Z < "$QUAD")"
 qgot="$(printf '%s' "$qout" | python3 -c '
 import json, sys
 d = json.loads(sys.stdin.read())
-print(" ".join(f"{i["number"]}:{i["quadrant"]}:{i["priority"]}" for i in sorted(d["issues"], key=lambda i: i["number"])))
+print(" ".join("%s:%s:%s" % (i["number"], i["quadrant"], i["priority"]) for i in sorted(d["issues"], key=lambda i: i["number"])))
 ')"
 qwant="1:Q3:P1 2:Q1:P3 3:Q4:P1 4:Q1:P1 5:Q4:P3 6:Q4:P3 7:Q1:P1 8:Q2:P2 9:Q4:P3"
 if [ "$qgot" = "$qwant" ]; then
