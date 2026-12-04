@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Turn a scanned issue graph into the triage payload: order, status, priority.
+"""Turn a scanned issue graph into the triage payload: order, status, priority, quadrant.
 
 Everything `/issue-triage` does between the scanner returning and the report
 being rendered is arithmetic over structured data — direct the undirected edges,
 find the cycles, break them, topologically sort, group the independent sets,
-subtract two dates, bucket into P1/P2/P3. There is one correct answer for each,
+subtract two dates, bucket into P1/P2/P3 and Q1-Q4. There is one correct answer for each,
 and a language model recomputing them from prose gets a *plausible* one. The
 judgement that genuinely needs a model — extracting keywords from a body,
 deciding which files an issue touches — happens before this script and is
@@ -81,6 +81,10 @@ DEFAULT_STALE_DAYS = 14
 # Type precedence inside one topological level: bugs first.
 TYPE_RANK = {"bug": 0, "feature": 1, "improvement": 2}
 ESCALATING_LABELS = frozenset({"critical", "urgent"})
+# Important/urgent matrix labels, compared lowercased like ESCALATING_LABELS.
+URGENT_LABELS = frozenset({"critical", "urgent", "priority:critical", "priority:high"})
+IMPORTANT_LABELS = frozenset({"critical", "priority:critical", "priority:high"})
+LOW_LABEL = "priority:low"
 KNOWN_SOURCES = ("/issue-triage", "/auto-pilot")
 
 CONFIG_NAME = ".idd.yml"
@@ -656,12 +660,37 @@ def assign_priority(issue: dict, blocks: list[int], stale_days: int, now: dt.dat
     return "P3"
 
 
+def assign_quadrant(issue: dict, blocks: list[int], stale_days: int, now: dt.datetime) -> str:
+    """Q1-Q4 on the important/urgent matrix, per `references/detection.md`.
+
+    Q1 important and urgent, Q2 important only, Q3 urgent only, Q4 neither.
+    A `priority:low` label turns off the type and age signals; labels and
+    blocking still count. Staleness is not an input.
+    """
+    labels = {label.strip().lower() for label in issue["labels"]}
+    kind = issue["type"]
+    by_type = LOW_LABEL not in labels
+    urgent = bool(labels & URGENT_LABELS)
+    important = bool(labels & IMPORTANT_LABELS) or bool(blocks)
+    if kind == "bug":
+        urgent = urgent or bool(blocks)
+        created = issue["created"]
+        if by_type and created and (now - created).days > stale_days * 2:
+            urgent = True
+    if by_type and kind in ("bug", "feature"):
+        important = True
+    if important:
+        return "Q1" if urgent else "Q2"
+    return "Q3" if urgent else "Q4"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="gi-triage-graph.py",
         description=(
-            "Compute the triage execution order, status, staleness, and "
-            "priority from a scanned issue graph on stdin."
+            "Compute the triage execution order, status, staleness, "
+            "priority and important/urgent quadrant from a scanned issue "
+            "graph on stdin."
         ),
         epilog="Example: python3 gi-triage-graph.py --source /issue-triage < scan.json",
     )
@@ -747,6 +776,11 @@ def main(argv: list[str] | None = None) -> int:
                 "type": issue["type"],
                 "priority": (
                     assign_priority(issue, blocks[number], stale_days, now)
+                    if auto_priority
+                    else None
+                ),
+                "quadrant": (
+                    assign_quadrant(issue, blocks[number], stale_days, now)
                     if auto_priority
                     else None
                 ),

@@ -64,7 +64,7 @@ triage:
   # Minimum: 1
   stale_threshold_days: 14
 
-  # Suggest priorities based on type, age, and dependency position
+  # Suggest priorities and quadrants from labels, type, age, and dependencies
   # Type: boolean
   # Default: true
   auto_priority: true
@@ -253,7 +253,7 @@ An integer outside its comment's range (`Minimum`/`Maximum`, `integer A..B`, `in
 | `issue.labels_auto_suggest` | `true` | Suggest labels from content |
 | `issue.normalize_comment` | `true` | Comment on normalization |
 | `triage.stale_threshold_days` | `14` | Stale issue threshold |
-| `triage.auto_priority` | `true` | Auto-suggest priorities |
+| `triage.auto_priority` | `true` | Auto-suggest priorities and quadrants |
 | `triage.include_closed` | `false` | Exclude closed from triage |
 | `triage.scan_timeout_per_issue` | `30` | Max seconds per issue scan |
 | `triage.route.comment` | `false` | Route mode posts one comment |

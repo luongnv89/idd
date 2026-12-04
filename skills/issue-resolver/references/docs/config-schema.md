@@ -169,7 +169,7 @@ triage:
   # Minimum: 1
   stale_threshold_days: 14
 
-  # Suggest priorities based on type, age, and dependency position
+  # Suggest priorities and quadrants from labels, type, age, and dependencies
   # Type: boolean
   # Default: true
   auto_priority: true
@@ -356,7 +356,7 @@ An integer outside its comment's range (`Minimum`/`Maximum`, `integer A..B`, `in
 | `resolver.plan_approval` | `auto` | `auto` or `human`; `human` waits for the `plan-approved` label on a current plan |
 | `resolver.claim_label` | `"agent:working"` | Claim label while a resolver works; `""` turns the claim off; must fullmatch `[A-Za-z0-9][A-Za-z0-9._:-]{0,49}` |
 | `triage.stale_threshold_days` | `14` | Stale issue threshold |
-| `triage.auto_priority` | `true` | Auto-suggest priorities |
+| `triage.auto_priority` | `true` | Auto-suggest priorities and quadrants |
 | `triage.include_closed` | `false` | Exclude closed from triage |
 | `triage.scan_timeout_per_issue` | `30` | Max seconds per issue scan |
 | `triage.route.comment` | `false` | Route mode posts one comment |

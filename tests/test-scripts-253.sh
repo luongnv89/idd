@@ -154,7 +154,8 @@ fi
 
 for probe in '15|status|blocked' '15|blocked_by.0|12' '12|blocks.0|15' \
              '3|status|stale' '3|stale_days|28' '21|status|maybe-fixed' \
-             '12|priority|P1' '8|priority|P3' '15|priority|P3'; do
+             '12|priority|P1' '8|priority|P3' '15|priority|P3' \
+             '12|quadrant|Q1' '8|quadrant|Q2' '15|quadrant|Q4' '3|quadrant|Q1'; do
   num="${probe%%|*}"; rest="${probe#*|}"; key="${rest%%|*}"; want="${rest##*|}"
   got="$(printf '%s' "$out" | python3 -c '
 import json, sys
@@ -239,10 +240,59 @@ printf 'triage:\n  stale_threshold_days: 60\n  auto_priority: false\n' > "$TCFG/
 out3="$(python3 "$GRAPH" --config "$TCFG/.idd.yml" --now 2026-03-20T14:30:00Z < "$SCAN")"
 if [ "$(printf '%s' "$out3" | jkey 'summary.stale_count')" = "0" ] \
    && [ "$(printf '%s' "$out3" | jkey 'summary.stale_threshold_days')" = "60" ] \
-   && [ "$(printf '%s' "$out3" | jkey 'issues.0.priority')" = "None" ]; then
+   && [ "$(printf '%s' "$out3" | jkey 'issues.0.priority')" = "None" ] \
+   && [ "$(printf '%s' "$out3" | jkey 'issues.0.quadrant')" = "None" ]; then
   pass "AC2: triage.stale_threshold_days and triage.auto_priority are honoured"
 else
   fail "AC2: triage.* config is ignored"
+fi
+
+# #704: the important/urgent quadrant follows detection.md Step 7b — every
+# quadrant, the label rules, the priority:low override, and blocking still
+# counting under priority:low. P1/P2/P3 is computed independently of it.
+QUAD="$TMP/quad.json"
+cat > "$QUAD" <<'EOF'
+{"issues":[
+ {"number":1,"title":"q","type":"improvement","labels":["urgent"],
+  "createdAt":"2026-03-01T00:00:00Z","updatedAt":"2026-03-19T00:00:00Z"},
+ {"number":2,"title":"q","type":"improvement","labels":["Priority:High"],
+  "createdAt":"2026-03-01T00:00:00Z","updatedAt":"2026-03-19T00:00:00Z"},
+ {"number":3,"title":"q","type":"bug","labels":["priority:low"],
+  "createdAt":"2025-01-01T00:00:00Z","updatedAt":"2026-03-19T00:00:00Z"},
+ {"number":4,"title":"q","type":"bug","labels":["priority:low"],
+  "createdAt":"2026-03-01T00:00:00Z","updatedAt":"2026-03-19T00:00:00Z"},
+ {"number":5,"title":"q","type":"improvement","labels":[],
+  "createdAt":"2026-03-01T00:00:00Z","updatedAt":"2026-03-19T00:00:00Z"},
+ {"number":6,"title":"q","type":"feature","labels":["priority:low"],
+  "createdAt":"2026-03-01T00:00:00Z","updatedAt":"2026-03-19T00:00:00Z"},
+ {"number":7,"title":"q","type":"improvement","labels":["critical"],
+  "createdAt":"2026-03-01T00:00:00Z","updatedAt":"2026-03-19T00:00:00Z"},
+ {"number":8,"title":"q","type":"bug","labels":[],
+  "createdAt":"2026-03-10T00:00:00Z","updatedAt":"2026-03-19T00:00:00Z"},
+ {"number":9,"title":"q","labels":[],
+  "createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-01T00:00:00Z"}],
+ "edges":[{"from":4,"to":5}]}
+EOF
+qout="$(python3 "$GRAPH" --no-config --now 2026-03-20T00:00:00Z < "$QUAD")"
+qgot="$(printf '%s' "$qout" | python3 -c '
+import json, sys
+d = json.loads(sys.stdin.read())
+print(" ".join("%s:%s:%s" % (i["number"], i["quadrant"], i["priority"]) for i in sorted(d["issues"], key=lambda i: i["number"])))
+')"
+qwant="1:Q3:P1 2:Q1:P3 3:Q4:P1 4:Q1:P1 5:Q4:P3 6:Q4:P3 7:Q1:P1 8:Q2:P2 9:Q4:P3"
+if [ "$qgot" = "$qwant" ]; then
+  pass "#704: quadrants follow the Step 7b rules and P1/P2/P3 is unchanged"
+else
+  fail "#704: quadrant/priority mismatch (want: $qwant, got: $qgot)"
+fi
+qno="$(python3 "$GRAPH" --no-config --no-priority --now 2026-03-20T00:00:00Z < "$QUAD" | python3 -c '
+import json, sys
+print(sorted({str(i["quadrant"]) for i in json.loads(sys.stdin.read())["issues"]}))
+')"
+if [ "$qno" = "['None']" ]; then
+  pass "#704: --no-priority leaves every quadrant null"
+else
+  fail "#704: --no-priority still assigns quadrants ($qno)"
 fi
 
 # Undirected scanner edges are directed by the documented heuristics.
@@ -1286,6 +1336,8 @@ expect_grep "AC5: issue-triage keeps the ordering rules as a runnable procedure"
   "Steps 3-7 — the prose procedure" "$SKILLS/issue-triage/references/detection.md"
 expect_grep "AC5: the prose procedure still carries the priority buckets" \
   "P1 (Critical)" "$SKILLS/issue-triage/references/detection.md"
+expect_grep "#704: the prose procedure carries the important/urgent quadrant rules" \
+  "Step 7b — Important/Urgent Quadrant" "$SKILLS/issue-triage/references/detection.md"
 expect_grep "AC5: init-idd keeps the language detection table" \
   "### Language Detection" "$SKILLS/init-idd/SKILL.md"
 expect_grep "AC5: init-idd keeps the test-runner detection table" \

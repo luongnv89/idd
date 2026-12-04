@@ -14,7 +14,7 @@
         "measured": 48880
       },
       "budget": 458217,
-      "measured": 457218,
+      "measured": 457291,
       "skill_md": {
         "budget": 27956,
         "measured": 27954
@@ -27,7 +27,7 @@
         "measured": 0
       },
       "budget": 130455,
-      "measured": 129552,
+      "measured": 129625,
       "skill_md": {
         "budget": 25315,
         "measured": 25168
@@ -43,7 +43,7 @@
         "measured": 34498
       },
       "budget": 184580,
-      "measured": 183677,
+      "measured": 183750,
       "skill_md": {
         "budget": 25714,
         "measured": 25714
@@ -63,7 +63,7 @@
         "measured": 47722
       },
       "budget": 193844,
-      "measured": 192836,
+      "measured": 192909,
       "skill_md": {
         "budget": 26965,
         "measured": 26965
@@ -82,7 +82,7 @@
         "measured": 128689
       },
       "budget": 351747,
-      "measured": 350739,
+      "measured": 350787,
       "skill_md": {
         "budget": 33853,
         "measured": 33853
@@ -99,7 +99,7 @@
         "measured": 11634
       },
       "budget": 484178,
-      "measured": 483170,
+      "measured": 483243,
       "skill_md": {
         "budget": 35393,
         "measured": 35393
@@ -107,18 +107,18 @@
     },
     "issue-triage": {
       "always_read": {
-        "budget": 29257,
+        "budget": 30416,
         "files": [
           "references/detection.md",
           "references/output-and-persist.md"
         ],
-        "measured": 28452
+        "measured": 30416
       },
-      "budget": 153272,
-      "measured": 152311,
+      "budget": 155351,
+      "measured": 155351,
       "skill_md": {
-        "budget": 26355,
-        "measured": 26355
+        "budget": 26671,
+        "measured": 26671
       }
     },
     "plan-to-issues": {
@@ -129,8 +129,8 @@
         ],
         "measured": 5381
       },
-      "budget": 180816,
-      "measured": 180794,
+      "budget": 180842,
+      "measured": 180842,
       "skill_md": {
         "budget": 25900,
         "measured": 25556

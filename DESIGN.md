@@ -106,10 +106,10 @@ Rules:
 ## Table Format
 
 ```
-  #  │ Issue              │ Pri │ Blocks │ Status
-  ───┼────────────────────┼─────┼────────┼───────────
-  1  │ #12 Fix auth       │ P1  │ #15    │ ready
-  2  │ #8  Add pagination │ P2  │ —      │ ready
+  #  │ Issue              │ Pri │ Quad │ Blocks │ Status
+  ───┼────────────────────┼─────┼──────┼────────┼───────────
+  1  │ #12 Fix auth       │ P1  │ Q1   │ #15    │ ready
+  2  │ #8  Add pagination │ P2  │ Q2   │ —      │ ready
 ```
 
 - Box-drawing characters: `│ ─ ┼`
@@ -308,12 +308,12 @@ Normalized issues must render cleanly in GitHub's web UI:
 
   ◆ Issue Triage
   ┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-  #  │ Issue              │ Pri │ Blocks │ Status
-  ───┼────────────────────┼─────┼────────┼───────────
-  1  │ #12 Fix auth       │ P1  │ #15    │ ready
-  2  │ #8  Add pagination │ P2  │ —      │ ready
-  3  │ #15 Refactor DB    │ P2  │ —      │ blocked #12
-  4  │ #3  Old UI bug     │ P3  │ —      │ stale (28d)
+  #  │ Issue              │ Pri │ Quad │ Blocks │ Status
+  ───┼────────────────────┼─────┼──────┼────────┼───────────
+  1  │ #12 Fix auth       │ P1  │ Q1   │ #15    │ ready
+  2  │ #8  Add pagination │ P2  │ Q2   │ —      │ ready
+  3  │ #15 Refactor DB    │ P2  │ Q2   │ —      │ blocked #12
+  4  │ #3  Old UI bug     │ P3  │ Q4   │ —      │ stale (28d)
 
   ⚡ Parallelizable: #12 + #8 (independent)
   ⚠  Stale: 1 issue (>14 days inactive)

@@ -22,16 +22,23 @@ One full run per mode. After the first run, examples leave out the `[N/9]` step 
     √ Order computed   √ No cycle left unreported
     √ Disjoint sets identified   √ Threshold applied
     √ Every open issue scored   √ Every issue ranked
+    √ Every issue placed in a quadrant
     Result: PASS
 
   ◆ Issue Triage
   ┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-  #  │ Issue                  │ Pri │ Blocks │ Status
-  ───┼────────────────────────┼─────┼────────┼───────────
-  1  │ #12 Fix auth redirect  │ P1  │ #15    │ ready
-  2  │ #8  Add pagination     │ P3  │ —      │ ready
-  3  │ #3  Old UI alignment   │ P3  │ —      │ stale (28d)
-  4  │ #15 Refactor DB layer  │ P2  │ —      │ blocked #12
+  #  │ Issue                  │ Pri │ Quad │ Blocks │ Status
+  ───┼────────────────────────┼─────┼──────┼────────┼───────────
+  1  │ #12 Fix auth redirect  │ P1  │ Q1   │ #15    │ ready
+  2  │ #8  Add pagination     │ P3  │ Q2   │ —      │ ready
+  3  │ #3  Old UI alignment   │ P3  │ Q4   │ —      │ stale (28d)
+  4  │ #15 Refactor DB layer  │ P2  │ Q2   │ —      │ blocked #12
+
+  ◆ Important/Urgent Matrix
+    Q1 Do first  (important, urgent)  #12
+    Q2 Schedule  (important)          #8 #15
+    Q3 Delegate  (urgent)             —
+    Q4 Later     (neither)            #3
 
   ⚡ Parallelizable: #12 + #8 + #3 (independent)
   ⚠  Stale: 1 issue (>14 days inactive)
@@ -53,10 +60,11 @@ One full run per mode. After the first run, examples leave out the `[N/9]` step 
   Parallelizable:    ✓ pass (1 parallel group)
   Stale detection:   ✓ pass (1 stale issue)
   Priority:          ✓ pass (1 P1, 1 P2, 2 P3)
+  Quadrants:         ✓ pass (1 Q1, 2 Q2, 0 Q3, 1 Q4)
   Persist:           ✓ pass (saved to .idd/triage.json)
   ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
   Evidence:          4 fetched; 1 scan batch; script exit 0
-  Uncertainty:       #12 → #15 edge inferred; priorities are rule buckets
+  Uncertainty:       #12 → #15 edge inferred; priorities, quadrants are rules
   Decision:          No approval needed.
   Suggested start:   #12 — Fix auth redirect
   Next action:       /issue-resolver 12
@@ -130,8 +138,10 @@ One full run per mode. After the first run, examples leave out the `[N/9]` step 
   ◆ Issue Triage
   ┄┄┄┄┄┄┄┄┄┄┄┄┄┄
   ... (header, rows 1-2 as in the first run) ...
-  3  │ #15 Refactor DB layer  │ P2  │ —      │ blocked #12
-  4  │ #3  Old UI alignment   │ P3  │ —      │ maybe-fixed
+  3  │ #15 Refactor DB layer  │ P2  │ Q2   │ —      │ blocked #12
+  4  │ #3  Old UI alignment   │ P3  │ Q4   │ —      │ maybe-fixed
+
+  ... (Important/Urgent Matrix as in the first run) ...
 
   ⚡ Parallelizable: #12 + #8 (independent)
   ⚠  Stale: 1 issue (>14 days inactive)
@@ -192,10 +202,16 @@ One full run per mode. After the first run, examples leave out the `[N/9]` step 
 
   ◆ Issue Triage
   ┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-  #  │ Issue                       │ Pri │ Blocks │ Status
-  ───┼─────────────────────────────┼─────┼────────┼───────────
-  1  │ #5  Fix login flow          │ P1  │ #9     │ ready
-  2  │ #9  Refactor session mgmt   │ P3  │ —      │ blocked #5
+  #  │ Issue                       │ Pri │ Quad │ Blocks │ Status
+  ───┼─────────────────────────────┼─────┼──────┼────────┼───────────
+  1  │ #5  Fix login flow          │ P1  │ Q1   │ #9     │ ready
+  2  │ #9  Refactor session mgmt   │ P3  │ Q4   │ —      │ blocked #5
+
+  ◆ Important/Urgent Matrix
+    Q1 Do first  (important, urgent)  #5
+    Q2 Schedule  (important)          —
+    Q3 Delegate  (urgent)             —
+    Q4 Later     (neither)            #9
 
   ○  Suggested order: #5 → #9
 

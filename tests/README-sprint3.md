@@ -121,7 +121,7 @@ If not already set up from Sprint 1:
 - [ ] Output shows `● Scanning codebase for issue dependencies...`
 - [ ] Output shows `◆ Issue Triage` section header
 - [ ] Dependency table uses box-drawing characters: `│ ─ ┼`
-- [ ] Table has columns: `# │ Issue │ Pri │ Blocks │ Status`
+- [ ] Table has columns: `# │ Issue │ Pri │ Quad │ Blocks │ Status`
 - [ ] Issues with keyword overlap detected via codebase scan (e.g., issue 1 and 3 both mention "auth" → triage finds shared files in `src/auth/`)
 - [ ] Status column shows `ready`, `blocked`, or `stale` as appropriate
 - [ ] Output shows `⚡ Parallelizable:` line identifying independent issues
