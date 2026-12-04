@@ -381,7 +381,7 @@ triage:
   # Minimum: 1
   stale_threshold_days: 14
 
-  # Suggest priorities based on type, age, and dependency position
+  # Suggest priorities and quadrants from labels, type, age, and dependencies
   # Type: boolean
   # Default: true
   auto_priority: true
@@ -766,7 +766,7 @@ An integer outside its comment's range (`Minimum`/`Maximum`, `integer A..B`, `in
 | `autopilot.max_runtime_minutes` | `0` | Wall-clock run budget in minutes, from run state's `started_at`; loop stops cleanly at the budget (`0` = unbounded) |
 | `autopilot.max_open_prs` | `0` | Open IDD PRs that stop the loop before new work (`0..50`; `0` = no cap) |
 | `triage.stale_threshold_days` | `14` | Stale issue threshold |
-| `triage.auto_priority` | `true` | Auto-suggest priorities |
+| `triage.auto_priority` | `true` | Auto-suggest priorities and quadrants |
 | `triage.include_closed` | `false` | Exclude closed from triage |
 | `triage.scan_timeout_per_issue` | `30` | Max seconds per issue scan |
 | `triage.route.comment` | `false` | Route mode posts one comment |

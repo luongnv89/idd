@@ -211,5 +211,30 @@ If `triage.auto_priority` is true, assign a suggested priority to each issue bas
 
 The stale flag never changes a priority: a stale bug that blocks nothing is P2. Priority never changes the execution order from Step 4; the table stays in that order.
 
-If `triage.auto_priority` is false, set every priority to null, omit the Pri column from the table, and skip priority suggestions.
+### Step 7b — Important/Urgent Quadrant
+
+If `triage.auto_priority` is true, also place each issue on the important/urgent matrix. Compare labels lowercased.
+
+**Urgent** when any of these holds:
+- a `critical`, `urgent`, `priority:critical` or `priority:high` label
+- a bug that blocks another issue
+- a bug created more than 2x the stale threshold ago
+
+**Important** when any of these holds:
+- a `critical`, `priority:critical` or `priority:high` label
+- the issue blocks another issue
+- the type is bug or feature
+
+A `priority:low` label turns off the type and age rules (the last rule of each list). Labels and blocking still count.
+
+| Quadrant | Important | Urgent | Meaning |
+|----------|-----------|--------|---------|
+| `Q1` | yes | yes | Do first |
+| `Q2` | yes | no | Schedule |
+| `Q3` | no | yes | Delegate |
+| `Q4` | no | no | Later |
+
+The stale flag never changes a quadrant. The quadrant never changes the execution order from Step 4 and never changes the P1/P2/P3 priority.
+
+If `triage.auto_priority` is false, set every priority and every quadrant to null, omit the Pri and Quad columns and the matrix block, and skip priority suggestions.
 

@@ -80,10 +80,10 @@ Rules:
 ## Table Format
 
 ```
-  #  │ Issue              │ Pri │ Blocks │ Status
-  ───┼────────────────────┼─────┼────────┼───────────
-  1  │ #12 Fix auth       │ P1  │ #15    │ ready
-  2  │ #8  Add pagination │ P2  │ —      │ ready
+  #  │ Issue              │ Pri │ Quad │ Blocks │ Status
+  ───┼────────────────────┼─────┼──────┼────────┼───────────
+  1  │ #12 Fix auth       │ P1  │ Q1   │ #15    │ ready
+  2  │ #8  Add pagination │ P2  │ Q2   │ —      │ ready
 ```
 
 - Box-drawing characters: `│ ─ ┼`

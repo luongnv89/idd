@@ -11,7 +11,7 @@ metadata:
 
 # /issue-triage
 
-Analyze open GitHub issues to surface dependencies, suggest priorities, group parallelizable work, flag stale issues, and detect issues already fixed by commits or PRs aimed elsewhere. Defaults to **view mode** (cached results); a full re-analysis needs `/issue-triage update`.
+Analyze open GitHub issues to surface dependencies, suggest priorities, place each on the important/urgent matrix, group parallelizable work, flag stale issues, and detect issues already fixed by commits or PRs aimed elsewhere. Defaults to **view mode** (cached results); a full re-analysis needs `/issue-triage update`.
 
 ## Invocation
 
@@ -54,7 +54,7 @@ Parse the JSON. If it is malformed, output the error from `references/error-mess
 
 ### 3. Render the cached report
 
-Compute report age from the `updated` timestamp. Render the triage table in Step 8's `references/docs/terminal-style.md` format, under a cache header:
+Compute report age from the `updated` timestamp. Render the triage table and the matrix block in Step 8's format, under a cache header; when no cached issue has a `quadrant`, omit the Quad column and the matrix block:
 
 ```
 ◆ Issue Triage (cached)
@@ -64,10 +64,10 @@ Compute report age from the `updated` timestamp. Render the triage table in Step
   Updated by:    {source field from JSON}
   Issues:        {analyzed_count} analyzed
 
-  #  │ Issue              │ Pri │ Blocks │ Status
-  ───┼────────────────────┼─────┼────────┼───────────
-  1  │ #12 Fix auth       │ P1  │ #15    │ ready
-  2  │ #8  Add pagination │ P3  │ —      │ ready
+  #  │ Issue              │ Pri │ Quad │ Blocks │ Status
+  ───┼────────────────────┼─────┼──────┼────────┼───────────
+  1  │ #12 Fix auth       │ P1  │ Q1   │ #15    │ ready
+  2  │ #8  Add pagination │ P3  │ Q2   │ —      │ ready
 
   ⚡ Parallelizable: #12 + #8 (independent)
   ⚠  Stale: 1 issue (>14 days inactive)
@@ -268,7 +268,7 @@ Verify these bundled files are present, each path resolved against the skill's d
 - `references/scripts/gi-config.py` — config resolver
 - `references/scripts/gi-backlog.py` — shared open-issue snapshot (Step 1)
 - `references/scripts/gi-gh.py` — GitHub CLI subprocess boundary
-- `references/scripts/gi-triage-graph.py` — cycles, order, parallel sets, staleness, priority
+- `references/scripts/gi-triage-graph.py` — cycles, order, parallel sets, staleness, priority, quadrant
 - `references/scripts/gi-ready.py` — issue readiness (Step 1)
 - `references/scripts/gi-route.py` — route-mode questions and routing table
 
@@ -334,8 +334,8 @@ One full-scope scanner per batch finds issues already fixed by commits/PRs **and
 ---
 ## Steps 3-7 — Order, Parallel Sets, Staleness, Priority
 
-Cycles, the topological order, parallel sets, staleness and P1/P2/P3 buckets
-are arithmetic with one correct answer each. Run
+Cycles, the topological order, parallel sets, staleness, P1/P2/P3 buckets and
+Q1-Q4 important/urgent quadrants are arithmetic with one correct answer each. Run
 `references/scripts/gi-triage-graph.py` rather than recompute them from prose, so
 identical runs produce an identical order.
 
@@ -377,8 +377,9 @@ afterwards. Classify **every** outcome:
 
 That prose procedure is the authoritative statement of the script's rules.
 
-If `triage.auto_priority` is false every `priority` comes back `null`: omit the
-Pri column and skip priority suggestions.
+If `triage.auto_priority` is false every `priority` and `quadrant` comes back
+`null`: omit the Pri and Quad columns and the matrix block, and skip priority
+suggestions.
 
 ## Step 8-9 — Output & Persist
 
@@ -404,6 +405,7 @@ After Step 9, print the summary block below. **Read `references/output-and-persi
   Parallelizable:    ✓ pass ({group_count} parallel groups)
   Stale detection:   ✓ pass ({stale_count} stale issues)
   Priority:          ✓ pass ({p1} P1, {p2} P2, {p3} P3)
+  Quadrants:         ✓ pass ({q1} Q1, {q2} Q2, {q3} Q3, {q4} Q4)
   Persist:           ✓ pass (saved to .idd/triage.json)
   ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
   Evidence:          {checks run; commit/PR links behind each maybe-fixed flag}

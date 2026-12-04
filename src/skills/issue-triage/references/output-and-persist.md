@@ -26,8 +26,8 @@ authorizes no change to any issue.
    that did not run, and omit the `Already-fixed` row only when its count is 0.
 3. **Uncertainty.** Label inferences as inferences: dependency edges come from
    keyword and file-overlap heuristics; `maybe-fixed` flags come from matching
-   commit and PR text, not from a test; priorities are rule buckets, not a
-   judgment of business value. Also list any unsynced tree, skipped or
+   commit and PR text, not from a test; priorities and quadrants are rule
+   buckets, not a judgment of business value. Also list any unsynced tree, skipped or
    degraded check, and truncated fetch (`--limit` reached). In a cached view,
    state the cache age; the current backlog and code are unverified because view
    mode makes no API call.
@@ -75,12 +75,12 @@ Display the full triage results following `docs/terminal-style.md` conventions.
 ```
   ◆ Issue Triage
   ┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-  #  │ Issue              │ Pri │ Blocks │ Status
-  ───┼────────────────────┼─────┼────────┼───────────
-  1  │ #12 Fix auth       │ P1  │ #15    │ ready
-  2  │ #8  Add pagination │ P2  │ —      │ ready
-  3  │ #15 Refactor DB    │ P2  │ —      │ blocked #12
-  4  │ #3  Old UI bug     │ P3  │ —      │ stale (28d)
+  #  │ Issue              │ Pri │ Quad │ Blocks │ Status
+  ───┼────────────────────┼─────┼──────┼────────┼───────────
+  1  │ #12 Fix auth       │ P1  │ Q1   │ #15    │ ready
+  2  │ #8  Add pagination │ P2  │ Q2   │ —      │ ready
+  3  │ #15 Refactor DB    │ P2  │ Q2   │ —      │ blocked #12
+  4  │ #3  Old UI bug     │ P3  │ Q4   │ —      │ stale (28d)
 ```
 
 Table rules (per `docs/terminal-style.md`):
@@ -89,6 +89,23 @@ Table rules (per `docs/terminal-style.md`):
 - Max width: 80 characters (truncate issue titles with `...` if needed)
 - Use `—` for empty cells (not blank)
 - Issues ordered by suggested execution order (from Step 4)
+- `Quad` is the issue's `quadrant` (`Q1`–`Q4`, `references/detection.md` Step 7b)
+
+### Important/Urgent Matrix
+
+After the table, group the issues by `quadrant`, one line per quadrant, in this order:
+
+```
+  ◆ Important/Urgent Matrix
+    Q1 Do first  (important, urgent)  #12
+    Q2 Schedule  (important)          #8 #15
+    Q3 Delegate  (urgent)             —
+    Q4 Later     (neither)            #3
+```
+
+- Within a quadrant, list issues in the execution order from Step 4.
+- An empty quadrant shows `—`. Past 8 issues on one line, show the first 8 and append `... (+N more)`.
+- Omit the block when `triage.auto_priority` is false.
 
 ### Summary Lines
 
@@ -171,6 +188,7 @@ SKILL.md, *Steps 3-7*):
       "title": "Fix auth redirect",
       "type": "bug",
       "priority": "P1",
+      "quadrant": "Q1",
       "blocks": [15],
       "blocked_by": [],
       "status": "ready",
@@ -213,6 +231,7 @@ SKILL.md, *Steps 3-7*):
 | `issues[].title` | string | Issue title |
 | `issues[].type` | string | `"bug"`, `"feature"`, or `"improvement"` |
 | `issues[].priority` | string | `"P1"`, `"P2"`, or `"P3"` (null if auto_priority is off) |
+| `issues[].quadrant` | string | Important/urgent quadrant: `"Q1"` do first, `"Q2"` schedule, `"Q3"` delegate, `"Q4"` later (null if auto_priority is off) |
 | `issues[].blocks` | integer[] | Issue numbers this issue blocks |
 | `issues[].blocked_by` | integer[] | Issue numbers blocking this issue |
 | `issues[].status` | string | `"ready"`, `"blocked"`, `"stale"`, `"unclear"` (not ready — `needs_clarification`), or `"maybe-fixed"` (potentially already fixed on a merged branch). Closed GitHub issues are not written into `issues[]` on a full re-triage. |
@@ -293,7 +312,7 @@ Rules that make the report worth reading:
 |------|--------|
 | 1 — Fetch Issues | `Issues fetched` · `Config applied` |
 | 1b & 2 — Already-Fixed & Dependencies | `Scanner returned` · `Dependencies mapped` |
-| 3-7 — Order, Parallel Sets, Staleness, Priority | `Order computed` · `No cycle left unreported` · `Disjoint sets identified` · `Threshold applied` · `Every open issue scored` · `Every issue ranked` |
+| 3-7 — Order, Parallel Sets, Staleness, Priority | `Order computed` · `No cycle left unreported` · `Disjoint sets identified` · `Threshold applied` · `Every open issue scored` · `Every issue ranked` · `Every issue placed in a quadrant` |
 | 8-9 — Output & Persist | `Report rendered` · `.idd/triage.json written` |
 
 When the scripted block degraded to the prose procedure, the step still reports —
