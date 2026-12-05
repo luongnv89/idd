@@ -102,7 +102,7 @@ Rules:
 
 ## Error Format
 
-Flow: `✗` what went wrong → `To fix:` actionable command → `Docs:` link to learn more.
+Flow: `✗` what went wrong → `To fix:` actionable command (required) → `Docs:` link to learn more (only when a page explains the error).
 
 Errors are the moment users need the most help.
 
@@ -113,7 +113,7 @@ Errors are the moment users need the most help.
     Docs:    <url to relevant documentation>
 ```
 
-Always include: what went wrong, how to fix it, where to learn more.
+Required: the `✗` line and `To fix:`. `Docs:` only when a page explains the error.
 
 ## Confirmation Prompts
 
@@ -148,7 +148,7 @@ Every empty state has warmth and a next action:
 | No files identified | `⚠ Could not identify affected files. Issue created with manual-review flag. Tip: mention specific filenames for better results.` |
 | No open issues (triage) | `○ No open issues found. Nothing to triage! Create issues with /issue-creator to get started.` |
 | Already normalized | `✓ Issue #42 is already normalized (v1, 2026-03-15). No changes needed.` |
-| Issue not found | `✗ Issue #42 not found\n\n  To fix: gh issue list\n  Check: is this the right repository?` |
+| Issue not found | `✗ Issue #42 not found\n\n  To fix: gh issue list --json number,title\n  Check: is this the right repository?` |
 
 ## GitHub Markdown Rendering
 

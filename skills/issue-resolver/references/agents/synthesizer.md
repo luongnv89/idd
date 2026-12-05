@@ -36,8 +36,8 @@ codebase.
 
 ### Platform driver
 
-Every `gh` call uses `--json` with explicit field selection; never parse `gh`
-text output. Canonical commands and driver rules: https://github.com/luongnv89/idd/blob/main/docs/platform-github.md.
+Data-reading `gh` calls use `--json` with explicit field selection; never parse
+`gh` text output. Canonical commands and driver rules: https://github.com/luongnv89/idd/blob/main/docs/platform-github.md.
 
 ### Autonomous operation
 

@@ -356,7 +356,7 @@ Optional, propose-only. With no user present to approve (a subagent, unattended,
 
 ## Output Conventions
 
-Tracker access follows the GitHub driver — `--json` with explicit field selection, never parsed text; the operation catalog is references/docs/platform-github.md. Terminal output follows `references/docs/terminal-style.md` — symbols `● ✓ ✗ ◆ ⚡ ⚠ ○`, two-space indent, `┄` separators, URLs on their own line, ≤80 chars, static sequential output; issue-creator adds `+` (added) and `=` (preserved). Errors use the rich format from `references/error-messages.md`: `✗ what failed`, `To fix:  <command>`, a docs link.
+Tracker access follows the GitHub driver — `--json` with explicit field selection, never parsed text; the operation catalog is references/docs/platform-github.md. Terminal output follows `references/docs/terminal-style.md` — symbols `● ✓ ✗ ◆ ⚡ ⚠ ○`, two-space indent, `┄` separators, URLs on their own line, ≤80 chars, static sequential output; issue-creator adds `+` (added) and `=` (preserved). Errors follow `references/error-messages.md`: `✗ what failed`, `To fix:  <command>`, an optional docs link.
 
 ## GitHub Projects Sync
 

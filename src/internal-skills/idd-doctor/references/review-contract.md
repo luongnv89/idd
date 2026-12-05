@@ -13,7 +13,7 @@ on every run that reached the summary footer:
     Result: WARN  (4 checks, 0 failed, 1 warned)
     Evidence:    ran 1 2 4 · skipped 3 (no .idd.yml) · scanned 2 skill files, 3 templates
     Uncertainty: check 3 not verified (skipped); checks 1-3 are text heuristics
-    Decision:    No approval needed — report-only, nothing changed. Next: apply the check 4 Fix hint, then re-run /idd-doctor
+    Decision:    No approval needed — report-only, nothing changed. Next: apply the check 4 fix hint, then re-run /idd-doctor
 ```
 
 The `Result:` line itself stays the one line a wrapper script
@@ -42,7 +42,7 @@ never carry `PASS`, `WARN`, or `FAIL` as a status token.
      rest of `.idd.yml` is valid.
 4. **Decision.** Always start with `No approval needed — report-only, nothing
    changed.` Then, when at least one check failed or warned, add
-   `Next: apply the check {N…} Fix hint(s), then re-run /idd-doctor`. When
+   `Next: apply the check {N…} fix hint(s), then re-run /idd-doctor`. When
    nothing failed or warned, add `Next: none`. The doctor never applies a fix
    itself (see *Read-only guarantee*).
 

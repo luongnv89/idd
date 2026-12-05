@@ -81,13 +81,13 @@ No arguments. The skill reads from the current repo and prints a four-line repor
     ✓ [2/4] Issue-template fields no forbidden fields in 5 templates
     ○ [3/4] Autopilot mode        skipped — no .idd.yml
     ⚠ [4/4] Merge method           merge is not allowed by this repo (squash-only)
-        Fix: set review.merge_method in .idd.yml to one of: squash
+        To fix: set review.merge_method in .idd.yml to one of: squash
 
     ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
     Result: WARN  (4 checks, 0 failed, 1 warned)
     Evidence:    ran 1 2 4 · skipped 3 (no .idd.yml) · scanned 2 skill files, 5 templates
     Uncertainty: check 3 not verified (skipped); checks 1-3 are text heuristics
-    Decision:    No approval needed — report-only, nothing changed. Next: apply the check 4 Fix hint, then re-run /idd-doctor
+    Decision:    No approval needed — report-only, nothing changed. Next: apply the check 4 fix hint, then re-run /idd-doctor
 ```
 
 The `Result:` line leads the summary; `Evidence`, `Uncertainty`, and `Decision`

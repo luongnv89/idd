@@ -20,7 +20,7 @@ If not found:
 ```
 ✗ Issue #42 not found
 
-  To fix:  gh issue list
+  To fix:  gh issue list --json number,title
   Check:   is this the right repository?
 ```
 

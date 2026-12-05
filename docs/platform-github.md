@@ -4,7 +4,7 @@ IDD skills reach the issue tracker through a **platform driver** — the workflo
 
 ## Driver rules
 
-1. **Data retrieval always uses `--json` with explicit field selection.** Never parse `gh` text output — it is unstable across versions and locales. The field lists below are supersets; a skill selects only what it needs.
+1. **Data retrieval always uses `--json` with explicit field selection** — `gh issue|pr|repo|run|label|release view|list` and `gh pr checks`, error hints included. Never parse `gh` text output — it is unstable across versions and locales. Exempt: write verbs, `gh api … --jq`, `gh pr diff`, `gh run view --log-failed`. The field lists below are supersets; a skill selects only what it needs.
 2. **Mutations are verified by re-reading.** After an edit/create, confirm with the corresponding read rather than trusting the exit code.
 3. **Auth failures produce rich errors.** When `gh` is missing or unauthenticated: state what failed, then `To fix:  gh auth login`, then the docs link.
 4. **Check the rate budget before batch loops** (triage, auto-pilot): `gh api rate_limit --jq '{remaining: .rate.remaining, reset: .rate.reset}'` — one call, both fields; `reset` is what an unattended loop pauses until.
@@ -53,7 +53,7 @@ REST, not `--json`: whether a merge made by hand carries the PR body (`PR_BODY`)
 | Diff / changed files | `gh pr diff {N}` · `gh pr diff {N} --name-only` |
 | Checkout PR head branch | `gh pr checkout {N}` |
 | CI check status | `gh pr checks {N} --json name,state,bucket,link` |
-| CI log · sync head | `gh run list` · `gh run view {run_id} --log-failed` · `gh pr update-branch {N}` |
+| CI log · sync head | `gh run list --json databaseId,status,conclusion,headSha` · `gh run view {run_id} --log-failed` · `gh pr update-branch {N}` |
 | Read PR body (before edit) | `gh pr view {N} --json body` |
 | Update PR body | `gh pr edit {N} --body "{body}"` — read-modify-write only: fetch the body, apply the minimal change (e.g. prepend `Closes #N`), write back, verify per rule 2 |
 | Merge identity (live base ancestry) | `gh api repos/{owner}/{repo}/compare/{base_ref}...{verified_head} --jq .behind_by` — merge on `0`, same `headRefOid`, floor base tip |

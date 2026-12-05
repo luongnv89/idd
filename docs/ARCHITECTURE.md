@@ -74,7 +74,7 @@ The skill definition file. Contains:
 
 ### references/error-messages.md
 
-Every skill has its own error messages file. Errors follow a three-part format:
+Every skill has its own error messages file. Every `✗` block carries a `To fix:` line; `Docs:` is optional (`docs/terminal-style.md` → *Error Format*):
 ```
 ✗ What went wrong
   To fix:  <actionable command>

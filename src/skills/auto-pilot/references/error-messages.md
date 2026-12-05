@@ -1,6 +1,6 @@
 # Error Messages — /auto-pilot
 
-All errors follow the rich error format: what went wrong + fix command + docs link.
+All errors follow the rich error format: what went wrong + `To fix:` command (+ `Docs:` link when useful).
 
 **A block here that stops the run is followed by the run-stats footer** — see `references/run-stats.md`. A stop is a terminal outcome like any other, so the error block never ends the run without the footer. A stop that happens before the run clock was captured prints `elapsed n/a`. A `⚠` block that warns and continues is not a terminal outcome and prints no footer of its own.
 
@@ -215,12 +215,15 @@ LIMITED`'s `Next action:` line on the same value for the same reason.
 ✗ No valid issues to process
 
   All issues in the list are closed or not found.
+
+  To fix:  pass open issue numbers to --issues
 ```
 **Trigger:** Every issue in the `--issues` list is either not found or closed after validation.
 
 ### Issue not found in list
 ```
 ✗ #{N} — not found (removing)
+    To fix:  check the issue number in --issues
 ```
 **Trigger:** `gh issue view N` returns 404 during upfront validation of `--issues` list. Non-fatal — the issue is removed from the list.
 

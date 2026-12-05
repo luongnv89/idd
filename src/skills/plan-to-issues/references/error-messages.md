@@ -1,6 +1,6 @@
 # Error Messages — /plan-to-issues
 
-All errors follow the rich error format: what went wrong + fix command + docs link.
+All errors follow the rich error format: what went wrong + `To fix:` command (+ `Docs:` link when useful).
 
 **A block here that stops the run is followed by the run-stats footer** — see `references/run-stats.md`. A stop is a terminal outcome like any other, so the error block never ends the run without the footer. A stop that happens before the run clock was captured prints `elapsed n/a`. A `⚠` block that warns and continues is not a terminal outcome and prints no footer of its own.
 

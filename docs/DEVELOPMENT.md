@@ -166,7 +166,7 @@ Skills live in `src/skills/<name>/SKILL.source.md` (internal-only skills under `
 
 1. Read the existing SKILL.md fully before making changes
 2. Follow the terminal output patterns in `DESIGN.md`
-3. Use `--json` with explicit field selection for all `gh` commands
+3. Data-reading `gh` commands carry `--json` (`docs/platform-github.md`, driver rule 1)
 4. Update `references/error-messages.md` if adding new error cases
 5. Test against a real GitHub repository
 
@@ -178,7 +178,7 @@ A reference that every skill ships unchanged is authored once at `src/shared/ref
 
 ### Adding Error Messages
 
-Each skill has `references/error-messages.md`. Follow the three-part format:
+Each skill has `references/error-messages.md`. Every `✗` block carries a `To fix:` line; `Docs:` is optional (`docs/terminal-style.md` → *Error Format*, checked by T8 in `tests/test-agent-text-rules.sh`):
 
 ```
 ✗ Short error description
@@ -271,7 +271,7 @@ When testing manually, run the modified skill against a test repository, check t
 
 ## Key Conventions
 
-- **`gh` CLI** — every call must use `--json` with explicit field selection
+- **`gh` CLI** — data-reading calls carry `--json` with explicit fields (`docs/platform-github.md`, driver rule 1; checked by T7 in `tests/test-agent-text-rules.sh`)
 - **Terminal symbols** — `✓ ✗ ● ◆ ⚡ ⚠ ○` per `DESIGN.md`
 - **No cross-skill state** — skills are fully isolated
 - **Config loaded once** — `.idd.yml` is read at skill start, not per-step

@@ -117,8 +117,8 @@ untouched line, such as a caller its change breaks, is an ordinary finding.
 
 ## Platform driver
 
-Every `gh` call uses `--json` with explicit field selection; never parse `gh`
-text output. Canonical commands and driver rules: docs/platform-github.md.
+Data-reading `gh` calls use `--json` with explicit field selection; never parse
+`gh` text output. Canonical commands and driver rules: docs/platform-github.md.
 
 ## Autonomous operation
 
