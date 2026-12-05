@@ -145,8 +145,7 @@ Every empty state has warmth and a next action:
 
 | Scenario | Output |
 |----------|--------|
-| No files identified | `⚠ Could not identify affected files. Issue created with manual-review flag. Tip: mention specific filenames for better results.` |
-| No open issues (triage) | `○ No open issues found. Nothing to triage! Create issues with /issue-creator to get started.` |
+| No open issues (triage) | `○ No open issues found. Nothing to triage!` |
 | Already normalized | `✓ Issue #42 is already normalized (v1, 2026-03-15). No changes needed.` |
 | Issue not found | `✗ Issue #42 not found\n\n  To fix: gh issue list --json number,title\n  Check: is this the right repository?` |
 
@@ -154,7 +153,7 @@ Every empty state has warmth and a next action:
 
 Normalized issues must render cleanly in GitHub's web UI:
 
-- Use standard markdown (no HTML except the invisible marker)
+- Use standard markdown (no HTML except the `<!-- idd:normalized v1 -->` marker, which GitHub does not render)
 - Code blocks for file paths and technical details
 - Reporter's original text: in a `> Reporter Context` blockquote
 - Confidence markers in parentheses: `(high confidence)`, `(needs review)`

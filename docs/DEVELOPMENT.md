@@ -191,7 +191,7 @@ Each skill has `references/error-messages.md`. Every `✗` block carries a `To f
 
 Issue templates are in `src/skills/issue-creator/templates/`. Each template must:
 - Include the `<!-- idd:normalized v1 -->` marker
-- Use intent-only sections: Type, Context, Description, Acceptance Criteria, the optional Constraints (reporter-stated non-goals, invariants and limits only), Metadata
+- Use intent-only sections: Type, Description, Screenshots, Acceptance Criteria, the optional Constraints (reporter-stated non-goals, invariants and limits only), Metadata
 
 ## Testing
 

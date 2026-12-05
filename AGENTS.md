@@ -9,6 +9,15 @@ IDD Stack implements Issue-Driven Development (IDD): GitHub issues are the singl
 `docs/VALUES.md` is the checklist every skill, shared agent, shared script and runtime doc is held to; read it before changing any of them.
 Never weaken a checked item; the values change only on the maintainer's explicit request — stop and ask instead of trading one away.
 
+## Commands
+
+Recorded build/test commands (verified in `docs/agent-environment.md` — see that file for toolchain requirements, environment variables, and verification notes):
+
+- Build: `bash scripts/build.sh --out <tmp-dir> --quiet`
+- Test of record: `git ls-files 'tests/*.sh' | xargs -n1 bash`
+
+Never hand-edit `skills/` — edit sources under `src/`, then rebuild with the command above.
+
 ## Architecture
 
 A **prompt-first** project: each skill is self-contained Codex skill prose (SKILL.md + references/ + templates/) with no application runtime; sources live under `src/`, shared agents in `src/shared/agents/`.
@@ -59,7 +68,10 @@ src/
 │   └── references/                # Shared references, copied verbatim into each citing skill (issue #560)
 │       ├── practice-packs.md      # Practice-pack selection (issue-resolver, issue-pr-review)
 │       ├── practice-*.md          # Eight per-domain practice checklists
+│       ├── static-checks.md       # Lint/format/type-check table (issue-resolver, issue-pr-review)
 │       ├── run-stats.md           # Run-cost footer contract
+│       ├── resume-cut-off.md      # Cut-off resume contract (issue-analysis, issue-triage, issue-creator, plan-to-issues)
+│       ├── stage-file.md          # Stage-file contract (issue-analysis, issue-triage, issue-creator, plan-to-issues)
 │       └── self-improve.md        # Rules behind every skill's Self-Improve section
 │
 ├── skills/
@@ -104,6 +116,7 @@ docs/                              # All documentation — single tree (issue #8
 ├── platform-github.md             #
 ├── shared-agent-conventions.md    #
 ├── agent-model-effort.md          #
+├── agent-overrides.md             #
 ├── pre-commit-security.md         #
 ├── terminal-style.md              #
 ├── auto-mode.md                   #
@@ -134,7 +147,7 @@ When in doubt: if a skill source needs to read it at runtime, it is a runtime do
 
 ### Shared references placement rule
 
-- **Source** lives at `src/shared/references/<name>.md` — flat, lowercase-hyphen names, `.md` only. Today: `run-stats.md` and `self-improve.md` (every skill), and `practice-packs.md` with the eight `practice-*.md` checklists (issue-resolver, issue-pr-review).
+- **Source** lives at `src/shared/references/<name>.md` — flat, lowercase-hyphen names, `.md` only. Today: `run-stats.md` and `self-improve.md` (every skill), `practice-packs.md` with the eight `practice-*.md` checklists and `static-checks.md` (issue-resolver, issue-pr-review), `resume-cut-off.md` (issue-analysis, issue-triage, issue-creator, plan-to-issues) and `stage-file.md` (issue-analysis, issue-triage, issue-creator, plan-to-issues).
 - **Discovery is the citation.** A skill gets the file when any of its authored files cites `references/<name>.md`; no other token exists. Add that path to the skill's *Bundled dependency precheck* list.
 
 ## Conventions
@@ -151,7 +164,7 @@ When in doubt: if a skill source needs to read it at runtime, it is a runtime do
 - Error format: `docs/terminal-style.md` → *Error Format*, checked on every error catalog by `tests/test-agent-text-rules.sh` (T8)
 
 ### Issue Templates
-- Standard sections (SPEC §1.1): Type, Description, Screenshots, Acceptance Criteria, Metadata
+- Standard sections (SPEC §1.1): Type, Description, Screenshots, Acceptance Criteria, the optional Constraints, Metadata
 - Reporter's original text preserved in `> Reporter Context` blockquote
 - Confidence markers: `(high confidence)`, `(needs review)`
 
