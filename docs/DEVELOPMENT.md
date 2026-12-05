@@ -8,49 +8,25 @@
 
 ## Dependencies
 
-No third-party package manifest (no `package.json`, `requirements.txt`,
-`pyproject.toml`, or lockfile). Python under `src/shared/scripts/` and
-`scripts/` is stdlib-only. `gi-config.py` may import PyYAML if the interpreter
-already has it; that is optional and undeclared — the vendored restricted YAML
+Stdlib-only Python and no third-party package manifest are enforced by `tests/test-agent-text-rules.sh` (T5).
+`gi-config.py` may import PyYAML if the interpreter already has it; that is optional and undeclared — the vendored restricted YAML
 parser is the always-available path.
 
-Reconfirmed at epic #363 close (P2 Modernize). `MODERNIZATION_PLAN.md` and
-`MODERNIZATION_REPORT.md` were never committed; the tracker is issue #363.
+Reconfirmed at epic #363 close; `MODERNIZATION_PLAN.md` and `MODERNIZATION_REPORT.md` were never committed.
 
 ## Local Setup
 
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/luongnv89/idd.git
-   cd idd
-   ```
+1. Clone the repository: `git clone https://github.com/luongnv89/idd.git && cd idd`
 
-2. Install skills locally — `asm` is the install tool, the Claude Code plugin is an alternative, manual copy is the fallback:
-   ```bash
-   # asm (recommended; works from the clone or straight from GitHub):
-   asm install https://github.com/luongnv89/idd
-   asm install https://github.com/luongnv89/idd --skill issue-resolver
-
-   # Claude Code plugin — load this checkout's skills/ for one session, no install:
-   claude --plugin-dir skills
-
-   # Manual copy — single skill from this checkout:
-   mkdir -p ~/.claude/skills
-   cp -r skills/issue-resolver ~/.claude/skills/
-   ```
+2. Install skills locally: `asm install https://github.com/luongnv89/idd` (recommended; add `--skill issue-resolver` for one skill), the Claude Code plugin
+   `claude --plugin-dir skills` (this checkout, one session, no install), or the manual-copy fallback `cp -r skills/issue-resolver ~/.claude/skills/`.
    Each top-level `skills/<name>/` package is a self-contained SKILL.md tree with the shared agents bundled inside it (`references/agents/`), so it runs on any SKILL.md-compatible tool — for tools other than Claude Code, copy into that tool's skills directory (e.g. `~/.codex/skills/`). No build step is needed since `skills/` is committed. Optional Claude Code extra: `./scripts/build.sh && cp dist/agents/*.md ~/.claude/agents/` registers the shared subagents natively; other tools use the bundled copies. See [README → Install](../README.md#install).
 
    **Pi (pi-subagents):** `./scripts/build.sh` also regenerates committed `.pi/agents/*.md` from `src/shared/agents/` (role-only `display_name`, no persona labels). Enable `npm:@tintinweb/pi-subagents` in Pi settings, then either work from this repo (project agents) or copy to your global agent dir:
-   ```bash
-   cp .pi/agents/*.md ~/.pi/agent/agents/
-   ```
+   `cp .pi/agents/*.md ~/.pi/agent/agents/`
    Restart the Pi session after updating agent files. Skills still recommend spawning reviewers with `description` + prompt only (no `subagent_type`); if you use `subagent_type: code-reviewer`, the UI shows `.pi/agents/` `display_name`.
 
-3. Verify setup:
-   ```bash
-   gh auth status        # Must be authenticated
-   gh --version          # Must be 2.0+
-   ```
+3. Verify setup: `gh auth status` (must be authenticated) and `gh --version` (must be 2.0+).
 
 ## Build Flow
 
@@ -67,30 +43,14 @@ graph LR
     style RSK fill:#2196F3,color:#fff
 ```
 
-After editing anything under `src/`, rebuild before committing:
-
-```bash
-./scripts/build.sh
-```
-
-CI's drift check fails any PR where the committed `skills/` output does not match a transient build.
-
 The same build emits local-only flattened packages in gitignored
 `internal-skills/` from `src/internal-skills/`. Load `internal-skills/idd-doctor/`
 to run the doctor; do not load the authored source. Both public and internal
 stages must pass verification before either canonical tree is promoted.
-Custom `--out` and `--no-promote-skills` builds leave both canonical trees
-untouched and discard the internal temporary stage (always outside `dist/`).
-For a retained inspection copy use the driver, for example:
+For a retained inspection copy use the driver: `python3 scripts/build.py --out /tmp/idd-public --no-root-skills --internal-out /tmp/idd-internal`.
 
-```bash
-python3 scripts/build.py --out /tmp/idd-public --no-root-skills --internal-out /tmp/idd-internal
-```
-
-`--internal-out` is driver-only; `build.sh` rejects it so callers cannot override
-wrapper-owned staging. Public installs use remote ASM, the tagged plugin, or
-local `skills/` only. A recursive filesystem scanner pointed at the entire built
-checkout can also see internal packages: gitignore is not a discovery filter.
+Public installs use remote ASM, the tagged plugin, or local `skills/` only; a recursive scanner over the whole built checkout also sees
+internal packages, since gitignore is not a discovery filter.
 
 ### Skill bundle size budgets (issue #466)
 
@@ -160,14 +120,10 @@ Seven counts of the authored tree are recorded in one committed file, `scripts/s
 
 ### Tracker calls and the catalog (issue #566)
 
-The *Operation catalog* of `docs/platform-github.md` is the contract every tracker call in a skill must match, and the build enforces it: `scripts/build.sh` fails when a `gh` form in `src/` has no row there.
+The `gh` catalog lint is `scripts/build/gh_catalog.py`, run by `scripts/build.sh` against the *Operation catalog* of `docs/platform-github.md`.
 
-- **What a form is** — `gh`, one of gh's own top-level command groups, then the verb: `gh issue view`, `gh pr merge`, `gh label create`. Flags and arguments are not part of the form. `gh api`, `gh status` and `gh browse` take no verb, so the group alone is the form. A group with no verb after it (`the gh pr commands`), prose such as `gh is not installed`, and a flag-only call such as `gh --version` are not calls. The definition lives in `scripts/build/gh_catalog.py`.
-- **What is scanned** — every `.md`, `.py`, `.sh`, `.txt`, `.yml`, `.yaml`, `.json` and `.toml` file under `src/`, in sorted order, skipping dotfile and `__pycache__` paths and symlinks. A `.py` file is also read for argv lists, the way the shared scripts hand a call to `src/shared/scripts/gi-gh.py`: a `[` with the group and verb as the first two string items, optionally after `"gh"` (`["issue", "view", str(n)]`). `api`, `status` and `browse` count there only after `"gh"`, since `["status", "--porcelain"]` is a git argv. A list built piece by piece is not seen, so write the group and verb as its first two literals.
-- **What counts as a row** — a table row (a line starting with `|`) in the `## Operation catalog` section, up to the next `## ` heading. A form named only in that section's prose is not a row. A `platform-github.md` without the section fails the build.
 - **When the build fails**, it lists every `file:line` and form with no row. Add the form to the closest table in the catalog, keeping the row terse: the catalog's runtime digest ships in every public skill, so each added byte moves the `platform-github.md` pin in `scripts/build/common.py` (`DOC_DIGEST_EXPECTED_BYTES`), the per-skill budgets in `scripts/skill-budgets.json`, and the bundled-doc budget in `tests/test-bundled-doc-slimming-249.sh`.
 - **The count of files with calls is ratcheted** as `gh_call_files` in `scripts/surface-counts.json` (*Surface counts*, above). A new file with a `gh` call raises it, which is a hand edit; a file that stops calling `gh` lowers it with `--ratchet`.
-- The CI step is `test-gh-catalog-lint-566`, which runs `tests/test-gh-catalog-lint-566.sh`.
 
 ### Codex plugin (issue #489)
 
@@ -178,47 +134,31 @@ folders and `.claude-plugin/icon.png`. The Codex compatibility manifest uses
 an explicit `skills` array listing each built skill directory. Codex 0.160.0
 loads these as `idd:<skill>`; a root `"./"` entry installs but discovers no skills.
 
-The generated `.agents/plugins/marketplace.json` uses the Claude marketplace’s
-release pin and an HTTPS `git-subdir` source for `./skills`. Update the existing
+Update the existing
 release metadata together, then run `bash scripts/build.sh` and commit both the
 skills and generated catalog. Never edit a second pin manually. Custom `--out`
 builds emit their catalog under that output and do not promote it; the standard
 build promotes both outputs after verification. Direct `build.py` promotion also
 copies the catalog. CI checks tracked changes and untracked generated files.
 
-Run `bash tests/test-codex-plugin-489.sh` for manifest, release parity, fresh build,
-contained assets and deterministic ZIP checks. Build a submission artifact with
-`python3 scripts/package-codex-plugin.py --output /tmp/idd-codex-plugin.zip`.
-See [Codex plugin submission](codex-plugin-submission.md) for local preview,
-release timing and the owner’s remaining portal steps. No tag is created by the
-packaging command; v0.25.0 is the first tag that contains Codex support.
+Run `bash tests/test-codex-plugin-489.sh` for manifest, release parity, fresh build, contained assets and deterministic ZIP checks.
+Build a submission artifact with `python3 scripts/package-codex-plugin.py --output /tmp/idd-codex-plugin.zip`.
+See [Codex plugin submission](codex-plugin-submission.md) for local preview, release timing and the owner’s remaining portal steps.
+The packaging command creates no tag; v0.25.0 is the first tag that contains Codex support.
 
 ### Claude Code plugin (issues #469, #492)
 
 The repo root is the marketplace; the plugin is the committed `skills/` tree. `.claude-plugin/marketplace.json` lists one plugin, `idd`, with a `git-subdir` source: this repo, `"path": "skills"`, at the release tag (`"ref": "vX.Y.Z"`). An install therefore fetches only the tagged release's `skills/` folder (about 4.0 MB at v0.30.0), never `src/`, `tests/`, `docs/`, the website or whatever `main` holds. Users install with `claude plugin marketplace add luongnv89/idd` and `claude plugin install idd@idd` (see [README → Install](../README.md#install)).
 
-- **One manifest, authored once.** The plugin manifest lives at `src/plugin/plugin.json`. The build copies it byte-identical to `skills/.claude-plugin/plugin.json`, the plugin root's manifest, with `"skills": "./"` so the skill folders at that root are the plugin's skills. Edit the source and rebuild; never hand-edit the emitted copy. The skill tree itself is still the one `skills/` build output — there is no second copy for the plugin.
-- **The marketplace entry also says `"skills": "./"`.** It lets a tag whose `skills/` has no manifest (v0.22.0 and earlier) load every skill, and it is harmless once the tag carries one. Never set `"strict": false`: with a manifest present, the plugin then fails to load.
-- **No root-`CLAUDE.md` warning.** The repo root carries no `plugin.json`, so it is not a plugin root, and `claude plugin validate skills/.claude-plugin/plugin.json` passes with no warnings. `tests/test-plugin-manifest-469.sh` fails if a root `plugin.json` comes back or the validator reports any warning.
+- **The marketplace entry also says `"skills": "./"`.** It lets a tag whose `skills/` has no manifest (v0.22.0 and earlier) load every skill, and it is harmless once the tag carries one.
 - **Try it locally** with `claude --plugin-dir skills`, which loads this checkout's `skills/` as the `idd` plugin for one session, and `claude --plugin-dir skills plugin details idd`, which lists the components the plugin ships.
-- **Keep the plugin root free of other components.** An `agents/`, `commands/`, `hooks/`, `.mcp.json`, `.lsp.json` or `settings.json` under `skills/` would change what every plugin install gets. `tests/test-plugin-manifest-469.sh` fails if one appears, and fails if `skills/` holds anything besides the skill folders, `.claude-plugin/`, `.codex-plugin/`, and `README.md`.
 - **Plugin README.** `src/plugin/README.md` is emitted byte-identical to `skills/README.md`, the plugin folder's README. The [Claude plugin directory](https://claude.com/docs/plugins/pre-submission-checklist) blocks a plugin without a README of at least 40 words in the plugin folder and shows it as the listing description, so it must disclose everything the plugin runs, sends, or stores. Update it whenever a skill gains a new network call, write location, or destructive action. `tests/test-plugin-manifest-469.sh` (S11) checks the copy and the word count. `src/plugin/icon.png` is emitted to `skills/.claude-plugin/icon.png`, the listing icon (S12: square PNG, 512–2048 px, under 2 MB). The directory reads the icon only on the first save or submission, so replacing the file later does not change the listing.
 - **Release checklist.** The release commit bumps five version strings together: the first `## vX.Y.Z` heading in `CHANGELOG.md`, the README version badge, `version` in `src/plugin/plugin.json` (then rebuild, so `skills/.claude-plugin/plugin.json` follows), the marketplace entry's `version`, and the entry's `ref` (`vX.Y.Z`). `tests/test-plugin-manifest-469.sh` fails when any of them disagree. Record what a run cost in the same commit: run `python3 scripts/idd-lint.py stats --no-github`, then add a `## vX.Y.Z` section to [`release-costs.md`](release-costs.md) with the median `tokens` it prints for each flow (`issue-resolver`, `auto-pilot`), or `no data` where no run reported a count; the same test (S13) fails without that section. In the same commit, record which review rules fired: from the *Rule hits* section of that `stats` run, add a `## vX.Y.Z` section to [`rule-hits.md`](rule-hits.md) with the reviewed runs and the zero-hit IDs. A rule with zero hits in each of the last three sections that had reviewed runs is a pruning candidate, and a human decides each one (keep, reword or prune) in that section's table; "no hits" means never reported at or above the reviewer's confidence threshold. Standalone `/issue-pr-review` writes no run-log row, so its reviews are not counted. Push the tag and the commit together, `git push --atomic origin main vX.Y.Z`, so the marketplace on `main` never names a tag that does not exist yet. Existing installs move to the slimmer layout on the first `claude plugin update idd@idd` after that release. The Claude plugin directory listing tracks a pinned tag, so after pushing the tag, change the tracked tag to `vX.Y.Z` on the plugin's page at https://claude.ai/directory/manage.
 - **CI** runs the same test with a pinned `claude` CLI (`IDD_PLUGIN_REQUIRE_CLI=1`). It checks `claude plugin validate` on both manifests, `plugin details` against `src/skills/`, and an end-to-end install: a throwaway repo holding this `skills/` tree plus decoy root files, installed through the real marketplace entry, must leave only the skills and the manifest in the plugin cache. Without `claude` on `PATH`, the test skips the CLI checks locally and prints a `○` line.
 
 ## Making Changes
 
-```mermaid
-graph TD
-    A["Clone repo & install skills"] --> B["Edit SKILL.md"]
-    B --> C["Update error-messages.md<br/>(if new errors)"]
-    C --> D["Test against real<br/>GitHub repo"]
-    D --> E["Verify terminal output<br/>matches DESIGN.md"]
-    E --> F["Submit PR"]
-
-    style A fill:#4CAF50,color:#fff
-    style F fill:#2196F3,color:#fff
-```
+Clone the repo and install skills → edit the skill → update `error-messages.md` (if new errors) → test against a real GitHub repo → verify terminal output matches `DESIGN.md` → submit a PR.
 
 ### Editing a Skill
 
@@ -228,18 +168,13 @@ Skills live in `src/skills/<name>/SKILL.source.md` (internal-only skills under `
 2. Follow the terminal output patterns in `DESIGN.md`
 3. Use `--json` with explicit field selection for all `gh` commands
 4. Update `references/error-messages.md` if adding new error cases
-5. Run `./scripts/build.sh` to regenerate `skills/`
-6. Test against a real GitHub repository
+5. Test against a real GitHub repository
 
 ### Shared references
 
 A reference that every skill ships unchanged is authored once at `src/shared/references/<name>.md`. Today these are `run-stats.md` and `self-improve.md`, which every skill ships, and `practice-packs.md` with the eight `practice-*.md` checklists and `static-checks.md`, which issue-resolver and issue-pr-review ship, and `resume-cut-off.md` and `stage-file.md`, which issue-analysis, issue-triage, issue-creator and plan-to-issues ship.
 
-- **Edit** the one source, then rebuild. Every citing skill gets the new bytes.
 - **Add** one by dropping a flat, lowercase-hyphen `.md` file there, citing it as `references/<name>.md` from each skill that needs it, and adding that path to the skill's *Bundled dependency precheck* list. No build change is needed.
-- **Keep it a leaf.** The build copies it verbatim and aborts if it carries a runtime-doc, shared-agent, shared-script or skill token, or if a skill authors a `references/` file of the same name.
-
-`tests/test-consolidated-blocks-248.sh` (T12) fails when an authored file is byte-identical in two skills. Move such a file here.
 
 ### Adding Error Messages
 
@@ -257,8 +192,6 @@ Each skill has `references/error-messages.md`. Follow the three-part format:
 Issue templates are in `src/skills/issue-creator/templates/`. Each template must:
 - Include the `<!-- idd:normalized v1 -->` marker
 - Use intent-only sections: Type, Context, Description, Acceptance Criteria, the optional Constraints (reporter-stated non-goals, invariants and limits only), Metadata
-- Preserve the Reporter Context blockquote
-- **Never** include sections that imply codebase analysis (no Affected Files, no Technical Notes, no Architecture Constraints, no Implementation Hints) — `/issue-creator` is intent-only; consumer skills (resolver, triage, analysis) scan the codebase fresh at execution time
 
 ## Testing
 
@@ -266,10 +199,7 @@ The automated suite is `tests/*.sh` — shell scripts that assert on `src/`, `do
 
 `.github/workflows/dist-check.yml` is the authoritative list of what runs and in what order: one named step per script, source-level checks first, then `./scripts/build.sh` and the drift gate, then the checks that read the build output. `tests/test-build-script.sh` (T9) fails if any `tests/*.sh` is missing from that workflow, so a new test is not "done" until it has a step there.
 
-```bash
-bash tests/test-build-script.sh          # run one
-git ls-files 'tests/*.sh' | xargs -n1 bash   # run all
-```
+Run one test with `bash tests/test-build-script.sh`; run all with `git ls-files 'tests/*.sh' | xargs -n1 bash`.
 
 `tests/README.md`, `tests/README-sprint2.md`, and `tests/README-sprint3.md` are something else: manual, human-driven test cases that do need a scratch GitHub repo.
 
@@ -279,55 +209,13 @@ A regression test pins the one input a bug was reported with. `tests/properties/
 
 Each file declares `FIX` (the fix's commit on `main`) and `FILES` (the files that commit changed and the property exercises), loads code only through `load()` or `proptest.ROOT`, and has a property for each side of the fix: the bad input is refused, the good input is still accepted. A property fails only through `assert`, so the harness can tell a falsified rule (exit 1) from a property that could not run (exit 2).
 
-After adding or changing one, check that it fails without the fix:
-
-```bash
-python3 tests/properties/verify_revert.py tests/properties/prop_<fix>_<slug>.py
-```
+After adding or changing one, check that it fails without the fix: `python3 tests/properties/verify_revert.py tests/properties/prop_<fix>_<slug>.py`.
 
 The tool undoes the fix in a temp copy of the tree and expects exit 1 there. It reverse-applies the commit's diff; where the code has been refactored since, the file's `REVERT_SUBS` undoes the fix by hand. It needs the full git history, so CI does not run it. A fix that is still in review has no commit on `main` yet: the review's red-at-base check covers it, and its property file follows once the fix is merged.
 
 ### Anchor markers (assert on contracts, not on sentences)
 
-Most of this repo is prose, so a test that asserts a skill's behavior has to
-read that prose. Grepping for a whole English sentence couples the suite to
-wording: rewording a requirement without changing it turns CI red, and gutting
-the requirement while keeping the sentence stays green (issue #358).
-
-An **anchor** is the inline HTML comment `<!-- a:<id> -->`, appended to the line
-that opens a contract-critical block in an authored `src/` file. It is inert —
-invisible in rendered Markdown, never read by a skill at run time — and
-`scripts/build.py` copies it byte-identically into `skills/`, so one anchor in
-`src/` serves both the source-side and built-side assertions.
-
-- An **anchor region** runs from the anchor line to the line before the next
-  anchor or the next Markdown heading, whichever comes first. "Heading" means an
-  ATX heading of *any* level (`^#+ `), so a `####` closes a region just as a
-  `##` does. Headings and anchors inside fenced code blocks do **not** close a
-  region.
-- An **anchor span** (`<start-id>` … `<end-id>`) covers a block that legitimately
-  contains sub-headings. Both ids name real sections, so a span replaces the two
-  exact heading strings an `awk '/^## A/,/^## B/'` extraction would pin.
-
-Tests source `tests/lib/anchors.bash` and use `anchor_check`,
-`anchor_check_flat`, `anchor_lacks`, `anchor_present`, and `anchor_span`. Every
-helper fails when the anchor is missing or not unique — so a migrated assertion
-keeps its teeth even before its pattern is considered. Inside a region, assert a
-**machine token** (identifier, config key, command string, placeholder, literal
-output line) wherever the contract has one, and a short keyword stem only where
-it does not. Never assert a whole English sentence.
-
-Where the contract is a prohibition, a negation, or a condition, take the stem
-from the polarity-bearing word (`**not**`, `never`, `**no**`, `without`, `only
-after`, `when … links`), never from the subject noun — a subject stem survives
-the claim's own inversion. Never `|`-alternate a polarity-bearing token with a
-polarity-free one; the weakest branch defines the assertion. Prose here is
-hard-wrapped and `anchor_check` greps line by line, so a claim that straddles a
-line break needs `anchor_check_flat`, which joins the region into one line
-before matching.
-
-The library's header is the full convention reference, including the rule that
-its `.bash` extension keeps it out of `git ls-files 'tests/*.sh'`.
+The anchor convention (regions, spans, helpers, polarity-bearing stems) is defined in the header of `tests/lib/anchors.bash`.
 
 Migrated onto `tests/lib/anchors.bash` (heading extracts are `anchor_span` /
 `anchor_region`; remaining assertions are machine tokens, polarity-bearing
@@ -338,32 +226,14 @@ stems, or behavioral checks):
 - `tests/test-qa-handoff-255.sh`
 - `tests/test-analysis-reuse-254.sh`
 
-Those three named remainder suites were the #358 Decision Record's
-next-highest-churn slice; they close issue #401 together. Remaining
-`tests/*.sh` files that still grep skill markdown without `anchors.bash` are
-**deferred** (issue #401 AC4), not forgotten:
+Remaining `tests/*.sh` files that still grep skill markdown without `anchors.bash` are **deferred**, not forgotten:
 
-| Class | Suites (representative) | Why deferred |
-|-------|-------------------------|--------------|
-| Structural / build | `test-build-script.sh`, `test-build-negative-mutations.sh`, `test-gh-catalog-lint-566.sh`, `test-bundled-doc-slimming-249.sh`, `test-dependency-closure.sh`, `test-disclosure-gates-250.sh`, `test-consolidated-blocks-248.sh`, `test-skill-frontmatter-keys-307.sh`, `test-skill-line-cap-247.sh`, `test-root-skills-install-surface.sh`, `test-init-template-doc-urls-source.sh` | Assert install/build shape, not skill wording. A heading rename should not be this slice. |
-| Script / schema contracts | `test-scripts-252.sh`, `test-scripts-253.sh`, `test-scripts-pipeline-251.sh`, `test-config-schema-38.sh`, `test-runs-jsonl.sh`, `test-pre-commit-security.sh` | Pin commands, keys, and exit codes; already token-shaped. |
-| Sibling feature suites | remaining `test-autopilot-*.sh`, `test-issue-*.sh`, `test-idd-doctor.sh`, `test-model-*.sh`, `test-projects-sync.sh`, `test-sync-safety.sh`, `test-squash-binding-295.sh`, `test-phase1-contract-truthfulness.sh`, `test-pr-body-closing-keywords-312.sh`, `test-resolver-borrow-skills-309.sh` | True remaining prose-coupling. Migrate in later slices the same way #358 then #401 did — one named cluster per PR, not the whole inventory. |
+- Structural/build suites (`test-build-script.sh` and kin) assert install/build shape, not wording; script/schema suites (`test-scripts-*.sh`, `test-config-schema-38.sh`) already pin tokens.
+- Sibling feature suites (remaining `test-autopilot-*.sh`, `test-issue-*.sh` and similar) are true prose-coupling: migrate one named cluster per PR, not the whole inventory.
 
-Open a new tracker when the next cluster is picked; do not retarget this
-paragraph at a closed issue.
+Open a new tracker when the next cluster is picked; do not retarget this paragraph at a closed issue.
 
 ### The governed artifact is the skill package (issue #426)
-
-A shared-contract assertion pins a *behaviour*, and a behaviour belongs to the
-skill **package** — the SKILL body, that skill's own `references/*.md`, and the
-`references/steps/*.md` / `references/phases/*.md` part files the issue #323
-split carved out of them — not to whichever file currently carries the prose.
-Every anchor helper therefore accepts a **package directory** wherever it
-accepts a file:
-
-```bash
-anchor_check "$REPO_ROOT/src/skills/issue-pr-review" rvm-never-gated 'gi-secscan' "…"
-```
 
 The anchor must be unique across the whole package, so a contract that moves
 between files keeps its assertion and a contract duplicated into two files still
@@ -390,25 +260,14 @@ for the rule, the per-skill measurement behind it, and the recorded exception.
 
 `evals/` is a hermetic, network-free behavioral suite for skill *outcomes* (issue bodies, PR bodies, branch/commit names, `runs.jsonl` records). Cases run a deterministic subject under a PATH-fronted `gh` record/replay shim (`evals/harness/gh_shim.py`), then grade artifacts with `scripts/idd-lint.py` and `src/shared/scripts/gi-runlog.py` — not prose greps of skill source.
 
-```bash
-bash evals/harness/run_eval.sh evals/cases/issue-creator/basic
-bash tests/test-eval-harness.sh
-bash tests/test-eval-creator.sh
-bash tests/test-eval-resolver.sh
-bash tests/test-eval-pr-review.sh
-bash tests/test-eval-plan-to-issues.sh
-bash tests/test-eval-promotion-517.sh
-```
+Run one case with `bash evals/harness/run_eval.sh evals/cases/issue-creator/basic`; the suite is `tests/test-eval-harness.sh`, `test-eval-creator.sh`,
+`test-eval-resolver.sh`, `test-eval-pr-review.sh`, `test-eval-plan-to-issues.sh` and `test-eval-promotion-517.sh`.
 
 No `gh` auth and no network. `EVAL_RECORD=1` is for local cassette capture only and is fail-closed in `run_eval.sh` / CI. How to add cases, cassette format, and grading: [evals/README.md](../evals/README.md).
 
 Real-agent behavior is measured outside this hermetic suite, in the opt-in promotion lane (`evals/harness/agent_eval.py`, never run in CI): held-out tasks, private rubrics, leak checks, blind grading and recorded provenance — see [evals/README.md → Promotion lane](../evals/README.md#promotion-lane-real-agent-opt-in).
 
-When testing manually:
-1. Create a test repository (or use an existing one)
-2. Run the skill you modified
-3. Verify terminal output matches `DESIGN.md` patterns
-4. Check that GitHub issues/PRs are created correctly
+When testing manually, run the modified skill against a test repository, check that terminal output matches `DESIGN.md` and that GitHub issues/PRs are created correctly.
 
 ## Key Conventions
 
@@ -422,54 +281,31 @@ When testing manually:
 
 `src/skills/issue-resolver/references/skill-index.md` is hand-maintained, and
 SKILL.md reads it at Step 3, so never inline the catalog back into SKILL.md.
-The file is the swappable candidate list: re-pointing it at another skill
-source is a contents swap, not a change to the step logic. To refresh it
-against the upstream repo, list the published skills:
+The file is the swappable candidate list (re-pointing it is a contents swap, not a step-logic change). Refresh it from the upstream skill list:
+`gh api 'repos/luongnv89/skills/git/trees/HEAD?recursive=1' --jq '.tree[] | select(.path | test("/SKILL\\.md$")) | .path'`
 
-```bash
-gh api 'repos/luongnv89/skills/git/trees/HEAD?recursive=1' \
-  --jq '.tree[] | select(.path | test("/SKILL\\.md$")) | .path'
-```
-
-Then read each `skills/<name>/SKILL.md` frontmatter `name:` + `description:` and
-re-group by lifecycle phase. The skill names are the contract for runtime
-detection, so keep them exactly matching the upstream directory names.
+Then re-group the upstream skills by lifecycle phase from each `skills/<name>/SKILL.md` frontmatter `name:` + `description:`.
+Skill names are the runtime-detection contract, so keep them exactly matching the upstream directory names.
 
 ## Measuring auto-pilot's body-snapshot budget
 
-`/auto-pilot`'s caller-supplied context names three freshness boundaries
-(resolution, mutation, review). Measure body-returning `gh` reads by issue and
-by boundary/reason, never by total `gh` calls: the resolver's non-body
-`state,comments,updatedAt` probe preserves its 0a stops and 0h freshness check
-and is not a body read.
+Measure `/auto-pilot`'s body-returning `gh` reads by issue and by boundary/reason (resolution, mutation, review), never by total `gh` calls:
+the resolver's non-body `state,comments,updatedAt` probe preserves its 0a stops and 0h freshness check and is not a body read.
 
 ## File Reference
 
-```mermaid
-graph TD
-    CM["CLAUDE.md<br/>Agent conventions"] --> DM["DESIGN.md<br/>Output style guide"]
-    CM --> CS["docs/config-schema.md<br/>Config schema"]
-    CM --> AR["docs/ARCHITECTURE.md<br/>System design"]
-    AR --> SK["src/skills/*/SKILL.source.md<br/>Skill definitions"]
-    SK --> EM["src/skills/*/references/<br/>Error messages"]
-    SK --> TM["src/skills/*/templates/<br/>Issue templates"]
-    CS --> GY[".idd.yml<br/>Project config"]
-
-    style CM fill:#4CAF50,color:#fff
-    style SK fill:#2196F3,color:#fff
-```
+`CLAUDE.md` points to `DESIGN.md`, `docs/config-schema.md` (which defines `.idd.yml`) and `docs/ARCHITECTURE.md`, which leads to
+`src/skills/*/SKILL.source.md`, with error messages in `src/skills/*/references/` and issue templates in `src/skills/*/templates/`.
 
 | File | Purpose |
 |------|---------|
 | `CLAUDE.md` | Project conventions for AI agents |
 | `DESIGN.md` | Terminal output style guide |
-| `docs/config-schema.md` | Full `.idd.yml` schema (autopilot + review sections) — bundled into skills as a per-skill excerpt (issue #249) |
 | `docs/run-log-schema.md` | `.idd/runs.jsonl` run-log schema (fields, append rules, single-writer) |
-| `docs/idd-methodology.md` | IDD methodology overview + analysis-artifact dual-write rule — bundled into skills as a normative-sections digest (issue #249) |
 | `docs/naming-conventions.md` | Branch / commit / PR / issue naming |
 | `docs/sample-normalized-issue.md` | Example normalized issue (intent-only) |
 | `docs/ARCHITECTURE.md` | System design, data flow, durable-memory model |
-| `docs/migrating-from-gitissue.md` | Upgrade path from the legacy `gitissue` names to `idd` (issue #537) — project doc, not bundled |
+| `docs/migrating-from-gitissue.md` | Upgrade path from the legacy `gitissue` names to `idd` — project doc, not bundled |
 | `CHANGELOG.md` | Per-release notes |
 | `.claude-plugin/marketplace.json`, `src/plugin/plugin.json` | Self-hosted Claude Code marketplace (git-subdir source `skills/`, pinned to the release tag) and the plugin manifest source the build emits to `skills/.claude-plugin/plugin.json` (issues #469, #492) |
 | `src/internal-skills/idd-doctor/SKILL.source.md` | Read-only health check — run before submitting a PR |

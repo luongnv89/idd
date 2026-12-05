@@ -551,3 +551,6 @@ jobs:
 
       - name: test-invariants
         run: bash tests/test-invariants.sh
+
+      - name: test-agent-text-rules
+        run: bash tests/test-agent-text-rules.sh

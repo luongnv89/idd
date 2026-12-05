@@ -8,19 +8,13 @@ verified against the repo as of issue #330.
 | Tool | Requirement | Notes |
 |------|-------------|-------|
 | bash | any POSIX-capable bash | build and all tests are shell scripts |
-| python3 | >= 3.11 | enforced by `scripts/build.sh` preflight (exits 1 on older versions) |
 | git | any modern git | branch/commit/PR workflow only |
 | gh CLI | authenticated (`gh auth login`) | every call must use `--json` with explicit field selection |
-
-No package manager or third-party dependencies are required — build and tests
-rely on the Python standard library and shell built-ins.
 
 ## Environment
 
 - No required environment variables.
-- `GITHUB_TOKEN` is only needed where a skill or script calls `gh` and gh is
-  not already authenticated via `gh auth login`; standard gh auth is
-  sufficient otherwise.
+- `GITHUB_TOKEN` is needed only where `gh` is called and not already authenticated via `gh auth login`.
 - No virtualenv needed: there is no runtime code, only skill sources,
   build scripts, and shell tests.
 
@@ -33,8 +27,7 @@ Build (compiles skills into an output directory, verifies them; with a custom
 bash scripts/build.sh --out <tmp-dir> --quiet
 ```
 
-Test (runs every tracked test script; integration tests are shell scripts in
-`tests/`):
+Test (runs every tracked shell test script in `tests/`):
 
 ```bash
 git ls-files 'tests/*.sh' | xargs -n1 bash
@@ -44,14 +37,11 @@ git ls-files 'tests/*.sh' | xargs -n1 bash
 
 Both commands were run green at audit time (issue #330):
 
-- Build: exit 0, no output (`--quiet` suppresses stdout on success).
 - Tests: all 61 tracked scripts under `tests/*.sh` exited 0
   (`git ls-files 'tests/*.sh' | wc -l` → 61).
 
-Note: some tests intentionally print `✗ ...` lines as expected output of
-negative cases (e.g. the idd-lint / template-parity validators rejecting bad
-input). A `✗` line in test output is not a failure by itself — the per-script
-exit code and its final `Result:` / `Failed:` counter are authoritative.
+Note: some tests intentionally print `✗` lines for negative cases; a `✗` line alone is not a failure — the per-script exit code
+and its final `Result:` / `Failed:` counter are authoritative.
 
 ## Repo etiquette
 

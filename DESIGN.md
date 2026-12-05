@@ -2,13 +2,8 @@
 
 The terminal is the interface. Every character of output is a design decision.
 
-The canonical output contract that skills consume at runtime — symbol
-vocabulary, output structure, progress patterns, table/error formats, and the
-confirmation/confidence/first-run/empty-state rules — lives in
-`docs/terminal-style.md` (a bundled runtime doc). This guide is the human-facing
-companion: it repeats that contract for reference and adds the color palette and
-per-command output mockups. When the two overlap, `docs/terminal-style.md` is
-authoritative.
+The runtime output contract lives in `docs/terminal-style.md` (a bundled runtime doc); this human-facing companion repeats it and adds
+the color palette and per-command output mockups. Where the two overlap, `docs/terminal-style.md` is authoritative.
 
 ## Principles
 
@@ -54,19 +49,7 @@ Text-only fallback: output is fully readable without any color.
 
 ## Output Structure
 
-```mermaid
-graph TD
-    A["● Progress<br/>(what's happening now)"] --> B["◆ Section Header<br/>┄┄┄┄┄┄┄┄┄┄┄┄"]
-    B --> C["Content<br/>(indented 2 spaces)"]
-    C --> D{"Result"}
-    D -- Success --> E["✓ Result<br/>(what happened)"]
-    D -- Failure --> F["✗ Error<br/>(what went wrong)"]
-    E --> G["URL<br/>(on its own line)"]
-
-    style A fill:#4CAF50,color:#fff
-    style E fill:#4CAF50,color:#fff
-    style F fill:#f44336,color:#fff
-```
+Hierarchy: `●` progress → `◆` section header → content indented 2 spaces → `✓` result or `✗` error → URL on its own line.
 
 Every command follows this hierarchy:
 
@@ -119,14 +102,7 @@ Rules:
 
 ## Error Format
 
-```mermaid
-graph LR
-    A["✗ What went wrong"] --> B["To fix:<br/>actionable command"]
-    B --> C["Docs:<br/>link to learn more"]
-
-    style A fill:#f44336,color:#fff
-    style C fill:#2196F3,color:#fff
-```
+Flow: `✗` what went wrong → `To fix:` actionable command → `Docs:` link to learn more.
 
 Errors are the moment users need the most help.
 
@@ -149,12 +125,7 @@ Default option in uppercase. Alternatives in lowercase.
 
 ## Confidence Markers
 
-Unique to IDD Stack. Show honesty about what's inferred:
-
-```
-  + Files:    auth.py (high), config.py (medium)
-  + Criteria: 3 acceptance criteria (medium)
-```
+Unique to IDD Stack; they show honestly what is inferred, e.g. `+ Files: auth.py (high), config.py (medium)`.
 
 Levels: `high` (direct match), `medium` (keyword inference), `low` (best guess, marked `(needs review)` in the issue).
 
@@ -184,9 +155,7 @@ Every empty state has warmth and a next action:
 Normalized issues must render cleanly in GitHub's web UI:
 
 - Use standard markdown (no HTML except the invisible marker)
-- Section headers: `## Type`, `## Description`, `## Acceptance Criteria`
 - Code blocks for file paths and technical details
-- Normalization marker: `<!-- idd:normalized v1 -->` (invisible in rendered view)
 - Reporter's original text: in a `> Reporter Context` blockquote
 - Confidence markers in parentheses: `(high confidence)`, `(needs review)`
 

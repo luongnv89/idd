@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Maintenance
+- **docs, tests:** move agent-doc rules into checks and prune restated prose (#706). New `tests/test-agent-text-rules.sh`, a `dist-check.yml` step, checks five rules that were prose only: no bundled script invoked as `./references/scripts/`, every skill has `references/error-messages.md`, the marketplace entry never sets `"strict": false`, the issue-creator templates keep the marker, the standard sections and the Reporter Context blockquote with no codebase-analysis section, and Python is stdlib-only with no package manifest. Each check was proven green on the clean tree and red on a seeded violation. `CLAUDE.md`, `AGENTS.md`, `docs/DEVELOPMENT.md`, `docs/ARCHITECTURE.md`, `docs/agent-environment.md`, `CONTRIBUTING.md` and `DESIGN.md` drop prose that code or a check already states and shorten long passages (140,014 → 116,611 bytes); `docs/VALUES.md` is unchanged.
+
 ## v0.30.0 — 2026-12-01
 
 ### Features
