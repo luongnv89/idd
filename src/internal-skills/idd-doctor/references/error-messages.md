@@ -42,16 +42,12 @@ All errors follow the rich error format: what went wrong + fix command (+ docs l
         pattern: {matched_pattern}
         line:    {trimmed_line_text}
         ...
+        To fix: rewrite the offending lines to remove claims that
+                /issue-creator scans the codebase, predicts affected files,
+                or generates implementation notes. See SPEC.md §1.2
+                (intent–code boundary) for the intent-only contract.
 ```
-**Trigger:** At least one line in `src/skills/issue-creator/docs/README.md` or `src/skills/issue-creator/SKILL.source.md` matches a forbidden pattern without a negation marker on the same line.
-
-**Fix hint** (printed once after the per-finding block):
-```
-        Fix: rewrite the offending lines to remove claims that /issue-creator
-             scans the codebase, predicts affected files, or generates
-             implementation notes. See SPEC.md §1.2 (intent–code boundary)
-             for the intent-only contract.
-```
+**Trigger:** At least one line in `src/skills/issue-creator/docs/README.md` or `src/skills/issue-creator/SKILL.source.md` matches a forbidden pattern without a negation marker on the same line. The `To fix:` hint prints once, after the last per-finding block.
 
 ---
 
@@ -76,15 +72,11 @@ All errors follow the rich error format: what went wrong + fix command (+ docs l
         pattern: {matched_pattern}
         line:    {trimmed_line_text}
         ...
+        To fix: remove fields like "Affected Files", "Technical Notes",
+                "Root Cause", or "Implementation Hints" from the template.
+                These belong to /issue-resolver, not the issue body.
 ```
-**Trigger:** At least one line in a scanned template file matches a forbidden pattern.
-
-**Fix hint:**
-```
-        Fix: remove fields like "Affected Files", "Technical Notes",
-             "Root Cause", or "Implementation Hints" from the template.
-             These belong to /issue-resolver, not the issue body.
-```
+**Trigger:** At least one line in a scanned template file matches a forbidden pattern. The `To fix:` hint prints once, after the last per-finding block.
 
 ---
 
@@ -105,7 +97,7 @@ All errors follow the rich error format: what went wrong + fix command (+ docs l
 ### Fail
 ```
   ✗ [3/4] Autopilot mode        .idd.yml has no autopilot.mode
-        Fix: add to .idd.yml under `autopilot:`
+        To fix: add to .idd.yml under `autopilot:`
           mode: conservative
 ```
 **Trigger:** `.idd.yml` exists but does not contain a recognizable `autopilot.mode` line.
@@ -113,7 +105,7 @@ All errors follow the rich error format: what went wrong + fix command (+ docs l
 ### Fail (unreadable)
 ```
   ✗ [3/4] Autopilot mode        .idd.yml unreadable
-        Fix: check the file's permissions:  ls -l .idd.yml
+        To fix: check the file's permissions:  ls -l .idd.yml
 ```
 **Trigger:** `.idd.yml` exists but cannot be read. The check fails rather than stopping the run; Check 4 still runs.
 
@@ -152,7 +144,7 @@ All errors follow the rich error format: what went wrong + fix command (+ docs l
 ```
         ○ a hand merge by {other} will not carry the PR body
 ```
-**Trigger:** the second *Pass* form, once for each other allowed method that would drop the body: `{other}` is `rebase` when `rebaseMergeAllowed=true`, or the other commit method and its `({field}: {value})` when that method is allowed and its source is not `PR_BODY` (`unread` included). No `Fix:` line; the note never changes the result.
+**Trigger:** the second *Pass* form, once for each other allowed method that would drop the body: `{other}` is `rebase` when `rebaseMergeAllowed=true`, or the other commit method and its `({field}: {value})` when that method is allowed and its source is not `PR_BODY` (`unread` included). No `To fix:` line; the note never changes the result.
 
 ### Hand-merge note (under a pass)
 ```
@@ -163,28 +155,28 @@ All errors follow the rich error format: what went wrong + fix command (+ docs l
 ### Warn — hand merge
 ```
   ⚠ [4/4] Merge method           {method} allowed · a hand merge will not carry the PR body ({field}: {value})
-        Fix: set review.auto_merge: true in .idd.yml, or use /auto-pilot in a mode that merges
+        To fix: set review.auto_merge: true in .idd.yml, or use /auto-pilot in a mode that merges
 ```
 **Trigger:** the same message-source condition, with `review.auto_merge` not `true`: the merge is made by hand, so the message source decides (SPEC §4.3). `/auto-pilot` merges with the PR body itself, except in `conservative` mode, which leaves the PR open.
 
 ### Warn — method not allowed
 ```
   ⚠ [4/4] Merge method           {method} is not allowed by this repo ({summary})
-        Fix: set review.merge_method in .idd.yml to one of: {allowed}
+        To fix: set review.merge_method in .idd.yml to one of: {allowed}
 ```
 **Trigger:** `{method}` is `squash` or `merge` and the repo does not allow it. The fix is a config edit. The doctor never prints a repository-settings command.
 
 ### Warn — rebase
 ```
   ⚠ [4/4] Merge method           rebase is tracker-only — no commit carries the PR body
-        Fix: set review.merge_method in .idd.yml to one of: {carrying}
+        To fix: set review.merge_method in .idd.yml to one of: {carrying}
 ```
-**Trigger:** `{method}` is `rebase`, whatever the repo allows. A rebase lands the PR's own commits, so neither B1 nor B2 holds. `{carrying}` is `squash`, `merge` or both — only what the repo allows. When it allows neither, print `        ○ this repo allows only rebase — it stays tracker-only` in place of the `Fix:` line.
+**Trigger:** `{method}` is `rebase`, whatever the repo allows. A rebase lands the PR's own commits, so neither B1 nor B2 holds. `{carrying}` is `squash`, `merge` or both — only what the repo allows. When it allows neither, print `        ○ this repo allows only rebase — it stays tracker-only` in place of the `To fix:` line.
 
 ### Warn — invalid method
 ```
   ⚠ [4/4] Merge method           review.merge_method: {value} is not squash, merge or rebase
-        Fix: set review.merge_method in .idd.yml to squash, merge or rebase
+        To fix: set review.merge_method in .idd.yml to squash, merge or rebase
 ```
 **Trigger:** the `merge_method:` line carries any other value. Nothing else is read.
 

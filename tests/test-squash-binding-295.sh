@@ -316,7 +316,7 @@ expect_fixed "T10: /idd-doctor renders the other-method note" \
 expect_grep "T10: /idd-doctor Pass trigger states the PR_BODY-or-auto_merge condition" \
   'and either `review\.auto_merge` is `true` or `\{field\}` is `PR_BODY`' "$DOCTOR_EM"
 expect_grep "T10: /idd-doctor's other-method note carries no fix" \
-  'No `Fix:` line; the note never changes the result' "$DOCTOR_EM"
+  'No `To fix:` line; the note never changes the result' "$DOCTOR_EM"
 
 echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
 echo "  Results: $PASS passed, $FAIL failed"

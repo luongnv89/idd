@@ -122,7 +122,7 @@ Each skill should be tested against a real (or test) GitHub repository:
 1. Install the skill locally in Claude Code (or load this checkout's `skills/` as a plugin for one session: `claude --plugin-dir skills`)
 2. Run the skill against a test repo with known issues
 3. Verify the terminal output matches expected patterns from `DESIGN.md`
-4. Check that `gh` CLI calls use `--json` with explicit field selection
+4. Check that the skill never parses `gh` text output
 
 The automated suite is `tests/*.sh` and needs no test repo at all — those scripts assert on `src/`, `docs/`, and the built `skills/`. `.github/workflows/dist-check.yml` is the authoritative list of what runs and in what order; run one locally with `bash tests/<name>.sh`, or all of them with `git ls-files 'tests/*.sh' | xargs -n1 bash`. A new test is not done until it has a named step in that workflow — `tests/test-build-script.sh` (T9) fails otherwise.
 
@@ -172,9 +172,9 @@ Fill in the PR template, link the issue (`Closes #N`), get tests passing and doc
 
 Authored work is SKILL.md, references, templates, and the stdlib helpers under `src/shared/scripts/` (`src/shared/scripts/gi-config.py:3`):
 
-- **`gh` CLI calls** — always use `--json` with explicit field selection, never parse text output
+- **`gh` CLI calls** — data-reading calls carry `--json` with explicit fields (`docs/platform-github.md`, driver rule 1; checked by T7 in `tests/test-agent-text-rules.sh`)
 - **Terminal output** — follow the symbol vocabulary and formatting rules in `DESIGN.md`
-- **Error messages** — include what went wrong, how to fix it, and where to learn more
+- **Error messages** — follow `docs/terminal-style.md` → *Error Format* (checked by T8)
 - **Skills are isolated** — no cross-skill imports or shared state
 - **Templates** — include the `<!-- idd:normalized v1 -->` marker
 

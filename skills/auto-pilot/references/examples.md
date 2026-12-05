@@ -242,6 +242,7 @@ Detailed example runs and edge-case behaviors referenced from SKILL.md.
 ● Validating issue list...
   ✓ #5  — Fix login crash on mobile (open)
   ✗ #99 — not found (removing)
+      To fix:  check the issue number in --issues
   ○ #12 — skipped (--skip)
 
 ◆ Auto-Pilot Plan (explicit list)

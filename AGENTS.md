@@ -140,9 +140,7 @@ When in doubt: if a skill source needs to read it at runtime, it is a runtime do
 ## Conventions
 
 ### GitHub CLI
-- Every `gh` call MUST use `--json` with explicit field selection
-- Example: `gh issue view 42 --json number,title,body,labels,assignees,state`
-- Never parse text output from `gh`
+- Data-reading `gh` calls carry `--json` with explicit fields: forms and exceptions in `docs/platform-github.md` (driver rule 1), checked by `tests/test-agent-text-rules.sh` (T7)
 
 ### Terminal Output
 - Follow DESIGN.md symbol vocabulary: `✓ ✗ ● ◆ ⚡ ⚠ ○`
@@ -150,7 +148,7 @@ When in doubt: if a skill source needs to read it at runtime, it is a runtime do
 - Table characters: `│ ─ ┼`
 - Two-space indent for content under headers
 - URLs always on their own line
-- Rich error format: what went wrong + fix command + docs link
+- Error format: `docs/terminal-style.md` → *Error Format*, checked on every error catalog by `tests/test-agent-text-rules.sh` (T8)
 
 ### Issue Templates
 - Standard sections (SPEC §1.1): Type, Description, Screenshots, Acceptance Criteria, Metadata

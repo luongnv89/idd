@@ -14,7 +14,7 @@
         "measured": 48880
       },
       "budget": 458217,
-      "measured": 457291,
+      "measured": 457769,
       "skill_md": {
         "budget": 27956,
         "measured": 27954
@@ -27,7 +27,7 @@
         "measured": 0
       },
       "budget": 130455,
-      "measured": 129625,
+      "measured": 129902,
       "skill_md": {
         "budget": 25315,
         "measured": 25168
@@ -43,15 +43,15 @@
         "measured": 34498
       },
       "budget": 184580,
-      "measured": 183750,
+      "measured": 184081,
       "skill_md": {
-        "budget": 25714,
-        "measured": 25714
+        "budget": 25734,
+        "measured": 25734
       }
     },
     "issue-creator": {
       "always_read": {
-        "budget": 47722,
+        "budget": 47742,
         "files": [
           "references/clarify-intent.md",
           "references/confidence-scoring.md",
@@ -60,13 +60,13 @@
           "references/image-upload.md",
           "references/modes.md"
         ],
-        "measured": 47722
+        "measured": 47742
       },
       "budget": 193844,
-      "measured": 192909,
+      "measured": 193225,
       "skill_md": {
         "budget": 26965,
-        "measured": 26965
+        "measured": 26957
       }
     },
     "issue-pr-review": {
@@ -82,7 +82,7 @@
         "measured": 128689
       },
       "budget": 351747,
-      "measured": 350890,
+      "measured": 351265,
       "skill_md": {
         "budget": 33956,
         "measured": 33956
@@ -99,7 +99,7 @@
         "measured": 11634
       },
       "budget": 484178,
-      "measured": 483243,
+      "measured": 483589,
       "skill_md": {
         "budget": 35393,
         "measured": 35393
@@ -114,8 +114,8 @@
         ],
         "measured": 30416
       },
-      "budget": 155351,
-      "measured": 155351,
+      "budget": 155635,
+      "measured": 155635,
       "skill_md": {
         "budget": 26671,
         "measured": 26671
@@ -129,8 +129,8 @@
         ],
         "measured": 5381
       },
-      "budget": 180842,
-      "measured": 180842,
+      "budget": 181119,
+      "measured": 181119,
       "skill_md": {
         "budget": 25900,
         "measured": 25556

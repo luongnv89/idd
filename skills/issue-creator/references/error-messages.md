@@ -1,6 +1,6 @@
 # Error Messages — /issue-creator
 
-All errors follow the rich error format: what went wrong + fix command + docs link.
+All errors follow the rich error format: what went wrong + `To fix:` command (+ `Docs:` link when useful).
 
 **A block here that stops the run is followed by the run-stats footer** — see `references/run-stats.md`. A stop is a terminal outcome like any other, so the error block never ends the run without the footer. A stop that happens before the run clock was captured prints `elapsed n/a`. A `⚠` block that warns and continues is not a terminal outcome and prints no footer of its own.
 
@@ -66,7 +66,7 @@ All errors follow the rich error format: what went wrong + fix command + docs li
 ```
 ✗ Issue #N not found
 
-  To fix:  gh issue list
+  To fix:  gh issue list --json number,title
   Check:   is this the right repository?
 ```
 **Trigger:** `gh issue view N` returns 404.
@@ -129,7 +129,7 @@ All errors follow the rich error format: what went wrong + fix command + docs li
 ✗ Skipped issue {N}/{total} after 4 retry attempts: {title}
 
   Reason:  rate limited
-  Resume:  /issue-creator {title}
+  To fix:  /issue-creator {title}
 ```
 **Trigger:** A batch item is still rate limited after all four attempts (`references/modes.md` → Step 5, *Rate limiting*). The item is skipped and batch continues with remaining items.
 

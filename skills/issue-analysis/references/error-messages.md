@@ -1,6 +1,6 @@
 # Error Messages — /issue-analysis
 
-All errors follow the rich error format: what went wrong + fix command + docs link.
+All errors follow the rich error format: what went wrong + `To fix:` command (+ `Docs:` link when useful).
 
 **A block here that stops the run is followed by the run-stats footer** — see `references/run-stats.md`. A stop is a terminal outcome like any other, so the error block never ends the run without the footer. A stop that happens before the run clock was captured prints `elapsed n/a`. A `⚠` block that warns and continues is not a terminal outcome and prints no footer of its own.
 
@@ -46,7 +46,7 @@ All errors follow the rich error format: what went wrong + fix command + docs li
 ```
 ✗ Issue #N not found
 
-  To fix:  gh issue list
+  To fix:  gh issue list --json number,title
   Check:   is this the right repository?
 ```
 **Trigger:** `gh issue view N` returns a 404 error.

@@ -9,7 +9,9 @@
 #       no codebase-analysis sections;
 #   T5  Python is stdlib-only and the repo has no third-party package manifest;
 #   T6  every skill whose sources cite gi-config.py prints the exact first-run
-#       hint in its SKILL.source.md.
+#       hint in its SKILL.source.md;
+#   T7  every data-reading gh call in a fenced block under src/ carries --json;
+#   T8  every ✗ block in a references/error-messages.md carries a To fix: line.
 #
 # Usage: bash tests/test-agent-text-rules.sh
 # Returns: exit 0 if all checks pass, exit 1 on failure
@@ -148,6 +150,100 @@ for d in "$ROOT"/src/skills/*/ "$ROOT"/src/internal-skills/*/; do
   fi
 done
 [ "$n" -gt 0 ] || fail "T6: no skill citing gi-config.py found under src/"
+
+# ── T7: data-reading gh calls in fenced blocks carry --json ───────────────
+# The forms that read tracker data (gh issue|pr|repo|run|label|release
+# view|list, gh pr checks) carry --json with explicit fields, so no step
+# parses gh's text output. Text-output forms are exempt by design: gh pr diff,
+# gh run view --log-failed. Write verbs return no data. Only fenced blocks are
+# scanned: a command an agent runs or a hint it prints lives in one, while a
+# **Trigger:** line names a command as prose.
+out="$(python3 - "$ROOT" <<'PY'
+import glob, re, sys
+root = sys.argv[1]
+READ = re.compile(r"(?<![\w./-])gh[ \t]+(?:(?:issue|pr|repo|run|label|release)[ \t]+(?:view|list)|pr[ \t]+checks)(?![\w-])")
+FENCE = re.compile(r"\s*(```+|~~~+)")
+CLOSE = re.compile(r"\s*(```+|~~~+)\s*$")
+files = sorted(glob.glob(root + "/src/**/*.md", recursive=True))
+bad = []
+for f in files:
+    fence = None
+    lines = open(f, encoding="utf-8").read().split("\n")
+    i = 0
+    while i < len(lines):
+        line, n = lines[i], i + 1
+        m = FENCE.match(line)
+        if m:
+            tok = m.group(1)
+            if fence is None:
+                fence = tok
+            elif CLOSE.match(line) and tok[0] == fence[0] and len(tok) >= len(fence):
+                fence = None
+            i += 1
+            continue
+        if fence is not None:
+            while line.endswith("\\") and i + 1 < len(lines):
+                i += 1
+                line = line[:-1] + " " + lines[i]
+            for c in READ.finditer(line):
+                cmd = re.split(r"\|\||&&|[|;]|\$\(|\)", line[c.start():])[0]
+                if re.search(r"--json(?![\w-])", cmd) or re.match(r"gh[ \t]+run[ \t]+view\b.*--log-failed", cmd):
+                    continue
+                bad.append(f"{f[len(root) + 1:]}:{n}: {cmd.strip()}")
+        i += 1
+print(len(files))
+print("\n".join(bad))
+PY
+)"
+count="$(echo "$out" | head -1)"
+bad="$(echo "$out" | tail -n +2)"
+if [ -z "$bad" ] && [ "${count:-0}" -gt 0 ]; then
+  pass "T7: every data-reading gh call in a fenced block of $count src/ files carries --json"
+else
+  fail "T7: data-reading gh call without --json (docs/platform-github.md, driver rule 1):"
+  echo "$bad" | sed 's/^/      /'
+fi
+
+# ── T8: every catalog error block carries a To fix: line ──────────────────
+# docs/terminal-style.md (Error Format): a ✗ block states what went wrong and
+# a To fix: line; a Docs: line is optional and appears only when a page
+# explains the error. A block is a fenced block whose first non-blank line
+# starts with ✗.
+out="$(python3 - "$ROOT" <<'PY'
+import glob, re, sys
+root = sys.argv[1]
+FENCE = re.compile(r"\s*(```+|~~~+)")
+CLOSE = re.compile(r"\s*(```+|~~~+)\s*$")
+files = sorted(glob.glob(root + "/src/skills/*/references/error-messages.md")
+               + glob.glob(root + "/src/internal-skills/*/references/error-messages.md"))
+blocks, bad = 0, []
+for f in files:
+    fence, start, body = None, 0, []
+    for n, line in enumerate(open(f, encoding="utf-8").read().split("\n"), 1):
+        m = FENCE.match(line)
+        if m and fence is None:
+            fence, start, body = m.group(1), n, []
+        elif m and CLOSE.match(line) and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence):
+            fence = None
+            text = [l for l in body if l.strip()]
+            if text and text[0].lstrip().startswith("✗"):
+                blocks += 1
+                if not any(re.match(r"\s*To fix:", l) for l in text):
+                    bad.append(f"{f[len(root) + 1:]}:{start}: {text[0].strip()}")
+        elif fence is not None:
+            body.append(line)
+print(blocks)
+print("\n".join(bad))
+PY
+)"
+count="$(echo "$out" | head -1)"
+bad="$(echo "$out" | tail -n +2)"
+if [ -z "$bad" ] && [ "${count:-0}" -gt 0 ]; then
+  pass "T8: all $count ✗ blocks in the error catalogs carry a To fix: line"
+else
+  fail "T8: ✗ block without a To fix: line (docs/terminal-style.md, Error Format):"
+  echo "$bad" | sed 's/^/      /'
+fi
 
 echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
 echo "  Passed: $PASS"

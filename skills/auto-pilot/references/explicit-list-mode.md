@@ -81,6 +81,8 @@ If all issues are invalid:
 ✗ No valid issues to process
 
   All issues in the list are closed or not found.
+
+  To fix:  pass open issue numbers to --issues
 ```
 Stop.
 

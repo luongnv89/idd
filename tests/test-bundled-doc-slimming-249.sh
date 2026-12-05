@@ -324,7 +324,14 @@ FAIL=0
 # shipped to its 2 skills (auto-pilot, issue-resolver): +460. HEAD measured
 # 630,134, so 630,134 + 460 = 630,594; six bytes of headroom keep the ratchet
 # as tight.
-BUDGET=630600
+#
+# Issues #708 and #709 are the twenty-second raise (2026-12-05):
+# platform-github.md driver rule 1 now names the data-reading gh forms that
+# must carry --json and the exempt ones, and terminal-style.md's Error Format
+# says To fix: is required and Docs: optional. Both docs ship to every skill.
+# HEAD measured 628,746 and this change measures 630,792 (+2,046); six bytes
+# of headroom keep the ratchet as tight.
+BUDGET=630798
 
 pass() { echo "  ✓ $1"; PASS=$((PASS + 1)); }
 fail() { echo "  ✗ $1"; FAIL=$((FAIL + 1)); }

@@ -1,6 +1,6 @@
 # Error Messages — /issue-resolver
 
-All errors follow the rich error format: what went wrong + fix command + docs link.
+All errors follow the rich error format: what went wrong + `To fix:` command (+ `Docs:` link when useful).
 
 **A block here that stops the run is followed by the run-stats footer** — see `references/run-stats.md` — with the *Closing Summary* `BLOCKED` block (`references/closing-blocked.md`) printed between the two. A stop is a terminal outcome like any other, so the error block never ends the run without the footer. A stop that happens before the run clock was captured prints `elapsed n/a`. A `⚠` block that warns and continues is not a terminal outcome and prints no footer of its own.
 
@@ -60,7 +60,7 @@ All errors follow the rich error format: what went wrong + fix command + docs li
 ```
 ✗ Issue #N not found
 
-  To fix:  gh issue list
+  To fix:  gh issue list --json number,title
   Check:   is this the right repository?
 ```
 **Trigger:** `gh issue view N` returns 404.
@@ -390,7 +390,7 @@ Not confirmations: auto mode keeps every one of these.
 
   Premise:   {premise_id} — {premise}
   Failed:    cycles {cycles}
-  Unblock:   rerun diagnostics (tests_command or read-only commands you
+  To fix:    rerun diagnostics (tests_command or read-only commands you
              build) whose recorded results support a revised premise
 ```
 **Trigger:** `gi-premise.py` returns `blocked: true`. No further fix request is sent; neither the cycle cap nor an interactive continue overrides it. **Auto:** Deliver with the known issues recorded, no QA marker. **Interactive:** report it with the remaining issues.

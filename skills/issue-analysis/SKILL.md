@@ -273,7 +273,7 @@ Read `.issue` from the JSON envelope. The field list is the widest of any skill:
 ```
 ✗ Issue #N not found
 
-  To fix:  gh issue list
+  To fix:  gh issue list --json number,title
   Check:   is this the right repository?
 ```
 Stop.

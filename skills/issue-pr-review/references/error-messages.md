@@ -71,7 +71,7 @@ All errors follow the rich format: symbol + description + fix action.
 ```
 ✗ PR #{N} not found
 
-  To fix:  gh pr list
+  To fix:  gh pr list --json number,title,headRefName
   Check:   is this the right repository?
   Docs:    https://github.com/luongnv89/idd/blob/main/docs/platform-github.md
 ```
@@ -141,7 +141,7 @@ none.
 ⚠ CI checks still running after {timeout}s
 
   To fix:  wait and re-run /issue-pr-review {N}
-  Check:   gh pr checks {N}
+  Check:   gh pr checks {N} --json name,state,bucket
   Docs:    https://github.com/luongnv89/idd/blob/main/docs/platform-github.md
 ```
 
@@ -180,7 +180,7 @@ failure.
 ⚠ Could not fetch CI failure logs
 
   To fix:  gh run view {run_id} --log-failed
-  Check:   gh run list
+  Check:   gh run list --json databaseId,status,conclusion
   Docs:    https://cli.github.com/manual/gh_run_view
 ```
 

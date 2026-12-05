@@ -9,7 +9,7 @@ verified against the repo as of issue #330.
 |------|-------------|-------|
 | bash | any POSIX-capable bash | build and all tests are shell scripts |
 | git | any modern git | branch/commit/PR workflow only |
-| gh CLI | authenticated (`gh auth login`) | every call must use `--json` with explicit field selection |
+| gh CLI | authenticated (`gh auth login`) | data-reading calls use `--json` with explicit fields |
 
 ## Environment
 
@@ -55,9 +55,9 @@ and its final `Result:` / `Failed:` counter are authoritative.
   `references/docs/` at build time. Project docs (humans only) go top-level or
   under a topical subdirectory (`docs/decisions/`, `docs/experiments/`,
   `docs/release-notes/`). If a skill reads it at runtime, it is a runtime doc.
-- **gh --json rule.** Every `gh` invocation must use `--json` with an explicit
-  field selection (e.g. `gh issue view 42 --json number,title,body,labels`).
-  Never parse text output from `gh`.
+- **gh --json rule.** Data-reading `gh` calls carry `--json` with explicit
+  fields; forms and exceptions: `docs/platform-github.md`, driver rule 1
+  (checked by T7 in `tests/test-agent-text-rules.sh`).
 - **Output symbols** (see `DESIGN.md`). Terminal output uses a fixed symbol
   vocabulary: `✓` success, `✗` failure/error, `●` in progress, `◆` section
   header, `⚡` action/recommendation, `⚠` warning, `○` info/neutral. Section
