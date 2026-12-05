@@ -594,10 +594,10 @@ Merge modes (configured under `autopilot.mode` in `.idd.yml`):
 
 Quick read-only diagnostic that verifies the IDD invariants of the current repo. Checks four things and reports per-check pass/fail with file/line evidence:
 
-1. `/issue-creator` keeps its intent-only contract (no `affected_files` / `technical_notes` / `architecture_constraints` in templates or output)
-2. Every data-reading `gh` call in skills uses `--json` with explicit field selection
-3. Each skill has a `references/error-messages.md` whose `✗` blocks carry a `To fix:` line
-4. The repo allows the configured merge method (`review.merge_method`: `squash` or `merge`), so the commit IDD's merge writes carries the PR body (Decision Record, AC verification) into git history; `rebase`, and a hand merge that would drop the PR body, are reported as tracker-only. A fix is always a `.idd.yml` edit, never a repo-settings change
+1. **Stale skill claims** — `/issue-creator` README and SKILL text make no claim that the skill inspects code
+2. **Issue-template fields** — no issue template asks the reporter for resolver-owned content (`affected files`, `technical notes`, `root cause`, `implementation hints`, `architecture constraints`)
+3. **Autopilot mode** — `.idd.yml`, when present in the repo root, sets `autopilot.mode`
+4. **Merge method** — the repo allows the configured `review.merge_method` (`squash` or `merge`), so the commit IDD's merge writes carries the PR body (Decision Record, AC verification) into git history; `rebase`, and a hand merge that would drop the PR body, are reported as tracker-only. A fix is always a `.idd.yml` edit, never a repo-settings change
 
 Read-only by design — never modifies files, branches, or remote state.
 
