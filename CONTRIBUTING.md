@@ -101,9 +101,16 @@ src/                        # SOURCE OF TRUTH — hand-edit here
 scripts/                    # Repo tooling (not the shared-script closure)
 ├── build.sh                # Thin entrypoint → calls build.py
 ├── build.py                # Deterministic builder (src/ + docs/ → skills/ + dist/)
+├── build/                  # The build package build.py fronts (closure, emit, validation)
 ├── coverage-run.sh         # Coverage over shared Python script entry points
 ├── install-hooks.sh        # Local pre-commit security hook installer
 ├── idd-lint.py             # IDD Spec linter (no LLM, stdlib-only)
+├── skill-budget.py         # Per-skill bundle size budgets (check / ratchet)
+├── skill-budgets.json      # Recorded bundle size ceilings
+├── surface-count.py        # Moving-part counts held to their record (check / ratchet)
+├── surface-counts.json     # Recorded surface counts
+├── idd-cost-counters.py    # Deterministic cost counters for eval runs
+├── package-codex-plugin.py # Build and verify the Codex plugin submission ZIP
 ├── gi-model-refresh.py     # CI-only CursorBench model-data freshness gate
 └── verify_flattened_skills.sh  # URL-aware self-containment check
 
@@ -141,9 +148,9 @@ We use [Conventional Commits](https://www.conventionalcommits.org/):
 
 Examples:
 ```
-feat: add batch creation mode to issue-creator
-fix: handle missing labels gracefully in issue-resolver
-docs: add triage workflow example to README
+feat(issue-creator): add batch creation mode (#12)
+fix(issue-resolver): handle missing labels gracefully (#34)
+docs(readme): add triage workflow example (#56)
 ```
 
 ## Branching Strategy

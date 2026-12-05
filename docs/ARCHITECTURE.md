@@ -83,7 +83,7 @@ Every skill has its own error messages file. Every `✗` block carries a `To fix
 
 ### templates/
 
-Only used by `issue-creator`. Contains Markdown templates for bug, feature, and improvement issues. Each template includes the `<!-- idd:normalized v1 -->` marker.
+Two skills ship a `templates/` directory. `issue-creator` holds the Markdown templates for bug, feature, and improvement issues, each with the `<!-- idd:normalized v1 -->` marker, plus `model-data.json`, the model-suggestion snapshot. `init-idd` holds `idd-template.yml`, the template it renders `.idd.yml` from.
 
 ## Data Flow
 
@@ -130,9 +130,9 @@ Some infrastructure procedures are shared across multiple skills as reference do
 | Reference | Location | Used by |
 |-----------|----------|---------|
 | GitHub Projects sync | `docs/github-projects-sync.md` | issue-creator, issue-resolver, issue-triage |
-| Naming conventions | `docs/naming-conventions.md` | issue-creator, issue-resolver, auto-pilot |
-| IDD methodology + analysis-artifact rule | `docs/idd-methodology.md` | issue-resolver, issue-pr-review, issue-analysis |
-| Configuration schema (autopilot + review) | `docs/config-schema.md` | auto-pilot, issue-pr-review, init-idd |
+| Naming conventions | `docs/naming-conventions.md` | issue-creator, issue-resolver, issue-pr-review, auto-pilot |
+| IDD methodology + analysis-artifact rule | `docs/idd-methodology.md` | every public skill except plan-to-issues |
+| Configuration schema | `docs/config-schema.md` | all eight public skills (each gets an excerpt of the sections it names; init-idd gets the whole file) |
 | Run-log schema (`.idd/runs.jsonl`) | `docs/run-log-schema.md` | issue-resolver, auto-pilot, idd-doctor |
 
 ### GitHub Projects Sync

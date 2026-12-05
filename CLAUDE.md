@@ -112,9 +112,10 @@ src/
 │
 docs/                              # All documentation — single tree (issue #81)
 ├── config-schema.md               # ↓ Runtime docs (skills reference these via
-├── idd-methodology.md             #   bare `docs/X.md` tokens; build.py
-├── naming-conventions.md          #   bundles them into each skill's
-├── sync-conventions.md            #   references/docs/ at build time)
+├── run-log-schema.md              #   bare `docs/X.md` tokens; build.py
+├── idd-methodology.md             #   bundles them into each skill's
+├── naming-conventions.md          #   references/docs/ at build time)
+├── sync-conventions.md            #
 ├── github-projects-sync.md        #
 ├── platform-github.md             #
 ├── shared-agent-conventions.md    #
@@ -123,6 +124,7 @@ docs/                              # All documentation — single tree (issue #8
 ├── pre-commit-security.md         #
 ├── terminal-style.md              #
 ├── auto-mode.md                   #
+├── ui-review.md                   #
 ├── post-merge-cleanup.md          #
 ├── context-threshold.md           #
 ├── plan-and-claim.md              # ↑
