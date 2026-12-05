@@ -82,10 +82,10 @@
         "measured": 128689
       },
       "budget": 351747,
-      "measured": 350787,
+      "measured": 350890,
       "skill_md": {
-        "budget": 33853,
-        "measured": 33853
+        "budget": 33956,
+        "measured": 33956
       }
     },
     "issue-resolver": {

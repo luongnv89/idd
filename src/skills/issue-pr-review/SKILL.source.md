@@ -115,7 +115,7 @@ Load config once at skill start, in every mode (`--review-only` included); never
 - **Script file absent** — a broken install and not a degrade: stop and print the `✗ Missing bundled dependency` block.
 - **Anything else** — the block prints `⚠ gi-config unavailable — reading .idd.yml by hand` and `git show "${base_oid}:.idd.yml"` (else legacy `.gitissue.yml`). Never the working tree's file; no usable `base_oid` means built-in defaults.
 
-It prints `○ Review settings: origin/<base> @ <base_oid> (.idd.yml)`, `(defaults — no .idd.yml at the base)`, or `⚠ Review settings: built-in defaults (base branch unreadable)`.
+It prints `○ Review settings: origin/<base> @ <base_oid> (.idd.yml)`, `(defaults — no .idd.yml at the base)`, or `⚠ Review settings: built-in defaults (base branch unreadable)`; after the `defaults` line, print `○ First run — using default config. Run /init-idd to customize.`
 
 **Capture the run clock here:** chain that same `python3` invocation as `python3 …; ec=$?; date +%s >&2; exit "$ec"`; the stderr epoch is `run_started_epoch`, from which the *Run Stats Footer* (`references/run-stats.md`) measures `elapsed`.
 

@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixes
+- **issue-pr-review, tests:** print the first-run hint and enforce it (#710). With no `.idd.yml` at the base branch, `/issue-pr-review` now prints `○ First run — using default config. Run /init-idd to customize.` after its `Review settings` line, as the six other skills that load config through `gi-config.py` already do. New check T6 in `tests/test-agent-text-rules.sh` fails when a skill whose sources cite `gi-config.py` lacks the exact hint in its `SKILL.source.md`; it was proven green on the clean tree and red with the hint removed from issue-pr-review. `CLAUDE.md` and `AGENTS.md` drop the restated hint bullet. The issue-pr-review SKILL.md budget rises by 103 bytes (33,853 → 33,956).
+
 ### Maintenance
 - **docs, tests:** move agent-doc rules into checks and prune restated prose (#706). New `tests/test-agent-text-rules.sh`, a `dist-check.yml` step, checks five rules that were prose only: no bundled script invoked as `./references/scripts/`, every skill has `references/error-messages.md`, the marketplace entry never sets `"strict": false`, the issue-creator templates keep the marker, the standard sections and the Reporter Context blockquote with no codebase-analysis section, and Python is stdlib-only with no package manifest. Each check was proven green on the clean tree and red on a seeded violation. `CLAUDE.md`, `AGENTS.md`, `docs/DEVELOPMENT.md`, `docs/ARCHITECTURE.md`, `docs/agent-environment.md`, `CONTRIBUTING.md` and `DESIGN.md` drop prose that code or a check already states and shorten long passages (140,014 → 116,611 bytes); `docs/VALUES.md` is unchanged.
 
