@@ -211,7 +211,6 @@ Examples: `fix(auth): resolve mobile redirect loop (#42)`, `feat(settings): add 
 ### Configuration
 - `.idd.yml` loaded ONCE at skill start, not re-read at each step
 - Zero-config: all defaults applied when no config file exists
-- First-run hint: `○ First run — using default config. Run /init-idd to customize.`
 - init-idd always creates `.idd.yml` when missing (even from non-interactive skill invocation)
 
 ### Skills

@@ -7,7 +7,9 @@
 #   T3  the marketplace entry never sets "strict": false;
 #   T4  issue-creator templates: marker, standard sections, Reporter Context,
 #       no codebase-analysis sections;
-#   T5  Python is stdlib-only and the repo has no third-party package manifest.
+#   T5  Python is stdlib-only and the repo has no third-party package manifest;
+#   T6  every skill whose sources cite gi-config.py prints the exact first-run
+#       hint in its SKILL.source.md.
 #
 # Usage: bash tests/test-agent-text-rules.sh
 # Returns: exit 0 if all checks pass, exit 1 on failure
@@ -128,6 +130,24 @@ for mf in package.json requirements.txt pyproject.toml setup.py setup.cfg Pipfil
   [ -e "$ROOT/$mf" ] && fail "T5: third-party package manifest $mf at the repo root"
 done
 pass "T5: manifest scan done"
+
+# ── T6: a skill that loads config prints the exact first-run hint ──────────
+# A skill that finds no .idd.yml tells the user how to customize; /init-idd,
+# which writes the file, cites no gi-config.py and is not held to it.
+hint='○ First run — using default config. Run /init-idd to customize.'
+n=0
+for d in "$ROOT"/src/skills/*/ "$ROOT"/src/internal-skills/*/; do
+  [ -d "$d" ] || continue
+  grep -rqF -- 'gi-config.py' "$d" || continue
+  n=$((n + 1))
+  rel="${d#"$ROOT"/}"
+  if grep -qF -- "$hint" "$d/SKILL.source.md" 2>/dev/null; then
+    pass "T6: ${rel}SKILL.source.md prints the first-run hint"
+  else
+    fail "T6: ${rel} loads config via gi-config.py but its SKILL.source.md lacks the exact hint: $hint"
+  fi
+done
+[ "$n" -gt 0 ] || fail "T6: no skill citing gi-config.py found under src/"
 
 echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
 echo "  Passed: $PASS"

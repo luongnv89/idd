@@ -226,7 +226,6 @@ Examples:
 
 ### Configuration
 - `.idd.yml` loaded ONCE at skill start, not re-read at each step
-- First-run hint: `○ First run — using default config. Run /init-idd to customize.`
 
 ### Skills
 - Each skill follows the skill-creator standard (frontmatter with name/description, progressive disclosure)
