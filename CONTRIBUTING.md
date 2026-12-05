@@ -19,19 +19,7 @@ Thanks for your interest in contributing! IDD Stack is a **prompt-first** projec
 
 ### Submitting Changes
 
-```mermaid
-graph TD
-    A[Fork repository] --> B["Create feature branch<br/>from main"]
-    B --> C[Make changes]
-    C --> D["Test against real<br/>GitHub repo"]
-    D --> E["Commit using<br/>Conventional Commits"]
-    E --> F["Open Pull Request<br/>against main"]
-    F --> G[Code review]
-    G --> H[Merge]
-
-    style A fill:#4CAF50,color:#fff
-    style H fill:#2196F3,color:#fff
-```
+Fork → branch from `main` → change → test against a real GitHub repo → commit (Conventional Commits) → PR against `main` → review → merge.
 
 1. Fork the repository
 2. Create a type-based feature branch from `main` (`docs/naming-conventions.md:16`):
@@ -40,8 +28,7 @@ graph TD
    ```
 3. Make your changes
 4. Test your skill changes against a real GitHub repo (see [Development Setup](#development-setup))
-5. Commit using [Conventional Commits](#commit-conventions)
-6. Open a Pull Request against `main`
+5. Open a Pull Request against `main`
 
 ## Development Setup
 
@@ -106,7 +93,6 @@ src/                        # SOURCE OF TRUTH — hand-edit here
 │   └── init-idd/      # /init-idd — config generator
 │       ├── SKILL.source.md
 │       └── references/
-├── internal-skills/        # /idd-doctor and other internal-only skills
 └── shared/
     ├── agents/             # Shared agent definitions used by multiple skills
     ├── scripts/            # stdlib-only Python helpers (28 × gi-*.py)
@@ -121,23 +107,13 @@ scripts/                    # Repo tooling (not the shared-script closure)
 ├── gi-model-refresh.py     # CI-only CursorBench model-data freshness gate
 └── verify_flattened_skills.sh  # URL-aware self-containment check
 
-docs/                       # Single top-level docs tree (issue #81) — runtime
-                             # docs bundled into skills at build time plus
-                             # human-only project docs (README-adjacent)
+docs/                       # Single docs tree: runtime docs bundled into skills + human-only project docs
 tests/                      # Integration test scripts
 ```
 
 ### Build Workflow
 
 `src/` is the single source of truth. `skills/` is the committed install surface — for `asm`, manual copies, and the Claude Code plugin (`skills/` is the plugin root; the root `.claude-plugin/marketplace.json` pins it to the release tag) alike; `dist/` is a gitignored staging area the build verifies before promoting to `skills/`.
-
-```bash
-./scripts/build.sh          # Rebuild from src/, verify, then update skills/
-```
-
-When you change anything under `src/`, rerun the build before committing — CI's drift check (`.github/workflows/dist-check.yml`) compares the committed `skills/` against a transient build on every PR and fails if they differ. Skip the rebuild and your PR will fail.
-
-The build is byte-deterministic: rerunning it on an unchanged `src/` produces an identical `skills/`.
 
 ### Testing
 
@@ -172,22 +148,7 @@ docs: add triage workflow example to README
 
 ## Branching Strategy
 
-```mermaid
-graph LR
-    M[main<br/>stable, releasable] --> F["feat/N-…<br/>new features"]
-    M --> X["fix/N-…<br/>bug fixes"]
-    M --> D["docs/N-…<br/>documentation"]
-    M --> R["refactor/N-…<br/>improvements"]
-
-    F --> M
-    X --> M
-    D --> M
-    R --> M
-
-    style M fill:#4CAF50,color:#fff
-```
-
-Default branch names are **type-based** (`docs/naming-conventions.md:16-38`): `<type>/<issue-number>-<short-description>`, lowercase, hyphens, under 50 characters. `/issue-resolver` derives this when `resolve.branch_prefix` is `"auto"` (`docs/naming-conventions.md:72-75`).
+Branch from `main` (stable, releasable) as `feat/N-…`, `fix/N-…`, `docs/N-…` or `refactor/N-…` and merge back into `main`.
 
 | Prefix | When | Example |
 |--------|------|---------|
@@ -198,33 +159,14 @@ Default branch names are **type-based** (`docs/naming-conventions.md:16-38`): `<
 | `test/` | tests | `test/31-add-auth-unit-tests` |
 | `chore/` | maintenance | `chore/50-update-dependencies` |
 
-A configured `resolve.branch_prefix` other than `"auto"` (for example `"issue-"`) is an opt-out, not the default (`docs/naming-conventions.md:72-77`).
-
 ## Pull Request Process
 
-```mermaid
-graph TD
-    A["Fill in PR template"] --> B["Link issue (Closes #N)"]
-    B --> C["Tests pass?"]
-    C -- Yes --> D["Docs updated?"]
-    C -- No --> E["Fix failing tests"]
-    E --> C
-    D -- Yes --> F["Request review"]
-    D -- No --> G["Update docs"]
-    G --> F
-    F --> H["Approval received"]
-    H --> I["Merge to main"]
-
-    style A fill:#4CAF50,color:#fff
-    style I fill:#2196F3,color:#fff
-```
+Fill in the PR template, link the issue (`Closes #N`), get tests passing and docs updated, then request review; merge to `main` after approval.
 
 1. Fill in the PR template completely
-2. Link to the related issue (use `Closes #N`)
-3. Ensure all existing tests pass
-4. Add tests for new functionality
-5. Update docs if your change affects user-facing behavior
-6. One approval required before merge
+2. Add tests for new functionality
+3. Update docs if your change affects user-facing behavior
+4. One approval required before merge
 
 ## Coding Standards
 

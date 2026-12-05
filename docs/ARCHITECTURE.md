@@ -8,43 +8,8 @@ The only external dependency for GitHub interaction is the GitHub CLI (`gh`).
 
 ## System Design
 
-```mermaid
-graph LR
-    U[User - terminal] --> PI["/plan-to-issues"]
-    U --> IC["/issue-creator"]
-    U --> IA["/issue-analysis N"]
-    U --> IT["/issue-triage"]
-    U --> IR["/issue-resolver N"]
-    U --> PR["/issue-pr-review"]
-    U --> AP["/auto-pilot"]
-    U --> ID["/idd-doctor"]
-    U --> IG["/init-idd"]
-
-    PI --> G8["plan or conversation → epic + plan map"]
-    PI --> |"one batch per phase"| IC
-    IC --> G1["gh issue create/edit (intent only)"]
-    IA --> G5["gh issue view → codebase scan → .idd/analysis-N.json"]
-    IT --> G3["gh issue list → keyword scan → .idd/triage.json"]
-    IR --> G2["gh issue view → research → plan → implement → QA → gh pr create"]
-    PR --> G6["gh pr diff → script pre-pass → review-fix cycles → CI check"]
-    AP --> AP2["loop: triage → resolve → review → merge"]
-    AP2 --> IT
-    AP2 --> IR
-    AP2 --> PR
-    ID --> G7["read-only checks (no writes)"]
-    IG --> G4["repo scan → .idd.yml"]
-
-    style U fill:#4CAF50,color:#fff
-    style AP fill:#FF9800,color:#fff
-    style G1 fill:#2196F3,color:#fff
-    style G2 fill:#2196F3,color:#fff
-    style G3 fill:#2196F3,color:#fff
-    style G4 fill:#2196F3,color:#fff
-    style G5 fill:#2196F3,color:#fff
-    style G6 fill:#2196F3,color:#fff
-    style G7 fill:#9E9E9E,color:#fff
-    style G8 fill:#2196F3,color:#fff
-```
+Nine user-invoked skills: `/issue-creator`, `/plan-to-issues` (plan → epic, batches via `/issue-creator`), `/issue-analysis N`, `/issue-triage`, `/issue-resolver N`,
+`/issue-pr-review`, `/idd-doctor` (read-only), `/init-idd` (writes `.idd.yml`) and `/auto-pilot`, which loops triage → resolve → review → merge.
 
 ## Skill Anatomy
 
@@ -77,11 +42,6 @@ skills/<skill-name>/                  # generated install package (committed)
 └── templates/          # (optional)
 ```
 
-Generated skill packages are self-contained. Shared agents remain canonical in
-`src/shared/agents/` for authoring, but are duplicated into each generated
-skill that references them so installed skills do not rely on shared runtime
-paths.
-
 **Decision #434 — build internal skills locally, never distribute them.**
 Authored internal skills live in `src/internal-skills/` (e.g., `idd-doctor`).
 The existing closure and flattened emitter produce real, self-contained packages
@@ -105,16 +65,12 @@ retained inspection copies belong outside the checkout, never in `scripts/`,
 remain protected even when a different `--src` is selected.
 
 Per issue #81, all documentation lives in a single top-level `docs/` tree: runtime docs (consumed by skills via the `docs/X.md` token; bundled into each skill's `references/docs/` by the build) and human-only project docs (architecture, changelog, development guide) coexist there.
-The build generates the committed public `skills/` tree via a gitignored `dist/` staging tree (verified, then promoted), and the separate local-only `internal-skills/` tree from its verified temporary stage.
 
 ### SKILL.md
 
 The skill definition file. Contains:
-1. **Frontmatter** — name, description, trigger patterns
-2. **Steps** — sequential instructions the agent follows
-3. **Guards** — pre-conditions checked before execution
-4. **Output format** — terminal output patterns per DESIGN.md
-5. **Self-Improve** — the closing `## Self-Improve` section, after the final workflow step and before any appendix material: an optional, propose-only edit that fits the skill to the user, applied only on the user's explicit approval. The section holds a short pointer and the skill's own three examples; the rules live once in `src/shared/references/self-improve.md` and ship as `references/self-improve.md`, which a run opens only when a user is present to approve
+1. **Frontmatter, steps, guards, output format** — name/description/triggers, sequential steps, pre-execution guards, terminal output per DESIGN.md
+2. **Self-Improve** — the closing `## Self-Improve` section, after the final workflow step and before any appendix material: an optional, propose-only edit that fits the skill to the user, applied only on the user's explicit approval. The section holds a short pointer and the skill's own three examples; the rules live once in `src/shared/references/self-improve.md` and ship as `references/self-improve.md`, which a run opens only when a user is present to approve
 
 ### references/error-messages.md
 
@@ -133,49 +89,16 @@ Only used by `issue-creator`. Contains Markdown templates for bug, feature, and 
 
 ### Issue Creation
 
-```mermaid
-graph TD
-    A["User input (text/screenshot)"] --> B["Type classification (bug/feature/improvement)"]
-    B --> C["Template fill (acceptance criteria)"]
-    C --> D["gh issue create --json ..."]
-
-    style A fill:#4CAF50,color:#fff
-    style D fill:#2196F3,color:#fff
-```
+User input (text/screenshot) → type classification (bug/feature/improvement) → template fill (acceptance criteria) → `gh issue create --json ...`.
 
 ### Issue Resolution
 
-```mermaid
-graph TD
-    A["gh issue view N --json ..."] --> B{Normalized?}
-    B -- No --> C["Auto-normalize (structure only)"]
-    C --> D
-    B -- Yes --> D["Branch creation (type/N-description)"]
-    D --> E["Research (scan codebase, trace deps)"]
-    E --> F["Plan (local only, never posted)"]
-    F --> G["Execute (code + tests, atomic commits)"]
-    G --> H["Verify (run test suite)"]
-    H --> I["gh pr create (Closes #N)"]
-
-    style A fill:#4CAF50,color:#fff
-    style I fill:#2196F3,color:#fff
-```
+`gh issue view N --json ...` → auto-normalize if not normalized (structure only) → branch `type/N-description` → research (scan codebase, trace deps) →
+plan (local only, never posted) → execute (code + tests, atomic commits) → verify (run test suite) → `gh pr create` (`Closes #N`).
 
 ## Persistent State
 
-```mermaid
-graph LR
-    Config[".idd.yml<br/>(configuration)"] --> Skills["Skills read config<br/>once at start"]
-    Skills --> State[".idd/<br/>(persistent state)"]
-    State --> TJ["triage.json"]
-    State --> AJ["analysis-N.json"]
-    State --> RL["runs.jsonl"]
-    State --> RS["run-state.json"]
-    State --> CA["cache/"]
-
-    style Config fill:#4CAF50,color:#fff
-    style State fill:#2196F3,color:#fff
-```
+Skills read `.idd.yml` once at start and write persistent state under `.idd/`: `triage.json`, `analysis-N.json`, `runs.jsonl`, `run-state.json` and `cache/`.
 
 The `.idd/` directory stores persistent state generated by skills (`docs/config-schema.md:582-587`):
 
@@ -187,17 +110,11 @@ The `.idd/` directory stores persistent state generated by skills (`docs/config-
 | `run-state.json` | `/auto-pilot`; `/issue-resolver` (`borrowed_skills` only) | Resumable run state (`src/shared/scripts/gi-state.py:4`) |
 | `run.lock` | `/auto-pilot` | Exclusive run lock (`src/shared/scripts/gi-state.py:4`) |
 | `last-run-report.md` | `/auto-pilot` | Persisted final-run report (`src/shared/scripts/gi-state.py:4`) |
-| `cache/` | `/issue-resolver` and other `gi-issue.py` callers; `/issue-triage` and `/issue-creator` via `gi-backlog.py` | TTL-cached `gh issue view` payloads (`src/shared/scripts/gi-issue.py:8`) and the shared open-issue snapshot `backlog-open-<sha12>.json` (`src/shared/scripts/gi-backlog.py:3`) |
 
 Three machine-local stores live under the git common dir instead, so every worktree of one clone shares them and no branch can commit them: `idd/receipts/` holds the revision receipts behind a QA handoff (`src/shared/scripts/gi-receipt.py:2`), and `idd/progress/<skill>-<N>.json` holds one progress record per in-flight `/issue-resolver` or `/issue-pr-review` run (a `--review-only` review keeps `issue-pr-review-<N>.review-only.json`), so a killed session can resume; each record is cleared at its run's terminal outcome (`src/shared/scripts/gi-progress.py:2`); and `idd/stage/` holds the stage files of an unfinished `/issue-analysis` (`analysis-<N>.json`), `/issue-triage` (`triage.json`), `/plan-to-issues` (`plan-draft.json`) or `/issue-creator` (`create-<key>.json`, `normalize-<N>.json`) run, written by the skill itself and removed at the point that skill names (`src/shared/references/stage-file.md`).
 
-`/issue-triage` shows a cached `triage.json` without making GitHub API calls. A full re-triage overwrites the file entirely.
-
 ### Analysis Artifacts and Durable Memory
 
-`.idd/analysis-<N>.json` is **transient** — it can be deleted at any time without losing project memory. The durable signal lives in two places that survive deletion:
-
-1. **PR body** — `/issue-resolver` lifts the `decision_record` (Root cause, Options considered, Options rejected, Selected option, Residual risk) and per-criterion AC verification table directly into the PR body.
 2. **Merge commit body** — IDD's merge passes the PR body as the body of the squash or merge commit (`review.merge_method`, default `squash`), so it lands verbatim in `git log -p` under any repo setting and a reviewer can answer "why does this change exist?" without ever opening GitHub. A `rebase` merge leaves no such commit, and a merge made by hand depends on the repo's message source (issue #295), which is why `/issue-pr-review` judges the repo against the configured method rather than assuming it.
 
 `/issue-pr-review` enforces this dual-write rule via presence-only and per-criterion verification gates (issues #35 and #36). See [`idd-methodology.md`](idd-methodology.md) for the full rationale.
@@ -205,8 +122,6 @@ Three machine-local stores live under the git common dir instead, so every workt
 ## Configuration
 
 `.idd.yml` is loaded once at skill start. The full schema is documented in [`config-schema.md`](config-schema.md).
-
-All settings have defaults — the system works with zero configuration.
 
 ## Shared References
 
@@ -219,7 +134,6 @@ Some infrastructure procedures are shared across multiple skills as reference do
 | IDD methodology + analysis-artifact rule | `docs/idd-methodology.md` | issue-resolver, issue-pr-review, issue-analysis |
 | Configuration schema (autopilot + review) | `docs/config-schema.md` | auto-pilot, issue-pr-review, init-idd |
 | Run-log schema (`.idd/runs.jsonl`) | `docs/run-log-schema.md` | issue-resolver, auto-pilot, idd-doctor |
-| Context-threshold check + post-compaction re-entry (`compaction.*`) | `docs/context-threshold.md` | all eight public skills |
 
 ### GitHub Projects Sync
 
@@ -266,18 +180,7 @@ A handful of jobs are worse as prose than as code: restating the same config def
 
 **Closure kind.** `SHARED_SCRIPT_RE` matches the bare token `shared/scripts/<name>.py` in a skill's own files (and in any runtime doc reachable from them). The matched name resolves against `src/shared/scripts/`; the file is copied with `shutil.copy2` so the committed `0755` mode survives into the install package. Scripts are **leaves** — the build never scans a `.py` body for further references, so a comment can't drag a document into a bundle. Discovery is regex plus filesystem, which means adding a script needs no `build.py` change. The token is directory-scoped (`shared/scripts/`, not a bare `scripts/`) because a bare form collides with the prose mentions of this repo's own `scripts/` directory that already sit inside the closure read set.
 
-**Four rewrite forms.** Every logical reference is rendered per destination, URL spans excluded:
-
-| Context | `shared/scripts/gi-config.py` renders as |
-|---------|------------------------------------------|
-| Skill source (`src/`) | unchanged — the authoring form |
-| Emitted skill (`skills/`, `dist/skills/`) | `references/scripts/gi-config.py` |
-| Emitted agent prompt (`references/agents/`) | absolute repo blob URL (issue #245) |
-| Bundled runtime doc | `references/scripts/gi-config.py` |
-
 Because agent prompts render absolute URLs, a script reached **only** through a shared agent is validated but never bundled — a bundled copy would be unreferenceable weight. An agent that needs a script receives its path as a spawn variable bound by the orchestrating skill, mirroring `{security_convention}`.
-
-**`gi-requires`.** A script may declare a bundled file it reads at run time with a `# gi-requires: references/…` header. The build resolves each declaration against the same skill's bundle and fails if it is missing — `gi-config.py` declares `references/docs/config-schema.md`, which is why it derives its defaults instead of hard-coding them.
 
 **Exit-code vocabulary.** Shared across every script: `0` ok · `2` usage error · `3` invalid input, caller should stop · `4` cannot complete, caller should degrade. Code `1` is reserved for a script-specific *verdict* — an answer, not a failure. `gi-secscan.py` is the only user: `1` means a real secret was found and the commit must stop. Because the default reading of a non-zero exit is "degrade", a script claiming `1` must say so in its docstring and at every call site — degrading past a block would invert the one check the gate exists for.
 

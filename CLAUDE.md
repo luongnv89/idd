@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-IDD Stack implements Issue-Driven Development (IDD) — a methodology where GitHub issues are the single source of truth for all development work. The product is a set of Claude Code skills that create, normalize, resolve, and triage GitHub issues.
+IDD Stack implements Issue-Driven Development (IDD): GitHub issues are the single source of truth for all development work. The product is a set of Claude Code skills that create, normalize, resolve and triage GitHub issues.
 
 ## Core Values
 
@@ -19,7 +19,7 @@ Never hand-edit `skills/` — edit sources under `src/`, then rebuild with the c
 
 ## Architecture
 
-This is a **prompt-first** project. Almost all of it is prose: each skill is a self-contained Claude Code skill (SKILL.md + references/ + templates/) that instructs the agent how to perform a task, and there is no application runtime. The one exception is `src/shared/scripts/` — small, stdlib-only Python helpers that skills shell out to for the few jobs where determinism beats prose (resolving config, validating a run-log record, parsing dependency markers). Every one of them is optional at run time: the skill prose that invokes a script also documents the manual procedure, so a skill still works where the script cannot run. Shared agents live in `src/shared/agents/` and are referenced by multiple skills. All authored skill sources live under `src/`. Per issue #81, all documentation — both runtime docs consumed by skills and human-only project docs — lives in a single top-level `docs/` tree.
+Prompt-first project: skills (SKILL.md + references/ + templates/) are prose with no app runtime; the only code is `src/shared/scripts/`, stdlib-only helpers, each optional because the calling prose documents a manual fallback. Shared agents: `src/shared/agents/`; skill sources: `src/`; all docs: top-level `docs/`.
 
 ```
 src/
@@ -131,10 +131,6 @@ docs/                              # All documentation — single tree (issue #8
 ├── decisions/                     #   repo's main branch only)
 ├── experiments/                   #
 └── release-notes/                 # ↑
-
-.claude-plugin/                    # Claude Code marketplace (issues #469, #492)
-└── marketplace.json               #   lists `idd`: git-subdir source, plugin root skills/,
-                                   #   pinned to the release tag (ref vX.Y.Z)
 ```
 
 ### Docs placement rule
@@ -156,12 +152,8 @@ Shared executable helpers are a third closure kind alongside agents and runtime 
 
 - **Source** lives at `src/shared/scripts/<name>.py`. Lowercase-hyphen names, `.py` only, committed mode `0755`, stdlib-only, and `--help` must exit 0.
 - **Reference** it from skill prose as the bare token `shared/scripts/<name>.py` — never as a path that already exists on disk. `scripts/build.py` discovers the token by regex (`SHARED_SCRIPT_RE`, directory-scoped exactly like `SHARED_AGENT_RE`, because a bare `scripts/X.py` token would collide with the prose mentions of this repo's own `scripts/` directory).
-- **Emitted** to `references/scripts/<name>.py`, byte-identical to the source and with its mode preserved. The build rewrites the source token to that path in the skill's own files, so the runtime prose reads `references/scripts/<name>.py`.
-- **Invoke** it as `python3 references/scripts/<name>.py`, **never** `./references/scripts/<name>.py`. Zip and tar installs (and some npx-style copies) drop the exec bit; the committed `0755` is a human convenience, not a runtime guarantee.
 - **Scripts are closure leaves.** Their contents are never scanned for further references — a deterministic tool is not a document, and scanning `.py` bodies would let a comment silently pull a doc into a bundle.
 - **Agent reachability.** A script reached only through a shared agent is validated but *not* bundled, for the same reason as docs: since issue #245 an emitted agent prompt renders every reference as an absolute repo URL, so a bundled copy would be unreferenceable. An agent that needs a script must receive its path as a **spawn variable** bound by the orchestrating skill, mirroring today's `{security_convention}`.
-- **Declared inputs.** A script may declare a bundled file it reads at run time with a `# gi-requires: references/…` header line; the build fails if that file is not bundled alongside it in the same skill.
-- **Adding a new script requires no `build.py` change.** Discovery is regex plus filesystem: drop the file in `src/shared/scripts/`, cite it from a skill, add it to that skill's *Bundled dependency precheck* list, and rebuild.
 
 **Fatal vs. degrade.** These are two different failures and the skills treat them differently:
 
@@ -177,10 +169,6 @@ Code `1` is reserved for a **script-specific verdict** — an answer the script 
 A reference file that more than one skill needs unchanged has one authored source (issue #560):
 
 - **Source** lives at `src/shared/references/<name>.md` — flat, lowercase-hyphen names, `.md` only. Today: `run-stats.md` and `self-improve.md` (every skill), `practice-packs.md` with the eight `practice-*.md` checklists and `static-checks.md` (issue-resolver, issue-pr-review), `resume-cut-off.md` (issue-analysis, issue-triage, issue-creator, plan-to-issues) and `stage-file.md` (issue-analysis, issue-triage, issue-creator, plan-to-issues).
-- **Discovery is the citation.** A skill gets the file when any of its authored files cites `references/<name>.md`; no other token exists. Add that path to the skill's *Bundled dependency precheck* list.
-- **Emitted** byte-identical to `references/<name>.md` in each citing skill, with no banner and no rewrite.
-- **Closure leaf.** The file is never scanned, so it must carry no rewritable token (a runtime-doc, shared-agent, shared-script or skill token); the build aborts on one.
-- **Collision aborts.** A skill that authors its own `references/<name>.md` under the same name fails the build. `tests/test-consolidated-blocks-248.sh` (T12) also fails when any authored file is byte-identical in two skills.
 
 ## Conventions
 
@@ -198,38 +186,14 @@ A reference file that more than one skill needs unchanged has one authored sourc
 - Rich error format: what went wrong + fix command + docs link
 
 ### Issue Templates
-- Normalization marker: `<!-- idd:normalized v1 -->`
-- Standard sections (SPEC §1.1): Type, Description, Screenshots, Acceptance Criteria, Metadata
 - Reporter's original text preserved in `> Reporter Context` blockquote
 - Confidence markers: `(high confidence)`, `(needs review)`
 
 ### Naming Conventions
 
-All skills that create branches, commits, PRs, or issues follow these conventions. The full standalone reference is at `docs/naming-conventions.md` — skills reference that document directly so the conventions work with any tool, not just Claude.
-
-#### Branch Names
-
-Format: `<type>/<issue-number>-<short-description>`
-
-- **Lowercase only**, words separated by **hyphens** (never spaces or underscores)
-- Always include the **issue number** for traceability
-- Keep the description **short and readable** (under 50 characters total)
-- Type prefix matches the issue type:
-
-| Type prefix | When to use | Example |
-|-------------|-------------|---------|
-| `fix/` | Bug fixes | `fix/42-mobile-auth-redirect` |
-| `feat/` | New features | `feat/15-dark-mode-toggle` |
-| `refactor/` | Improvements, tech debt | `refactor/8-cleanup-auth-module` |
-| `docs/` | Documentation changes | `docs/23-update-api-reference` |
-| `test/` | Test additions/fixes | `test/31-add-auth-unit-tests` |
-| `chore/` | Maintenance, deps | `chore/50-update-dependencies` |
-
-The `short-description` is derived from the issue title: lowercase, spaces → hyphens, non-alphanumeric removed, truncated to keep total branch name under 50 chars.
+Skills that create branches, commits, PRs or issues follow `docs/naming-conventions.md`; `src/shared/scripts/gi-branch.py` and `scripts/idd-lint.py` enforce the branch, commit and PR formats.
 
 #### Commit Messages
-
-Format: `<type>(<scope>): <description> (#<issue-number>)`
 
 Follow **Conventional Commits**:
 
@@ -242,13 +206,9 @@ Follow **Conventional Commits**:
 | `test` | Tests only | `test(auth): add login flow unit tests (#31)` |
 | `chore` | Maintenance | `chore(deps): update express to v5 (#50)` |
 
-- Scope is optional but recommended (module or component name)
 - Description in **imperative mood**, lowercase, no period
-- Always reference the issue number in parentheses at the end
 
 #### Pull Request Titles
-
-Format: `<type>(<scope>): <description> (#<issue-number>)`
 
 Same convention as commit messages. PR titles should read as a summary of what the PR accomplishes. Include `Closes #N` on the first line of the PR body (not in the title).
 
@@ -266,12 +226,10 @@ Examples:
 
 ### Configuration
 - `.idd.yml` loaded ONCE at skill start, not re-read at each step
-- Zero-config: all defaults applied when no config file exists
 - First-run hint: `○ First run — using default config. Run /init-idd to customize.`
 
 ### Skills
 - Each skill follows the skill-creator standard (frontmatter with name/description, progressive disclosure)
-- Each skill has its own `references/error-messages.md`
 - Shared agents live in `src/shared/agents/` — skills reference them by path, not by external agent types
 - Shared scripts live in `src/shared/scripts/` — skills reference them by the bare `shared/scripts/<name>.py` token and run the bundled copy as `python3 references/scripts/<name>.py`, always with a documented prose fallback (see *Scripts placement rule*)
 - All subagents use the default general-purpose agent (no `subagent_type` parameter)

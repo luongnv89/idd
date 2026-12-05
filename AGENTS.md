@@ -2,15 +2,17 @@
 
 ## Project Overview
 
-IDD Stack implements Issue-Driven Development (IDD) — a methodology where GitHub issues are the single source of truth for all development work. The product is a set of Codex skills that create, normalize, resolve, and triage GitHub issues.
+IDD Stack implements Issue-Driven Development (IDD): GitHub issues are the single source of truth for all development work. The product is a set of Codex skills that create, normalize, resolve, and triage GitHub issues.
 
 ## Core Values
 
-`docs/VALUES.md` is the checklist every skill, shared agent, shared script and runtime doc is held to: token efficiency, verification of work, simplicity, trustworthiness, and the properties that support them. Read it before changing any of those files. A change must not weaken a checked item, and the values themselves change only on the maintainer's explicit request — stop and ask instead of trading one away.
+`docs/VALUES.md` is the checklist every skill, shared agent, shared script and runtime doc is held to; read it before changing any of them.
+Never weaken a checked item; the values change only on the maintainer's explicit request — stop and ask instead of trading one away.
 
 ## Architecture
 
-This is a **prompt-first** project. Almost all of it is prose: each skill is a self-contained Codex skill (SKILL.md + references/ + templates/) that instructs the agent how to perform a task, and there is no application runtime. The one exception is `src/shared/scripts/` — small, stdlib-only Python helpers that skills shell out to for the few jobs where determinism beats prose. Every one of them is optional at run time: the skill prose that invokes a script also documents the manual procedure, so a skill still works where the script cannot run. Shared agents live in `src/shared/agents/` and are referenced by multiple skills. All authored skill sources live under `src/`. Per issue #81, all documentation — both runtime docs consumed by skills and human-only project docs — lives in a single top-level `docs/` tree.
+A **prompt-first** project: each skill is self-contained Codex skill prose (SKILL.md + references/ + templates/) with no application runtime; sources live under `src/`, shared agents in `src/shared/agents/`.
+The exception, `src/shared/scripts/`, holds optional stdlib-only Python helpers whose skill prose also documents the manual fallback. All docs live in one top-level `docs/` tree.
 
 ```
 src/
@@ -92,10 +94,6 @@ src/
 │       ├── SKILL.source.md
 │       └── references/
 │
-├── plugin/
-│   └── plugin.json         # Claude Code plugin manifest source (issue #492);
-│                           #   build emits skills/.claude-plugin/plugin.json
-│
 docs/                              # All documentation — single tree (issue #81)
 ├── config-schema.md               # ↓ Runtime docs (skills reference these via
 ├── run-log-schema.md              #   bare `docs/X.md` tokens; build.py
@@ -118,10 +116,6 @@ docs/                              # All documentation — single tree (issue #8
 ├── decisions/                     #   repo's main branch only)
 ├── experiments/                   #
 └── release-notes/                 # ↑
-
-.claude-plugin/                    # Claude Code marketplace (issues #469, #492)
-└── marketplace.json               #   lists `idd`: git-subdir source, plugin root skills/,
-                                   #   pinned to the release tag (ref vX.Y.Z)
 ```
 
 ### Docs placement rule
@@ -135,21 +129,13 @@ When in doubt: if a skill source needs to read it at runtime, it is a runtime do
 
 ### Scripts placement rule
 
-Shared executable helpers are a third closure kind alongside agents and runtime docs (issue #251):
-
-- **Source** lives at `src/shared/scripts/<name>.py` — stdlib-only, committed mode `0755`, invoked as `python3 references/scripts/<name>.py` (never `./references/scripts/<name>.py`; zip/tar installs drop the exec bit).
 - **Emitted** byte-identical to each skill's `references/scripts/<name>.py` by `scripts/build.py`, which discovers the bare `shared/scripts/<name>.py` token in skill prose.
 - **Never hand-edit `skills/` output** — edit sources under `src/`, then rebuild with `bash scripts/build.sh --out <tmp-dir> --quiet`.
 
 ### Shared references placement rule
 
-A reference file that more than one skill needs unchanged has one authored source (issue #560):
-
 - **Source** lives at `src/shared/references/<name>.md` — flat, lowercase-hyphen names, `.md` only. Today: `run-stats.md` and `self-improve.md` (every skill), and `practice-packs.md` with the eight `practice-*.md` checklists (issue-resolver, issue-pr-review).
 - **Discovery is the citation.** A skill gets the file when any of its authored files cites `references/<name>.md`; no other token exists. Add that path to the skill's *Bundled dependency precheck* list.
-- **Emitted** byte-identical to `references/<name>.md` in each citing skill, with no banner and no rewrite.
-- **Closure leaf.** The file is never scanned, so it must carry no rewritable token (a runtime-doc, shared-agent, shared-script or skill token); the build aborts on one.
-- **Collision aborts.** A skill that authors its own `references/<name>.md` under the same name fails the build. `tests/test-consolidated-blocks-248.sh` (T12) also fails when any authored file is byte-identical in two skills.
 
 ## Conventions
 
@@ -167,14 +153,13 @@ A reference file that more than one skill needs unchanged has one authored sourc
 - Rich error format: what went wrong + fix command + docs link
 
 ### Issue Templates
-- Normalization marker: `<!-- idd:normalized v1 -->`
 - Standard sections (SPEC §1.1): Type, Description, Screenshots, Acceptance Criteria, Metadata
 - Reporter's original text preserved in `> Reporter Context` blockquote
 - Confidence markers: `(high confidence)`, `(needs review)`
 
 ### Naming Conventions
 
-All skills that create branches, commits, PRs, or issues follow these conventions. The full standalone reference is at `docs/naming-conventions.md` — skills reference that document directly so the conventions work with any tool, not just Codex.
+All skills that create branches, commits, PRs, or issues follow these conventions; the full reference is `docs/naming-conventions.md`.
 
 #### Branch Names
 
@@ -194,11 +179,7 @@ Format: `<type>/<issue-number>-<short-description>`
 | `test/` | Test additions/fixes | `test/31-add-auth-unit-tests` |
 | `chore/` | Maintenance, deps | `chore/50-update-dependencies` |
 
-The `short-description` is derived from the issue title: lowercase, spaces → hyphens, non-alphanumeric removed, truncated to keep total branch name under 50 chars.
-
 #### Commit Messages
-
-Format: `<type>(<scope>): <description> (#<issue-number>)`
 
 Follow **Conventional Commits**:
 
@@ -213,22 +194,16 @@ Follow **Conventional Commits**:
 
 - Scope is optional but recommended (module or component name)
 - Description in **imperative mood**, lowercase, no period
-- Always reference the issue number in parentheses at the end
 
 #### Pull Request Titles
 
-Format: `<type>(<scope>): <description> (#<issue-number>)`
-
 Same convention as commit messages. PR titles should read as a summary of what the PR accomplishes. Include `Closes #N` on the first line of the PR body (not in the title).
 
-Examples:
-- `fix(auth): resolve mobile redirect loop (#42)`
-- `feat(settings): add dark mode toggle (#15)`
-- `refactor(db): extract connection pool logic (#8)`
+Examples: `fix(auth): resolve mobile redirect loop (#42)`, `feat(settings): add dark mode toggle (#15)`, `refactor(db): extract connection pool logic (#8)`
 
 #### Issue Titles
 
-- Use **imperative mood** (like a command): "Fix login crash on mobile" not "Login is crashing"
+- Use **imperative mood**: "Fix login crash on mobile", not "Login is crashing"
 - Keep titles **concise, descriptive, and actionable**
 - Optional type prefix for clarity: "Bug: ...", "Feature: ...", "Enhancement: ..."
 - Include context when helpful: "Bug: App crashes when clicking login on iOS"
@@ -241,7 +216,6 @@ Examples:
 
 ### Skills
 - Each skill follows the skill-creator standard (frontmatter with name/description, progressive disclosure)
-- Each skill has its own `references/error-messages.md`
 - Shared agents live in `src/shared/agents/` — skills reference them by path, not by external agent types
 - All subagents use the default general-purpose agent (no `subagent_type` parameter)
 - In auto-pilot mode, all agents/skills run autonomously without user prompts
@@ -249,7 +223,7 @@ Examples:
 
 ### Writing skill text
 
-These rules cover every file a skill reads at run time: `src/skills/`, `src/internal-skills/`, `src/shared/` and the bundled runtime docs. The agent reading them sees only the current bundle, so the text has to be true and self-contained there.
+These rules cover every file a skill reads at run time (`src/skills/`, `src/internal-skills/`, `src/shared/`, bundled runtime docs). The agent sees only the current bundle, so the text must be true and self-contained there.
 
 - **State the rule and its reason, not its history.** The runtime agent cannot open an issue or a PR, so a ticket or acceptance-criterion number never stands in for a reason or a name: write "the traceability hard-block", not "the #36 hard-block", and drop "(issue #256)", "satisfies acceptance criterion 5" or "reduced from 10". Ticket numbers belong in commit messages, tests, `docs/decisions/` and this file.
 - **Describe current behaviour as the only behaviour.** "Today's pipeline", "as before", "unchanged", "now also", "the original path", "no new config key is introduced", or calling a shipped default "legacy" all compare against a version the agent never saw, and it may go looking for the phantom alternative. Say what happens: "the full pipeline", "`false` skips the check". `legacy` stays right for the pre-rename config, marker and directory names and for `autopilot.auto_merge`: those compatibility paths still run.
