@@ -306,12 +306,7 @@ With `triage.include_closed` true, run that `gh` command with `--state closed` a
   To analyze more: /issue-triage --limit {N}
 ```
 
-With `--limit N`, use N instead of 100. **Empty state**: with no open issues, output the message from `references/error-messages.md` and stop:
-
-```
-○ No open issues found. Nothing to triage!
-  Create issues with /issue-creator to get started.
-```
+With `--limit N`, use N instead of 100. **Empty state**: with no open issues, output the *No open issues* message from `references/error-messages.md` and stop.
 
 Progress output:
 
