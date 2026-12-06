@@ -42,6 +42,13 @@ flow, or a row's median is neither an integer nor `no data`.
 
 Newest first.
 
+## v0.31.0
+
+| Flow | Median tokens | Samples | Source |
+|------|--------------:|--------:|--------|
+| `issue-resolver` | no data | 0 | `idd-lint stats --no-github` on 2026-12-06: 0 of 10 run-log rows carry `tokens` |
+| `auto-pilot` | no data | 0 | `idd-lint stats --no-github` on 2026-12-06: 0 of 60 run-log rows carry `tokens` |
+
 ## v0.30.0
 
 | Flow | Median tokens | Samples | Source |

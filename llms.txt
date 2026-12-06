@@ -15,7 +15,7 @@
 - [`/issue-creator`](https://luongnv.com/idd/docs.html#issue-creator): Create, normalize, or batch-create structured GitHub issues.
 - [`/plan-to-issues`](https://luongnv.com/idd/docs.html#plan-to-issues): Turn a phased plan file or a conversation into labelled issues under one tracking epic.
 - [`/issue-analysis`](https://luongnv.com/idd/docs.html#issue-analysis): Analyze one issue for root cause, affected files, implementation options, complexity, and risk.
-- [`/issue-triage`](https://luongnv.com/idd/docs.html#issue-triage): Prioritize the backlog, detect dependencies, and find already-fixed signals.
+- [`/issue-triage`](https://luongnv.com/idd/docs.html#issue-triage): Prioritize the backlog, place each issue on an important/urgent matrix, detect dependencies, and find already-fixed signals.
 - [`/issue-resolver`](https://luongnv.com/idd/docs.html#issue-resolver): Resolve one GitHub issue into an atomic pull request.
 - [`/issue-pr-review`](https://luongnv.com/idd/docs.html#issue-pr-review): Review a pull request, fix issues, test, and check CI.
 - [`/auto-pilot`](https://luongnv.com/idd/docs.html#auto-pilot): Run the autonomous triage → resolve → review → merge loop.

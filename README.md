@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://luongnv.com/idd/"><img src="https://img.shields.io/badge/website-luongnv.com%2Fidd-00FF41.svg?labelColor=0A0A0A" alt="Website"></a>
-  <a href="https://github.com/luongnv89/idd/releases/latest"><img src="https://img.shields.io/badge/version-0.30.0-blue.svg" alt="Version 0.30.0"></a>
+  <a href="https://github.com/luongnv89/idd/releases/latest"><img src="https://img.shields.io/badge/version-0.31.0-blue.svg" alt="Version 0.31.0"></a>
   <a href="https://github.com/luongnv89/idd/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="MIT License"></a>
   <a href="https://github.com/luongnv89/idd"><img src="https://img.shields.io/badge/commands-8-blue.svg" alt="8 commands"></a>
   <a href="https://github.com/luongnv89/idd/blob/main/CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs Welcome"></a>
@@ -65,7 +65,7 @@ graph TD
 | `/plan-to-issues` | Turn a phased plan file — or a conversation about what to build — into labelled issues under one tracking epic, each mapped to its source task; bodies written by `/issue-creator` | high |
 | `/issue-analysis N` | Root cause, git history, implementation options, complexity and risk | high |
 | `/issue-resolver N` | 6-step pipeline: preflight, research, plan, implement, QA, deliver PR with `Closes #N` | max |
-| `/issue-triage` | Dependency graph, stale detection, already-fixed detection via commit/PR scanning, priority and execution order | medium |
+| `/issue-triage` | Dependency graph, stale detection, already-fixed detection via commit/PR scanning, priority, important/urgent quadrant and execution order | medium |
 | `/init-idd` | Auto-detect language/framework/test runner, generate `.idd.yml` | low |
 | `/auto-pilot` | Triage → resolve → review → merge loop. Balanced-by-default merge modes (`conservative`/`balanced`/`aggressive`), explicit issue lists for targeted runs, and a dependency-aware merge gate (`Depends on #N` / `Blocked by #N`) | max |
 | `/issue-pr-review` | Review PR end-to-end: script pre-pass (lint/format/test auto-fix), per-criterion AC verification, five-dimension scoring (correctness, acceptance_criteria, traceability, maintainability, safety), reuses reviewer/fixer agents across cycles | high |
@@ -313,7 +313,7 @@ Don't have `asm`? `npm install -g agent-skill-manager`.
 
 #### Alternative — Claude Code plugin
 
-Claude Code users can install the same eight skills as one plugin. This repo is its own plugin marketplace, and the marketplace pins the plugin to the latest tagged release. A plugin install fetches only that release's `skills/` folder (about 4.0 MB at v0.30.0), not the rest of the repository:
+Claude Code users can install the same eight skills as one plugin. This repo is its own plugin marketplace, and the marketplace pins the plugin to the latest tagged release. A plugin install fetches only that release's `skills/` folder (about 4.0 MB at v0.31.0), not the rest of the repository:
 
 ```bash
 claude plugin marketplace add luongnv89/idd   # register the marketplace (once)
@@ -562,7 +562,7 @@ Before it builds, the resolver reads the issue's plan comment: a current plan po
 
 ### /issue-triage -- Triage the Backlog
 
-Dependency detection via codebase scanning, topological sort for execution order, parallelizable issue identification, stale issue detection (>14 days), already-fixed detection (scans commit history and merged PRs with confidence levels), priority suggestions.
+Dependency detection via codebase scanning, topological sort for execution order, parallelizable issue identification, stale issue detection (>14 days), already-fixed detection (scans commit history and merged PRs with confidence levels), priority suggestions, and an important/urgent quadrant for every issue (do first, schedule, delegate, later) shown beside the P1/P2/P3 priority.
 
 `/issue-triage --route [N…]` answers six fixed closed questions per issue (scope, clarity, criteria, duplicate, size, injection) and routes each one to `agent-ready`, `needs-human`, `needs-info` or `duplicate`, printing one JSON verdict line per issue. Issue text is treated as untrusted data, so text that tries to instruct an AI agent routes to `needs-human`. It writes nothing to GitHub by default; `triage.route.label` and `triage.route.comment` opt into a `route:` label and a comment, and `/auto-pilot` skips issues labelled `route:needs-human`, `route:needs-info` or `route:duplicate`.
 

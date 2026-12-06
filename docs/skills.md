@@ -139,7 +139,7 @@ Performs deep analysis for one GitHub issue and persists the result to `.idd/ana
 
 ## `/issue-triage`
 
-Analyzes the open issue backlog for priority, dependencies, parallelizable work, stale issues, and already-fixed signals. Results are cached in `.idd/triage.json`.
+Analyzes the open issue backlog for priority, important/urgent quadrant, dependencies, parallelizable work, stale issues, and already-fixed signals. Results are cached in `.idd/triage.json`.
 
 ### Input options
 

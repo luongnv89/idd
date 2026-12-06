@@ -968,7 +968,7 @@
           <a class="btn btn-ghost" href="https://github.com/luongnv89/idd">View the source on GitHub</a>
         </div>
         <div class="hero-trust">
-          <span><span class="ok">✓</span> Latest release <a href="https://github.com/luongnv89/idd/releases/latest" id="latest-release">v0.30.0</a></span>
+          <span><span class="ok">✓</span> Latest release <a href="https://github.com/luongnv89/idd/releases/latest" id="latest-release">v0.31.0</a></span>
           <span id="github-stars" hidden><span class="ok">★</span> <span id="github-stars-count"></span> GitHub stars</span>
           <span><span class="ok">✓</span> Zero config</span>
           <span><span class="ok">✓</span> Plain GitHub markdown, no lock-in</span>
@@ -1070,7 +1070,7 @@
         <div class="feat-card reveal" style="--i:2">
           <span class="feat-cmd">/issue-triage</span>
           <h3>A backlog with an order</h3>
-          <p>Maps dependencies, flags stale issues and ones already fixed by a commit or PR, and proposes an execution order, including work that can run in parallel.</p>
+          <p>Maps dependencies, flags stale issues and ones already fixed by a commit or PR, sorts each issue into do first, schedule, delegate, or later, and proposes an execution order, including work that can run in parallel.</p>
         </div>
         <div class="feat-card reveal" style="--i:3">
           <span class="feat-cmd">/auto-pilot</span>
@@ -1211,7 +1211,7 @@
         <div class="feat-card reveal"><span class="feat-cmd">/issue-creator</span><p style="margin-top:2px">Classify, size (XS–XL), and write acceptance criteria. Also suggests a model and thinking level for the job, from CursorBench (a public coding-agent benchmark).</p></div>
         <div class="feat-card reveal"><span class="feat-cmd">/issue-analysis N</span><p style="margin-top:2px">Root cause, git history, implementation options, complexity, and risk, saved to <code>.idd/</code>. Add <code>--plan</code> to post the recommended option on the issue as a plan comment.</p></div>
         <div class="feat-card reveal"><span class="feat-cmd">/issue-resolver N</span><p style="margin-top:2px">Preflight, research, plan, implement, and QA, then a PR with <code>Closes #N</code> that states how it was verified, after your own lint, format, and type checks pass. A killed run picks up where it stopped with <code>--resume</code>. It can wait for you to approve its plan, and an <code>agent:working</code> label marks the issue while it works.</p></div>
-        <div class="feat-card reveal"><span class="feat-cmd">/issue-triage</span><p style="margin-top:2px">Dependency graph, stale and already-fixed detection, priority, and an execution order. <code>--route</code> sorts each issue into agent-ready, needs a person, needs info, or duplicate.</p></div>
+        <div class="feat-card reveal"><span class="feat-cmd">/issue-triage</span><p style="margin-top:2px">Dependency graph, stale and already-fixed detection, priority, an important/urgent matrix (do first, schedule, delegate, later), and an execution order. <code>--route</code> sorts each issue into agent-ready, needs a person, needs info, or duplicate.</p></div>
         <div class="feat-card reveal"><span class="feat-cmd">/issue-pr-review</span><p style="margin-top:2px">Lint and test pre-pass, a check per acceptance criterion, five-dimension scoring, and fix cycles. Merges only when you turn on <code>review.auto_merge</code>, with your merge method. Its rules come from the default branch, so a PR cannot relax them, and a PR that changes test, lint, type-check, or coverage settings gets the full review and never merges unattended. A killed review picks up where it stopped with <code>--resume</code>, and <code>--revert</code> undoes a merged PR.</p></div>
         <div class="feat-card reveal"><span class="feat-cmd">/auto-pilot</span><p style="margin-top:2px">Triage, resolve, review, and merge across the backlog in <code>conservative</code>, <code>balanced</code> (default), or <code>aggressive</code> mode. <code>--stats</code> shows how merged runs held up.</p></div>
         <div class="feat-card reveal"><span class="feat-cmd">/init-idd</span><p style="margin-top:2px">Detect your language, framework, and test runner, write a tuned <code>.idd.yml</code>, and print a starter verification recipe.</p></div>
