@@ -145,7 +145,7 @@ Every empty state has warmth and a next action:
 
 | Scenario | Output |
 |----------|--------|
-| No open issues (triage) | `○ No open issues found. Nothing to triage!` |
+| No open issues (triage) | `○ No open issues found. Nothing to triage! Create issues with /issue-creator to get started.` |
 | Already normalized | `✓ Issue #42 is already normalized (v1, 2026-03-15). No changes needed.` |
 | Issue not found | `✗ Issue #42 not found\n\n  To fix: gh issue list --json number,title\n  Check: is this the right repository?` |
 
