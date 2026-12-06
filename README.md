@@ -586,9 +586,9 @@ Merge modes (configured under `autopilot.mode` in `.idd.yml`):
 |------|----------|-----------------------------------|
 | `conservative` | leave open | leave open + create follow-up issue |
 | `balanced` (default) | merge | leave open + create follow-up issue |
+| `aggressive` | merge | merge + create follow-up issue (requires `merge_partial: true`) |
 
 `autopilot.max_open_prs` (default `0`, no cap) stops the loop cleanly, with result `LIMIT REACHED`, once that many pull requests on IDD branches are open, so the review queue never outgrows the people reviewing it.
-| `aggressive` | merge | merge + create follow-up issue (requires `merge_partial: true`) |
 
 ### /idd-doctor -- Read-Only Health Check
 
