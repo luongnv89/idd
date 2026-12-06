@@ -161,7 +161,7 @@ When in doubt: if a skill source needs to read it at runtime, it is a runtime do
 - Table characters: `│ ─ ┼`
 - Two-space indent for content under headers
 - URLs always on their own line
-- Error format: `docs/terminal-style.md` → *Error Format*, checked on every error catalog by `tests/test-agent-text-rules.sh` (T8)
+- Error format: `docs/terminal-style.md` → *Error Format*, checked on every fenced `✗` block under `src/` by `tests/test-agent-text-rules.sh` (T8)
 
 ### Issue Templates
 - Standard sections (SPEC §1.1): Type, Description, Screenshots, Acceptance Criteria, the optional Constraints, Metadata

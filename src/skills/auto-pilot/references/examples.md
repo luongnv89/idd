@@ -480,6 +480,7 @@ carries on — record-and-continue, never a stop:
 
   Test suite fails on an unrelated fixture the resolver cannot repair
   Outcome: failed
+  To fix:  resolve interactively with /issue-resolver 61
 
 ⚠ #61 quarantined after 3 consecutive failed runs
   Label:  auto-pilot-quarantined — remove it to let /auto-pilot try again
