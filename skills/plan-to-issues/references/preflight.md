@@ -122,8 +122,8 @@ phase batch, the Phase 6 verify) at `ceil(items / 100)` pages each.
 ```text
 ✗ {nameWithOwner} cannot accept issues ({reason})
 
-  reason = "issues are disabled" → enable them: Settings → General → Features → Issues
-  reason = "the repository is archived" → unarchive it: Settings → General → Danger Zone
+  To fix:  reason = "issues are disabled" → enable them: Settings → General → Features → Issues
+           reason = "the repository is archived" → unarchive it: Settings → General → Danger Zone
 
   Nothing was created.
 ```
