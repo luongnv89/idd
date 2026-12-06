@@ -292,6 +292,7 @@ For `large_scope` or `max_commits_exceeded`, append
 
   {failure_reason}
   Outcome: failed
+  To fix:  resolve interactively with /issue-resolver {issue_number}
 ```
 
 **Autonomous behavior:** Log the failure as outcome `failed`, add the issue to the skip list, and continue to the next issue. Failed issues can always be retried later — stopping the entire loop wastes time on issues that might succeed.

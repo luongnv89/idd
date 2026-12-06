@@ -11,7 +11,8 @@
 #   T6  every skill whose sources cite gi-config.py prints the exact first-run
 #       hint in its SKILL.source.md;
 #   T7  every data-reading gh call in a fenced block under src/ carries --json;
-#   T8  every ✗ block in a references/error-messages.md carries a To fix: line.
+#   T8  every fenced ✗ block under src/ carries a To fix: line (inline ✗ rows
+#       inside a fence whose first non-blank line does not start with ✗ are exempt).
 #
 # Usage: bash tests/test-agent-text-rules.sh
 # Returns: exit 0 if all checks pass, exit 1 on failure
@@ -204,18 +205,18 @@ else
   echo "$bad" | sed 's/^/      /'
 fi
 
-# ── T8: every catalog error block carries a To fix: line ──────────────────
+# ── T8: every fenced ✗ block under src/ carries a To fix: line ────────────
 # docs/terminal-style.md (Error Format): a ✗ block states what went wrong and
 # a To fix: line; a Docs: line is optional and appears only when a page
 # explains the error. A block is a fenced block whose first non-blank line
-# starts with ✗.
+# starts with ✗. Per-line ✗ rows inside another fence (e.g. a validation list
+# or batch summary starting with ●, ◆, or ⚠) are exempt by this rule.
 out="$(python3 - "$ROOT" <<'PY'
 import glob, re, sys
 root = sys.argv[1]
 FENCE = re.compile(r"\s*(```+|~~~+)")
 CLOSE = re.compile(r"\s*(```+|~~~+)\s*$")
-files = sorted(glob.glob(root + "/src/skills/*/references/error-messages.md")
-               + glob.glob(root + "/src/internal-skills/*/references/error-messages.md"))
+files = sorted(glob.glob(root + "/src/**/*.md", recursive=True))
 blocks, bad = 0, []
 for f in files:
     fence, start, body = None, 0, []
@@ -239,7 +240,7 @@ PY
 count="$(echo "$out" | head -1)"
 bad="$(echo "$out" | tail -n +2)"
 if [ -z "$bad" ] && [ "${count:-0}" -gt 0 ]; then
-  pass "T8: all $count ✗ blocks in the error catalogs carry a To fix: line"
+  pass "T8: all $count fenced ✗ blocks under src/ carry a To fix: line"
 else
   fail "T8: ✗ block without a To fix: line (docs/terminal-style.md, Error Format):"
   echo "$bad" | sed 's/^/      /'
