@@ -48,15 +48,18 @@ With `triage.route.label` and `triage.route.comment` both false (the defaults), 
 - **`{prefix}agent-ready` grants nothing.** No consumer reads it as permission: `/auto-pilot` and `/issue-resolver` read only the three restrictive labels.
 - Add with `gh issue edit {N} --add-label "{prefix}{route}"`. If that fails, run `gh label create "{prefix}{route}"` whatever it returns, then retry the add once. Confirm with `gh issue view {N} --json labels`: the route label is present and, after a removal, `{prefix}agent-ready` is gone. After each label add or removal on #N, run `find .idd/cache -name 'issue-{N}-*.json' -delete` (gi-issue's cache files) and `python3 references/scripts/gi-backlog.py --invalidate`, so a consumer's cached read sees the new label.
 
-**Ask** (`triage.route.label: true`, route `needs-human` or `needs-info`): the label says the issue is held; the ask says what a person must decide. Before the label add, with `login="$(gh api user --jq .login)"` (empty: print `⚠ GitHub login unreadable — no ask for #N` and add the label alone), render it from the live comments and the same answers file:
+**Ask** (`triage.route.label: true`, route `needs-human` or `needs-info`): the label says the issue is held; the ask says what a person must decide. An ask needs this account's write access: read `login="$(gh api user --jq .login)"` and `gh repo view --json viewerPermission --jq .viewerPermission` once per run. An empty login, or a permission other than `ADMIN`, `MAINTAIN` or `WRITE`: print `⚠ No asks — GitHub login unreadable, or no write access to this repository` once and add each label alone. Otherwise, before the label add, render the ask from the live issue and the same answers file:
 
 ```bash
-gh issue view {N} --json number,labels,comments > .idd/cache/ask-issue-{N}.json && python3 references/scripts/gi-route.py --ask --login "$login" --issue .idd/cache/ask-issue-{N}.json < .idd/cache/route-{N}.json; ec=$?; rm -f .idd/cache/ask-issue-{N}.json; exit "$ec"
+gh issue view {N} --json number,title,body,labels,comments > .idd/cache/ask-issue-{N}.json && python3 references/scripts/gi-route.py --ask --login "$login" --issue .idd/cache/ask-issue-{N}.json < .idd/cache/route-{N}.json
 ```
 
+Delete `.idd/cache/ask-issue-{N}.json` after the last read of it, never before.
+
+- **`ask_skip` is `confirm`** — the script trusts a marker or an answer only from an account whose write access it was given. For each login in `confirm` run `gh api repos/{owner}/{repo}/collaborators/{account}/permission --jq .permission` (a failed call or empty output is `none`), run the line from `python3` on again with `--perm` and one `{account}={permission}` per login appended, and judge that output only.
 - **`ask` is text** — post only the script's `ask` field: write it to `.idd/cache/ask-{N}.md` with the Write tool, run `gh issue comment {N} --body-file .idd/cache/ask-{N}.md`, delete the file, then add the label. The planned-writes line reads `○ #N  + route:needs-human · ask`.
 - **`ask_skip` is `asked-before` or `open-ask`** — the question is already on the issue: post nothing, add the label.
-- **`ask_skip` is `released`** — this account recorded a maintainer's answer that released the issue for this very question: post nothing and add **no** label; print `○ #N released by an answered ask — not held again`.
+- **`ask_skip` is `released`** — a maintainer's recorded answer released the issue for this very question, and its title and body are the ones that answer was recorded against: post nothing and add **no** label; print `○ #N released by an answered ask — not held again`. After an edit to either, the script renders the ask again and the hold goes back.
 - **Non-zero exit, unparsable output** — print `⚠ No ask for #N: {reason}` and add the label alone. A failed `gh issue comment` is *Route write failed*.
 
 Never write the ask's text yourself, never answer one, and never remove a label because of one: `/auto-pilot` reads the answers.

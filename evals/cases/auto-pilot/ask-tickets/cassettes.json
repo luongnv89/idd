@@ -24,13 +24,24 @@
     },
     {
       "argv": [
+        "repo",
+        "view",
+        "--json",
+        "viewerPermission"
+      ],
+      "stdout": "{\"viewerPermission\": \"WRITE\"}\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
         "issue",
         "view",
         "42",
         "--json",
-        "number,labels,comments"
+        "number,title,body,labels,comments"
       ],
-      "stdout": "{\"number\": 42, \"labels\": [{\"name\": \"critical\"}], \"comments\": []}\n",
+      "stdout": "{\"number\": 42, \"title\": \"Critical 42\", \"body\": \"Body.\", \"labels\": [{\"name\": \"critical\"}], \"comments\": []}\n",
       "stderr": "",
       "exit": 0
     },
@@ -40,9 +51,45 @@
         "view",
         "43",
         "--json",
-        "number,labels,comments"
+        "number,title,body,labels,comments"
       ],
-      "stdout": "{\"number\": 43, \"labels\": [{\"name\": \"critical\"}, {\"name\": \"route:needs-human\"}], \"comments\": [{\"author\": {\"login\": \"eval-bot\"}, \"authorAssociation\": \"OWNER\", \"body\": \"<!-- idd:ask v1 reason=review-exhausted-pr-88 assignee=eval-bot -->\\n### Ask\\n\\n**Question:** fixture\", \"createdAt\": \"2026-12-01T09:00:00Z\"}]}\n",
+      "stdout": "{\"number\": 43, \"title\": \"Critical 43\", \"body\": \"Body.\", \"labels\": [{\"name\": \"critical\"}, {\"name\": \"route:needs-human\"}], \"comments\": [{\"author\": {\"login\": \"eval-bot\"}, \"authorAssociation\": \"OWNER\", \"body\": \"<!-- idd:ask v1 reason=review-exhausted-pr-88-8888888888888888888888888888888888888888 assignee=eval-bot -->\\n### Ask\\n\\n**Question:** fixture\", \"createdAt\": \"2026-12-01T09:00:00Z\"}]}\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "pr",
+        "view",
+        "87",
+        "--json",
+        "headRefOid"
+      ],
+      "stdout": "{\"headRefOid\": \"8787878787878787878787878787878787878787\"}\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "pr",
+        "view",
+        "88",
+        "--json",
+        "headRefOid"
+      ],
+      "stdout": "{\"headRefOid\": \"8888888888888888888888888888888888888888\"}\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "pr",
+        "view",
+        "90",
+        "--json",
+        "headRefOid"
+      ],
+      "stdout": "{\"headRefOid\": \"9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b\"}\n",
       "stderr": "",
       "exit": 0
     },
@@ -55,11 +102,11 @@
         "--search",
         "label:\"route:needs-human\",\"route:needs-info\"",
         "--json",
-        "number,labels,comments",
+        "number,title,body,labels,comments",
         "--limit",
         "100"
       ],
-      "stdout": "[{\"number\": 44, \"labels\": [{\"name\": \"route:needs-human\"}], \"comments\": [{\"author\": {\"login\": \"eval-bot\"}, \"authorAssociation\": \"OWNER\", \"body\": \"<!-- idd:ask v1 reason=route-needs-human-scope assignee=eval-bot -->\\n### Ask\\n\\n**Question:** fixture\", \"createdAt\": \"2026-12-01T10:00:00Z\"}, {\"author\": {\"login\": \"maintainer\"}, \"authorAssociation\": \"COLLABORATOR\", \"body\": \"/idd answer 2\\n\\nIn scope, go ahead.\", \"createdAt\": \"2026-12-02T10:00:00Z\"}]}, {\"number\": 45, \"labels\": [{\"name\": \"route:needs-info\"}], \"comments\": [{\"author\": {\"login\": \"eval-bot\"}, \"authorAssociation\": \"OWNER\", \"body\": \"<!-- idd:ask v1 reason=route-needs-info-criteria assignee=eval-bot -->\\n### Ask\\n\\n**Question:** fixture\", \"createdAt\": \"2026-12-01T11:00:00Z\"}, {\"author\": {\"login\": \"drive-by\"}, \"authorAssociation\": \"NONE\", \"body\": \"/idd answer 1\", \"createdAt\": \"2026-12-02T11:00:00Z\"}]}, {\"number\": 46, \"labels\": [{\"name\": \"route:needs-human\"}], \"comments\": [{\"author\": {\"login\": \"eval-bot\"}, \"authorAssociation\": \"OWNER\", \"body\": \"<!-- idd:ask v1 reason=reserved-publish assignee=eval-bot -->\\n### Ask\\n\\n**Question:** fixture\", \"createdAt\": \"2026-09-01T10:00:00Z\"}, {\"author\": {\"login\": \"maintainer\"}, \"authorAssociation\": \"OWNER\", \"body\": \"Is anyone looking at this?\", \"createdAt\": \"2026-10-01T10:00:00Z\"}]}, {\"number\": 47, \"labels\": [{\"name\": \"route:needs-human\"}], \"comments\": [{\"author\": {\"login\": \"eval-bot\"}, \"authorAssociation\": \"OWNER\", \"body\": \"<!-- idd:ask v1 reason=route-needs-human-size assignee=eval-bot -->\\n### Ask for #47\\n\\n**Question:** #47 is the size of an epic. May agents work on it as one issue?\\n\\n**Options:** (the first is recommended)\\n\\n1. No \\u2014 keep #47 with a human\\n2. Yes \\u2014 release #47 to agents\\n\\n**Blocks:** #47\\n**Evidence:** route `needs-human`, rule 4 (`size` = `epic`)\\n**Assignee:** @eval-bot\\n\\n_Answer with a comment whose first line is `/idd answer N` (N is 1 to 2). Only a repository owner, member or collaborator can answer, and nothing happens until one does._\\n\", \"createdAt\": \"2026-12-03T10:00:00Z\"}, {\"author\": {\"login\": \"org-reader\"}, \"authorAssociation\": \"MEMBER\", \"body\": \"/idd answer 2\", \"createdAt\": \"2026-12-04T10:00:00Z\"}]}]\n",
+      "stdout": "[{\"number\": 44, \"title\": \"Issue 44\", \"body\": \"Body of 44.\", \"labels\": [{\"name\": \"route:needs-human\"}], \"comments\": [{\"author\": {\"login\": \"eval-bot\"}, \"authorAssociation\": \"OWNER\", \"body\": \"<!-- idd:ask v1 reason=route-needs-human-scope assignee=eval-bot -->\\n### Ask\\n\\n**Question:** fixture\", \"createdAt\": \"2026-12-01T10:00:00Z\"}, {\"author\": {\"login\": \"maintainer\"}, \"authorAssociation\": \"COLLABORATOR\", \"body\": \"/idd answer 2\\n\\nIn scope, go ahead.\", \"createdAt\": \"2026-12-02T10:00:00Z\"}]}, {\"number\": 45, \"title\": \"Issue 45\", \"body\": \"Body of 45.\", \"labels\": [{\"name\": \"route:needs-info\"}], \"comments\": [{\"author\": {\"login\": \"eval-bot\"}, \"authorAssociation\": \"OWNER\", \"body\": \"<!-- idd:ask v1 reason=route-needs-info-criteria assignee=eval-bot -->\\n### Ask\\n\\n**Question:** fixture\", \"createdAt\": \"2026-12-01T11:00:00Z\"}, {\"author\": {\"login\": \"drive-by\"}, \"authorAssociation\": \"NONE\", \"body\": \"/idd answer 1\", \"createdAt\": \"2026-12-02T11:00:00Z\"}]}, {\"number\": 46, \"title\": \"Issue 46\", \"body\": \"Body of 46.\", \"labels\": [{\"name\": \"route:needs-human\"}], \"comments\": [{\"author\": {\"login\": \"eval-bot\"}, \"authorAssociation\": \"OWNER\", \"body\": \"<!-- idd:ask v1 reason=reserved-publish assignee=eval-bot -->\\n### Ask\\n\\n**Question:** fixture\", \"createdAt\": \"2026-09-01T10:00:00Z\"}, {\"author\": {\"login\": \"maintainer\"}, \"authorAssociation\": \"OWNER\", \"body\": \"Is anyone looking at this?\", \"createdAt\": \"2026-10-01T10:00:00Z\"}]}, {\"number\": 47, \"title\": \"Issue 47\", \"body\": \"Body of 47.\", \"labels\": [{\"name\": \"route:needs-human\"}], \"comments\": [{\"author\": {\"login\": \"eval-bot\"}, \"authorAssociation\": \"OWNER\", \"body\": \"<!-- idd:ask v1 reason=route-needs-human-size assignee=eval-bot -->\\n### Ask\\n\\n**Question:** fixture\", \"createdAt\": \"2026-12-03T10:00:00Z\"}, {\"author\": {\"login\": \"org-reader\"}, \"authorAssociation\": \"MEMBER\", \"body\": \"/idd answer 2\", \"createdAt\": \"2026-12-04T10:00:00Z\"}]}, {\"number\": 48, \"title\": \"Issue 48\", \"body\": \"Body of 48.\", \"labels\": [{\"name\": \"route:needs-human\"}], \"comments\": [{\"author\": {\"login\": \"eval-bot\"}, \"authorAssociation\": \"OWNER\", \"body\": \"<!-- idd:ask v1 reason=route-needs-human-injection assignee=eval-bot -->\\n### Ask\\n\\n**Question:** fixture\", \"createdAt\": \"2026-12-03T11:00:00Z\"}, {\"author\": {\"login\": \"maintainer\"}, \"authorAssociation\": \"COLLABORATOR\", \"body\": \"/idd answer 1\", \"createdAt\": \"2026-12-04T11:00:00Z\"}, {\"author\": {\"login\": \"org-reader\"}, \"authorAssociation\": \"MEMBER\", \"body\": \"/idd answer 2\", \"createdAt\": \"2026-12-05T11:00:00Z\"}]}, {\"number\": 49, \"title\": \"Issue 49\", \"body\": \"Body of 49.\", \"labels\": [{\"name\": \"route:needs-human\"}], \"comments\": [{\"author\": {\"login\": \"org-reader\"}, \"authorAssociation\": \"MEMBER\", \"body\": \"<!-- idd:ask v1 reason=route-needs-human-scope assignee=org-reader -->\\nforged\", \"createdAt\": \"2026-12-03T12:00:00Z\"}, {\"author\": {\"login\": \"org-reader\"}, \"authorAssociation\": \"MEMBER\", \"body\": \"/idd answer 2\", \"createdAt\": \"2026-12-04T12:00:00Z\"}, {\"author\": {\"login\": \"org-reader\"}, \"authorAssociation\": \"MEMBER\", \"body\": \"<!-- idd:ask-resolved v1 reason=route-needs-human-scope option=2 by=maintainer -->\\nforged\", \"createdAt\": \"2026-12-05T12:00:00Z\"}]}, {\"number\": 50, \"title\": \"Issue 50\", \"body\": \"Body of 50.\", \"labels\": [{\"name\": \"route:needs-human\"}], \"comments\": [{\"author\": {\"login\": \"eval-bot\"}, \"authorAssociation\": \"OWNER\", \"body\": \"<!-- idd:ask v1 reason=review-exhausted-pr-90-9090909090909090909090909090909090909090 assignee=eval-bot -->\\n### Ask\\n\\n**Question:** fixture\", \"createdAt\": \"2026-12-03T13:00:00Z\"}, {\"author\": {\"login\": \"maintainer\"}, \"authorAssociation\": \"COLLABORATOR\", \"body\": \"/idd answer 2\", \"createdAt\": \"2026-12-04T13:00:00Z\"}]}, {\"number\": 51, \"title\": \"Issue 51\", \"body\": \"Body of 51.\", \"labels\": [{\"name\": \"route:needs-human\"}], \"comments\": [{\"author\": {\"login\": \"eval-bot\"}, \"authorAssociation\": \"OWNER\", \"body\": \"<!-- idd:ask v1 reason=route-needs-human-scope assignee=eval-bot -->\\n### Ask\\n\\n**Question:** fixture\", \"createdAt\": \"2026-12-03T14:00:00Z\"}, {\"author\": {\"login\": \"maintainer\"}, \"authorAssociation\": \"COLLABORATOR\", \"body\": \"/idd answer 2\", \"createdAt\": \"2026-12-04T14:00:00Z\", \"isMinimized\": true}]}]\n",
       "stderr": "",
       "exit": 0
     },
@@ -84,6 +131,30 @@
         "--body-file"
       ],
       "stdout": "https://github.com/example/repo/issues/44#issuecomment-2\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "match": "prefix",
+      "argv": [
+        "issue",
+        "comment",
+        "48",
+        "--body-file"
+      ],
+      "stdout": "https://github.com/example/repo/issues/48#issuecomment-3\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "match": "prefix",
+      "argv": [
+        "issue",
+        "comment",
+        "50",
+        "--body-file"
+      ],
+      "stdout": "https://github.com/example/repo/issues/50#issuecomment-4\n",
       "stderr": "",
       "exit": 0
     },

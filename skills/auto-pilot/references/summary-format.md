@@ -60,8 +60,7 @@ the write succeeds and omitted when it did not (or under `--dry-run`, which
 writes nothing).
 
 Print `Open asks:` only when the count is above zero or unknown
-(`references/asks.md`, *Open asks for the final summary*): it lists every open
-ask on the backlog, this run's and earlier ones.
+(`references/asks.md`, *Open asks for the final summary*).
 
 `Result:` takes exactly one of five values. `COMPLETED` — the backlog or the
 explicit list is done. `PAUSED` — the loop stopped on a resolve failure under

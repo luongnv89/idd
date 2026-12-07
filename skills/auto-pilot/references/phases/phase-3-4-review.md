@@ -226,9 +226,9 @@ then clears this issue's progress records as at every outcome.
 
 #### Critical issues: ask, then continue <!-- a:ap-critical-issues -->
 
-If the original issue has any label in `autopilot.critical_labels` (default: `["critical", "priority:critical"]`), the auto-pilot does **not** create a follow-up or merge on its own, and it does **not** stop the loop. An incomplete fix to a critical issue needs a person's judgment, so the loop puts that one question on the issue and moves on:
+If the original issue has any label in `autopilot.critical_labels` (default: `["critical", "priority:critical"]`), the auto-pilot does **not** create a follow-up or merge on its own, and it does **not** stop the loop. It puts that one question on the issue and moves on:
 
-1. Write an ask (`references/asks.md`, *Write an ask*) of kind `review-exhausted` for `#{issue_number}` and PR `#{pr_number}`. It carries the counts only; the findings stay in the review on the PR.
+1. Write an ask (`references/asks.md`, *Write an ask*) of kind `review-exhausted` for `#{issue_number}` and PR `#{pr_number}`. It carries the PR's head and the counts only; the findings stay in the review on the PR.
 2. Print:
 
 ```
@@ -253,8 +253,12 @@ If the original issue has any label in `autopilot.critical_labels` (default: `["
 
 3. Record `left_open`, add the issue to the session skip list and continue to the next eligible issue, with the post-fix-cycle checkpoint above.
 
-Omit the `Pre-existing:` lines when `pre_existing` is `[]`. When *Write an ask* posted nothing, print `○ Ask already on #{issue_number}` (an `ask_skip`) or its `⚠` line in place of the `✓ Ask written` line; the PR is left open either way. The loop never waits for the answer and never reads silence as one.
+Omit the `Pre-existing:` lines when `pre_existing` is `[]`. When *Write an ask* posted nothing, print `○ Ask already on #{issue_number}` (an `ask_skip`) or its `⚠` line in place of the `✓ Ask written` line.
 
-**An iteration that *Collect answers* started for a `merge` answer** (`references/asks.md`) writes no ask: the answer is the decision. It follows the non-critical flow above as `aggressive` with `merge_partial: true` — Step 1's follow-up issue, the four Step 2a gates (Step 5.1c included), Step 2b's guarded merge and the *Step 1.6* update and *Step 5.3* cleanup that merge owes — then records the answer, as `not-done` when a gate or the merge refused. A `keep` or `release` answer merges nothing, so it runs none of this.
+**An iteration that *Collect answers* started for a `merge` answer** (`references/asks.md`) may merge one commit only, the row's `head`:
+
+- **At entry**, when `gh pr view {pr_number} --json headRefOid --jq .headRefOid` does not print `head`: record the answer as `not-done` first, then run this iteration as any other from *Step 3.1*.
+- **Still `head`**: an unresolved review writes no ask: the answer is the decision. Follow the non-critical flow above as `aggressive` with `merge_partial: true` — Step 1's follow-up issue, the four Step 2a gates (Step 5.1c included), Step 2b's guarded merge and the *Step 1.6* update and *Step 5.3* cleanup that merge owes. Step 2b merges only when its `{verified_head}` is `head`; then record the answer.
+- **Any other `{verified_head}`** (the review pushed a fix), or a gate or the merge refused: never merge. Record the answer as `not-done` first, then run the critical step above, which asks again for a new head.
 
 ---

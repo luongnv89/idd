@@ -17,8 +17,7 @@
 - **Balanced-by-default merge modes** — fresh installs auto-merge clean PRs, while PRs with unresolved review issues stay open with follow-up issues. `autopilot.mode` (`conservative` | `balanced` | `aggressive`) controls when the loop is allowed to merge; aggressive partial-merge requires both `mode: aggressive` AND `merge_partial: true`. See SKILL.md *Merge Modes* for the full decision matrix.
 - **Token-optimized review** — script pre-pass auto-fixes lint/format (zero tokens), LLM only reviews critical issues, soft pass skips nits
 - **3-cycle review-fix loop** — with script pre-pass handling mechanical issues, 3 LLM cycles suffice; follow-up issues track anything left
-- **Critical issue guard** — critical issues get human oversight: if the review can't fully resolve them, the loop writes an ask on the issue, leaves the PR open and continues; you answer with `/idd answer N` and the next run acts on it
-- **Ask tickets** — `/auto-pilot --asks` lists the open asks assigned to you, oldest first
+- **Critical issue guard** — critical issues get human oversight: if the review can't fully resolve them, the loop writes an ask on the issue, leaves the PR open and continues; answer with `/idd answer N`, and list your open asks with `/auto-pilot --asks`
 - **Zero-confirmation autonomy** — makes all non-critical decisions automatically (within the configured mode), only asks for genuinely irreversible actions
 - **Smart batching** — analyzes related issues and batch-resolves them in a single PR to save iterations
 - **Self-healing** — auto-stashes dirty trees, auto-switches branches, auto-recovers from sync conflicts

@@ -630,10 +630,17 @@ check_has "$SRC_CONFIG" 'Step 1\.1b' \
 CRITICAL_BLOCK="$(anchor_span "$SRC_PHASES" ap-critical-issues ap-phase5-merge || true)"
 check_block_has "$CRITICAL_BLOCK" 'the \*Step 1\.6\* update' \
   "T10.21: the answered-ask merge points at the cache update"
-check_block_has "$CRITICAL_BLOCK" 'follows the non-critical flow above' \
+check_block_has "$CRITICAL_BLOCK" 'Follow the non-critical flow above' \
   "T10.22: that merge runs the flow that owns the re-pick hazard pointer"
-check_block_has "$CRITICAL_BLOCK" 'A `keep` or `release` answer merges nothing' \
-  "T10.23: the non-merging answers are excluded — they closed no issue"
+# The non-merging answers start no iteration at all: the one home of what each
+# answer does is the effect table in asks.md, where only `merge` runs one.
+check_has "$REPO_ROOT/src/skills/auto-pilot/references/asks.md" '^\| `keep` \| nothing \| stays \|$' \
+  "T10.23: a keep answer does nothing — it closed no issue"
+if grep -E '^\| `(keep|release)` \|' "$REPO_ROOT/src/skills/auto-pilot/references/asks.md" | grep -q 'iteration'; then
+  fail "T10.23b: a non-merging answer starts an iteration"
+else
+  pass "T10.23b: only the merge answer starts an iteration"
+fi
 check_block_has "$UPDATE_BLOCK" 'answered ask lets through merges at Step 2b' \
   "T10.24: Step 1.6's enumeration names the critical-issue merge as Step 2b's site"
 check_block_has "$UPDATE_BLOCK" 'Two sites, one rule' \

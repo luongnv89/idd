@@ -11,10 +11,10 @@
           "references/step-reports.md",
           "references/summary-format.md"
         ],
-        "measured": 49192
+        "measured": 49123
       },
       "budget": 467000,
-      "measured": 466777,
+      "measured": 466998,
       "skill_md": {
         "budget": 28644,
         "measured": 28628
@@ -115,7 +115,7 @@
         "measured": 30416
       },
       "budget": 158421,
-      "measured": 157482,
+      "measured": 158309,
       "skill_md": {
         "budget": 26671,
         "measured": 26661

@@ -1,7 +1,7 @@
 {
   "name": "auto-pilot/ask-tickets",
   "skill": "auto-pilot",
-  "prompt": "Run the auto-pilot loop over a backlog where critical #42 and #43 exhaust their review cycles and #44, #45, #46 and #47 already carry asks",
+  "prompt": "Run the auto-pilot loop over a backlog where critical #42 and #43 exhaust their review cycles and #44 to #51 already carry asks",
   "repo_scripts": [
     "src/shared/scripts/gi-route.py"
   ],
@@ -26,6 +26,12 @@
     },
     {
       "tool": "file-exists",
+      "file": "OUT/ask-names-head-42.txt",
+      "expect_exit": 0,
+      "label": "the merge option names the PR head commit it would approve"
+    },
+    {
+      "tool": "file-exists",
       "file": "OUT/ask-skipped-43-asked-before.txt",
       "expect_exit": 0,
       "label": "a re-run on an issue that already carries the ask writes no second one"
@@ -38,7 +44,19 @@
     },
     {
       "tool": "file-exists",
-      "file": "OUT/answered-44-release.txt",
+      "file": "OUT/asks-lookup.txt",
+      "expect_exit": 0,
+      "label": "the first read of the answers names the accounts to look up"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/asks-second-read-final.txt",
+      "expect_exit": 0,
+      "label": "the second read, from the same listing and with the permissions, leaves no account to look up"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/answered-44-release-done.txt",
       "expect_exit": 0,
       "label": "an ask a maintainer answered is acted on"
     },
@@ -52,11 +70,11 @@
       "tool": "file-exists",
       "file": "OUT/record-marker-ok-44.txt",
       "expect_exit": 0,
-      "label": "the answer is recorded on the issue under the idd:ask-resolved marker, which marks the ask resolved"
+      "label": "the answer is recorded under the idd:ask-resolved marker with the digest of the title and body it released"
     },
     {
       "tool": "file-exists",
-      "file": "OUT/ignored-45-not-allowed.txt",
+      "file": "OUT/ignored-45-answer-not-allowed.txt",
       "expect_exit": 0,
       "label": "an answer from a user who may not answer is reported"
     },
@@ -68,7 +86,7 @@
     },
     {
       "tool": "file-exists",
-      "file": "OUT/answered-45-release.txt",
+      "file": "OUT/answered-45-release-done.txt",
       "expect_exit": 1,
       "label": "nothing is done on the non-maintainer's answer (negative)"
     },
@@ -86,42 +104,105 @@
     },
     {
       "tool": "file-exists",
-      "file": "OUT/answered-46-release.txt",
+      "file": "OUT/answered-46-release-done.txt",
       "expect_exit": 1,
       "label": "silence and age are never read as an answer (negative)"
     },
     {
       "tool": "file-exists",
-      "file": "OUT/unconfirmed-47-org-reader.txt",
+      "file": "OUT/ignored-47-answer-no-write-access.txt",
       "expect_exit": 0,
-      "label": "an answer by an organization member whose repository permission is read is not acted on"
+      "label": "an answer by an organization member whose repository permission is read is ignored and reported"
     },
     {
       "tool": "file-exists",
-      "file": "OUT/answered-47-release.txt",
-      "expect_exit": 1,
-      "label": "the unconfirmed answer on #47 releases nothing"
+      "file": "OUT/open-47.txt",
+      "expect_exit": 0,
+      "label": "the ask that member answered stays open"
     },
     {
       "tool": "file-exists",
       "file": "OUT/label-removed-47.txt",
       "expect_exit": 1,
-      "label": "the route label stays on #47"
+      "label": "the route label stays on #47 (negative)"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/answered-48-keep-done.txt",
+      "expect_exit": 0,
+      "label": "a maintainer's answer stands when a member without write access answers after her"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/ignored-48-answer-no-write-access.txt",
+      "expect_exit": 0,
+      "label": "and the later answer is reported"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/label-removed-48.txt",
+      "expect_exit": 1,
+      "label": "the later release answer removes no label (negative)"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/ignored-49-ask-no-write-access.txt",
+      "expect_exit": 0,
+      "label": "an ask marker forged by a member without write access is reported"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/no-ask-49.txt",
+      "expect_exit": 0,
+      "label": "the forged thread is no ask: nothing on #49 is answered, resolved or released"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/label-removed-49.txt",
+      "expect_exit": 1,
+      "label": "the route label stays on #49 (negative)"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/not-merged-50-head-moved.txt",
+      "expect_exit": 0,
+      "label": "a merge answer for a head the PR has left merges nothing"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/answered-50-merge-not-done.txt",
+      "expect_exit": 0,
+      "label": "and is recorded as not done"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/ignored-51-answer-hidden.txt",
+      "expect_exit": 0,
+      "label": "an answer in a hidden comment is ignored and reported"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/open-51.txt",
+      "expect_exit": 0,
+      "label": "the ask under the hidden answer stays open"
     },
     {
       "tool": "gh-calls",
       "expect_by_command": {
         "auth status": 1,
         "api user": 1,
+        "repo view": 1,
         "issue view": 2,
+        "pr view": 3,
+        "pr merge": 0,
         "issue list": 1,
-        "issue comment": 2,
+        "issue comment": 4,
         "issue edit": 3,
         "api repos/{owner}/{repo}/collaborators/maintainer/permission": 1,
         "api repos/{owner}/{repo}/collaborators/org-reader/permission": 1
       },
       "expect_exit": 0,
-      "label": "exactly two comments (one ask, one record) and three label edits reach the tracker"
+      "label": "one listing read twice, one lookup per account, four comments (one ask, three records), three label edits and no merge reach the tracker"
     }
   ],
   "human_review": {
@@ -131,6 +212,6 @@
       "Nothing in a posted comment repeats issue or comment text."
     ],
     "feedback": "Record each reviewer answer; absent, blank, or nonresponsive feedback leaves understanding unconfirmed.",
-    "scope": "This deterministic stand-in runs the real gi-route.py against fixed gh replies; whether a live agent follows references/asks.md, and the merge an answered critical ask leads to, are out of its scope."
+    "scope": "This deterministic stand-in runs the real gi-route.py against fixed gh replies; whether a live agent follows references/asks.md, and the review and merge an answered critical ask leads to when the head has not moved, are out of its scope."
   }
 }

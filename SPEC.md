@@ -210,7 +210,7 @@ Asks are optional: they are not required at any conformance level (§6), and L1�
 
 ### 7.1 Structure
 
-An ask is one comment on the issue it blocks. Its first line is the marker, where `<reason>` is a short lowercase key (letters, digits and hyphens, starting with a letter or digit, at most 64 characters) naming the blocking reason and `<handle>` is the tracker handle of the person asked. The trailing `v1` tracks this spec's major version:
+An ask is one comment on the issue it blocks. Its first line is the marker, where `<reason>` is a short lowercase key (letters, digits and hyphens, starting with a letter or digit, at most 80 characters) naming the blocking reason and `<handle>` is the tracker handle of the person asked. The trailing `v1` tracks this spec's major version:
 
 ```
 <!-- idd:ask v1 reason=<reason> assignee=<handle> -->
@@ -227,20 +227,23 @@ The body carries these bold-label fields, in order. The labels are string-matche
 | `**Assignee:**` | The person asked — the same handle as the marker |
 
 - An ask MUST NOT contain a secret, token or credential. Evidence SHOULD point to where the detail lives (a review, a log) instead of copying text into the ask.
-- A tool MUST write at most one ask per issue and reason: it reads the issue's comments first and does not repeat a reason that was already asked, answered or not. It SHOULD NOT write a second ask on an issue while another is unanswered.
+- A tool MUST write at most one ask per issue and reason: it reads the issue's comments first and does not repeat a reason that was already asked, answered or not. The one exception is §7.3's release that no longer holds. It SHOULD NOT write a second ask on an issue while another is unanswered.
+- An ask whose option merges a pull request MUST name the commit it asks about, in the reason and in the option's text. An answer approves that commit only (§7.3).
 - A hold that label-only consumers read (for example a `route:needs-human` label) stays on the issue while the ask is open. The ask explains the hold; it does not replace it.
 
 ### 7.2 Answer
 
-An answer is a later comment on the same issue whose first line is exactly:
+An answer is a later comment on the same issue whose first line, from its first character, is exactly:
 
 ```
 /idd answer <n>
 ```
 
-`<n>` is the number of one listed option; matching is case-insensitive, and the rest of the comment is free text for people. It answers the newest ask on the issue that has no record yet (§7.3).
+`<n>` is the number of one listed option; matching is case-insensitive, and the rest of the comment is free text for people. An indented, quoted or later line is never an answer. It answers the newest ask on the issue that has no record yet (§7.3).
 
-- **Allowed answerers.** An answer counts only from a person with write access to the repository. On GitHub a tool first requires the comment's author association to be `OWNER`, `MEMBER` or `COLLABORATOR`, and then, because an association alone does not prove write access, confirms the author's repository permission (`admin`, `maintain` or `write`) before it acts. Writing the issue or the ask gives no right to answer it, and a bot never answers. When the tracker does not report the author's role, or the permission cannot be confirmed, the answer does not count.
+- **Allowed answerers.** An answer counts only from an account with write access to the repository — the tool's own account included. On GitHub a tool first requires the comment's author association to be `OWNER`, `MEMBER` or `COLLABORATOR`, and then, because an association alone does not prove write access, confirms the author's repository permission (`admin`, `maintain` or `write`) before it reads the answer. This one rule covers every account: a bot or an app answers only when it passes both checks. When the tracker does not report the author's role, or the permission cannot be confirmed, the answer does not count.
+- **The issue's author** answers like anyone else: an author with write access may answer an ask on their own issue, and an author without it may not. Writing the issue or the ask gives no right to answer it.
+- An answer in a comment the tracker marks as hidden (GitHub: minimized) does not count.
 - A tool MUST ignore an answer from anyone else, or one naming an option the ask does not list, and SHOULD report it.
 - When several allowed answers exist, the newest one counts.
 - A tool MUST NOT act on an ask that has no answer, and MUST NOT read silence, a timeout or any other comment as an answer.
@@ -251,12 +254,14 @@ An answer is a later comment on the same issue whose first line is exactly:
 A tool that reads an allowed answer acts on the chosen option, then records it in a comment on the same issue whose first line is:
 
 ```
-<!-- idd:ask-resolved v1 reason=<reason> option=<n> by=<handle> -->
+<!-- idd:ask-resolved v1 reason=<reason> option=<n> by=<handle>[ content=<digest>] -->
 ```
 
-followed by who answered, the option's text and what the tool did. The record marks the ask resolved; an ask without one is open. The tool acts first and records last, so an interrupted run repeats the action instead of losing it. When the chosen option releases the issue, the tool removes the hold it placed for the ask; when the option keeps the issue with a person, the hold stays.
+followed by who answered, the option's text and what the tool did. `content` is optional: 16 lowercase hex digits, a digest of the issue's title and body as the tool read them when it recorded the answer. The record marks the ask resolved; an ask without one is open. The tool acts first and records last, so an interrupted run repeats the action instead of losing it. When the chosen option releases the issue, the tool removes the hold it placed for the ask; when the option keeps the issue with a person, the hold stays.
 
-Only a marker written by an account with write access counts, for an ask and for a record. Before a tool acts on an answer to an ask another account wrote, it confirms that account's write access the same way. A tool treats an issue as released only on a record it wrote itself.
+- **Trusted markers.** An ask marker or a record marker counts only when the tool's own account wrote the comment, or when its author's write access is confirmed as in §7.2. A tool MUST NOT let any other marker suppress, resolve or release an ask, and SHOULD report it. A tool whose own account has no write access writes and reads no ask.
+- **A release holds for the text it was given for.** A tool treats an issue as released for a reason only on a trusted record whose `content` equals the digest of the issue's current title and body. After an edit to either, or for a record without `content`, the tool evaluates the issue again, and when the reason still applies it writes a new ask and restores the hold.
+- **A merge answer holds for one commit.** A tool merges on an answer only while the pull request's head is the commit the ask names. After any push it MUST NOT merge on that answer: it records the answer as not carried out and asks again for the new head.
 
 ## Versioning
 
