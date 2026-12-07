@@ -54,7 +54,7 @@ from datetime import datetime, timezone
 from typing import Callable, NamedTuple
 from pathlib import Path
 
-SPEC_VERSION = "1.2"
+SPEC_VERSION = "1.3"
 SPEC_URL = "https://github.com/luongnv89/idd/blob/main/SPEC.md"
 
 MARKER_RE = re.compile(r"<!--\s*(?:gitissue|idd):normalized\s+v(\d+)\s*-->")

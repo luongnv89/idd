@@ -456,7 +456,7 @@ The run does **not** end here. #42 is recorded as `blocked_by_dependency`, PR #8
 
 Later, the user reviews and merges PR #84 manually and re-invokes `/auto-pilot`. That new run starts with an empty **session** skip list and its own *Step 1.1a* gate — a commit landed since the cached triage, so the cache reads `stale` and the run triages afresh — picks #42 again (still open, PR #87 still waiting), re-evaluates the gate (now satisfied — #38 is CLOSED and PR #84 is MERGED), and merges PR #87.
 
-The gate never merges out of dependency order, but it also never halts the run: the only dependency-related stop is the ordinary `⚠ No eligible issues to pick` condition, once nothing eligible is left. The one remaining stop-and-ask case is the critical-issue review failure.
+The gate never merges out of dependency order, but it also never halts the run: the only dependency-related stop is the ordinary `⚠ No eligible issues to pick` condition, once nothing eligible is left. A critical issue whose review cycles ran out does not halt it either: the loop writes an ask on the issue and continues.
 
 **"Empty skip list" is about the session list only.** A quarantined issue is not
 in that list on a new run either — it is filtered *earlier*, by its
@@ -464,6 +464,12 @@ in that list on a new run either — it is filtered *earlier*, by its
 session skip list is ever consulted. So an issue skipped for a dependency comes
 back on the next run, while one skipped for a quarantine does not, and neither
 fact contradicts the other.
+
+### Critical issue: an ask instead of a stop
+
+Critical #42's PR #87 still has two findings after three review cycles. The loop prints `✓ Ask written on #42 — answer there with /idd answer N`, leaves the PR open (`left_open`) and picks the next issue. #42 now carries `route:needs-human` and one ask comment, and the summary lists `Open asks: 1 — #42 (PR #87); …`. A re-run before anyone answers posts no second ask, and a reply from a non-maintainer only prints `⚠ #42: answer by @mallory ignored — not-allowed`.
+
+After a maintainer comments `/idd answer 2`, the next run's *Collect answers* reviews PR #87 again, merges it through the Step 2a gates with a follow-up issue, removes the label and records the answer: `✓ #42: ask answered by @octocat — option 2 (merge)`.
 
 ---
 

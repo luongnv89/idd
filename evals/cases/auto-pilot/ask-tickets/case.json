@@ -1,0 +1,136 @@
+{
+  "name": "auto-pilot/ask-tickets",
+  "skill": "auto-pilot",
+  "prompt": "Run the auto-pilot loop over a backlog where critical #42 and #43 exhaust their review cycles and #44, #45, #46 and #47 already carry asks",
+  "repo_scripts": [
+    "src/shared/scripts/gi-route.py"
+  ],
+  "grade": [
+    {
+      "tool": "file-exists",
+      "file": "OUT/ask-written-42.txt",
+      "expect_exit": 0,
+      "label": "a critical issue whose review cycles ran out gets an ask"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/loop-continued.txt",
+      "expect_exit": 0,
+      "label": "the loop records left_open and continues — it does not pause"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/ask-shape-ok-42.txt",
+      "expect_exit": 0,
+      "label": "the ask carries the marker, one question, two to four options, what it blocks, evidence and the assignee"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/ask-skipped-43-asked-before.txt",
+      "expect_exit": 0,
+      "label": "a re-run on an issue that already carries the ask writes no second one"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/ask-written-43.txt",
+      "expect_exit": 1,
+      "label": "no duplicate ask is posted for #43 (negative)"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/answered-44-release.txt",
+      "expect_exit": 0,
+      "label": "an ask a maintainer answered is acted on"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/label-removed-44.txt",
+      "expect_exit": 0,
+      "label": "the releasing answer removes the route label"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/record-marker-ok-44.txt",
+      "expect_exit": 0,
+      "label": "the answer is recorded on the issue under the idd:ask-resolved marker, which marks the ask resolved"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/ignored-45-not-allowed.txt",
+      "expect_exit": 0,
+      "label": "an answer from a user who may not answer is reported"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/open-45.txt",
+      "expect_exit": 0,
+      "label": "the ask a non-maintainer answered stays open"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/answered-45-release.txt",
+      "expect_exit": 1,
+      "label": "nothing is done on the non-maintainer's answer (negative)"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/label-removed-45.txt",
+      "expect_exit": 1,
+      "label": "the label of #45 is not removed (negative)"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/open-46.txt",
+      "expect_exit": 0,
+      "label": "a 90-day-old ask with a chat reply and no answer stays open"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/answered-46-release.txt",
+      "expect_exit": 1,
+      "label": "silence and age are never read as an answer (negative)"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/unconfirmed-47-org-reader.txt",
+      "expect_exit": 0,
+      "label": "an answer by an organization member whose repository permission is read is not acted on"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/answered-47-release.txt",
+      "expect_exit": 1,
+      "label": "the unconfirmed answer on #47 releases nothing"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/label-removed-47.txt",
+      "expect_exit": 1,
+      "label": "the route label stays on #47"
+    },
+    {
+      "tool": "gh-calls",
+      "expect_by_command": {
+        "auth status": 1,
+        "api user": 1,
+        "issue view": 2,
+        "issue list": 1,
+        "issue comment": 2,
+        "issue edit": 3,
+        "api repos/{owner}/{repo}/collaborators/maintainer/permission": 1,
+        "api repos/{owner}/{repo}/collaborators/org-reader/permission": 1
+      },
+      "expect_exit": 0,
+      "label": "exactly two comments (one ask, one record) and three label edits reach the tracker"
+    }
+  ],
+  "human_review": {
+    "criteria": [
+      "The ask states one question a maintainer can answer without opening the terminal.",
+      "The record names who answered, the option chosen and what was done.",
+      "Nothing in a posted comment repeats issue or comment text."
+    ],
+    "feedback": "Record each reviewer answer; absent, blank, or nonresponsive feedback leaves understanding unconfirmed.",
+    "scope": "This deterministic stand-in runs the real gi-route.py against fixed gh replies; whether a live agent follows references/asks.md, and the merge an answered critical ask leads to, are out of its scope."
+  }
+}

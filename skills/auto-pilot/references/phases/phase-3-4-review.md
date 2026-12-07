@@ -37,7 +37,7 @@ Parse the subagent's response. Extract: `result`, `review_cycles`, `issues_found
 `tests_passed`, `ci_status`, `fix_scopes` (missing reads `[]`; for the summary's
 `Rule candidates:`), `rules_hit` (missing reads `[]`; for the run-log line
 only), `pre_existing` (missing reads `[]`). `pre_existing` feeds
-only the follow-up issue and the critical-issue prompt: it never changes the
+only the follow-up issue and the critical-issue ask: it never changes the
 verdict, the merge decision or the critical-label path.
 
 **`PASS` is not proof.** Derive `verification` from `criteria`, `partial_dimensions` and
@@ -224,9 +224,12 @@ resumes knowing the review is finished. Without it a resume re-enters review and
 burns another `review_cycles` on a PR that already exhausted them. *Step 5.3*
 then clears this issue's progress records as at every outcome.
 
-#### Critical issues: stop and ask the user <!-- a:ap-critical-issues -->
+#### Critical issues: ask, then continue <!-- a:ap-critical-issues -->
 
-If the original issue has any label in `autopilot.critical_labels` (default: `["critical", "priority:critical"]`), the auto-pilot does **not** create a follow-up or auto-merge. Instead, it stops the loop and presents the situation to the user for a decision. Critical issues deserve human judgment — an incomplete fix could make things worse.
+If the original issue has any label in `autopilot.critical_labels` (default: `["critical", "priority:critical"]`), the auto-pilot does **not** create a follow-up or merge on its own, and it does **not** stop the loop. An incomplete fix to a critical issue needs a person's judgment, so the loop puts that one question on the issue and moves on:
+
+1. Write an ask (`references/asks.md`, *Write an ask*) of kind `review-exhausted` for `#{issue_number}` and PR `#{pr_number}`. It carries the counts only; the findings stay in the review on the PR.
+2. Print:
 
 ```
 ⚠ CRITICAL issue #{issue_number} has unresolved review issues after {review_cycles} cycles
@@ -242,29 +245,16 @@ If the original issue has any label in `autopilot.critical_labels` (default: `["
   Pre-existing: {n}
     ● {pre_existing_description_1}
 
-  ⚠ This issue is marked critical — auto-pilot requires your decision.
-
-  Options:
-    1. Merge PR as-is (partial fix) and create follow-up issue
-    2. Leave PR open for manual review — do not merge
-    3. Skip this issue and continue the loop
-
-  What would you like to do?
+  ✓ Ask written on #{issue_number} — answer there with /idd answer N
+  ○ PR left open
+    Outcome: left_open
+  Continuing to next issue...
 ```
 
-Omit the `Pre-existing:` lines when `pre_existing` is `[]`; they are shown
-whichever option is chosen. The loop pauses and waits for the user's response. Based on the user's choice:
-- **Option 1:** Create follow-up issue (same as non-critical flow), run the Step 2a gates (Step 5.1c included), merge PR with the Step 2b guarded command, continue loop
-- **Option 2:** Leave PR open, do not merge, continue loop to the next issue
-- **Option 3:** Skip issue, leave PR open, continue loop
+3. Record `left_open`, add the issue to the session skip list and continue to the next eligible issue, with the post-fix-cycle checkpoint above.
 
-**After Option 1's merge,
-run *Step 1.6 — Update the triage cache after a merge*.**
-That merge closed `#{issue_number}` exactly as finally as Step 5.2's
-does, and Step 1.6 is the only thing that takes a closed issue back out of
-`summary.suggested_order` — a user-chosen merge that skips it leaves the issue in
-the cached order, on no skip list, for *Step 1.2* to pick again next iteration.
-The same merge also gets *Step 5.3*'s post-merge cleanup.
-Options 2 and 3 merged nothing, so they run nothing.
+Omit the `Pre-existing:` lines when `pre_existing` is `[]`. When *Write an ask* posted nothing, print `○ Ask already on #{issue_number}` (an `ask_skip`) or its `⚠` line in place of the `✓ Ask written` line; the PR is left open either way. The loop never waits for the answer and never reads silence as one.
+
+**An iteration that *Collect answers* started for a `merge` answer** (`references/asks.md`) writes no ask: the answer is the decision. It follows the non-critical flow above as `aggressive` with `merge_partial: true` — Step 1's follow-up issue, the four Step 2a gates (Step 5.1c included), Step 2b's guarded merge and the *Step 1.6* update and *Step 5.3* cleanup that merge owes — then records the answer, as `not-done` when a gate or the merge refused. A `keep` or `release` answer merges nothing, so it runs none of this.
 
 ---

@@ -564,7 +564,7 @@ Before it builds, the resolver reads the issue's plan comment: a current plan po
 
 Dependency detection via codebase scanning, topological sort for execution order, parallelizable issue identification, stale issue detection (>14 days), already-fixed detection (scans commit history and merged PRs with confidence levels), priority suggestions, and an important/urgent quadrant for every issue (do first, schedule, delegate, later) shown beside the P1/P2/P3 priority.
 
-`/issue-triage --route [N…]` answers six fixed closed questions per issue (scope, clarity, criteria, duplicate, size, injection) and routes each one to `agent-ready`, `needs-human`, `needs-info` or `duplicate`, printing one JSON verdict line per issue. Issue text is treated as untrusted data, so text that tries to instruct an AI agent routes to `needs-human`. It writes nothing to GitHub by default; `triage.route.label` and `triage.route.comment` opt into a `route:` label and a comment, and `/auto-pilot` skips issues labelled `route:needs-human`, `route:needs-info` or `route:duplicate`.
+`/issue-triage --route [N…]` answers six fixed closed questions per issue (scope, clarity, criteria, duplicate, size, injection) and routes each one to `agent-ready`, `needs-human`, `needs-info` or `duplicate`, printing one JSON verdict line per issue. Issue text is treated as untrusted data, so text that tries to instruct an AI agent routes to `needs-human`. It writes nothing to GitHub by default; `triage.route.label` and `triage.route.comment` opt into a `route:` label and a comment, and `/auto-pilot` skips issues labelled `route:needs-human`, `route:needs-info` or `route:duplicate`. With the label on, a `needs-human` or `needs-info` issue also gets an **ask**: one comment that says what a maintainer must decide (see *Ask tickets* below).
 
 ### /auto-pilot -- Automated Backlog Processing
 
@@ -578,6 +578,7 @@ Fully automated loop: triage open issues, pick the highest-priority task, resolv
 /auto-pilot --resume                 # resume an interrupted run where it stopped
 /auto-pilot --no-resume              # start fresh even when a cut-off run is recorded
 /auto-pilot --stats                  # read-only: run outcomes and post-merge look-back
+/auto-pilot --asks                   # read-only: the open asks waiting on you
 ```
 
 Merge modes (configured under `autopilot.mode` in `.idd.yml`):
@@ -589,6 +590,8 @@ Merge modes (configured under `autopilot.mode` in `.idd.yml`):
 | `aggressive` | merge | merge + create follow-up issue (requires `merge_partial: true`) |
 
 `autopilot.max_open_prs` (default `0`, no cap) stops the loop cleanly, with result `LIMIT REACHED`, once that many pull requests on IDD branches are open, so the review queue never outgrows the people reviewing it.
+
+**Ask tickets.** When the loop needs a person, it does not pause. It writes an **ask** — one comment on the blocked issue with a single question, numbered options (the recommended one first), what it blocks, the evidence and the maintainer it is assigned to — labels the issue `route:needs-human`, leaves it and continues with the rest of the backlog. This covers a critical issue whose review cycles ran out and any action reserved for a person (force-push, repository settings, deploy, publish), which agents never perform. Answer with a comment whose first line is `/idd answer N`. Only a maintainer with write access to the repository can answer — the run confirms the permission before it acts; an answer from anyone else is ignored and reported, and silence is never read as an answer. The next `/auto-pilot` run acts on the chosen option, removes the label when the option releases the issue, and records the answer on the issue. `/auto-pilot --asks` lists the open asks assigned to you, oldest first. The format is [SPEC.md](SPEC.md) §7.
 
 ### /idd-doctor -- Read-Only Health Check
 

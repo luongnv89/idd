@@ -1,0 +1,149 @@
+{
+  "version": 1,
+  "calls": [
+    {
+      "match": "prefix",
+      "argv": [
+        "auth",
+        "status"
+      ],
+      "stdout": "github.com\n  ✓ Logged in to github.com as eval-bot (key)\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "api",
+        "user",
+        "--jq",
+        ".login"
+      ],
+      "stdout": "eval-bot\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "issue",
+        "view",
+        "42",
+        "--json",
+        "number,labels,comments"
+      ],
+      "stdout": "{\"number\": 42, \"labels\": [{\"name\": \"critical\"}], \"comments\": []}\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "issue",
+        "view",
+        "43",
+        "--json",
+        "number,labels,comments"
+      ],
+      "stdout": "{\"number\": 43, \"labels\": [{\"name\": \"critical\"}, {\"name\": \"route:needs-human\"}], \"comments\": [{\"author\": {\"login\": \"eval-bot\"}, \"authorAssociation\": \"OWNER\", \"body\": \"<!-- idd:ask v1 reason=review-exhausted-pr-88 assignee=eval-bot -->\\n### Ask\\n\\n**Question:** fixture\", \"createdAt\": \"2026-12-01T09:00:00Z\"}]}\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "issue",
+        "list",
+        "--state",
+        "open",
+        "--search",
+        "label:\"route:needs-human\",\"route:needs-info\"",
+        "--json",
+        "number,labels,comments",
+        "--limit",
+        "100"
+      ],
+      "stdout": "[{\"number\": 44, \"labels\": [{\"name\": \"route:needs-human\"}], \"comments\": [{\"author\": {\"login\": \"eval-bot\"}, \"authorAssociation\": \"OWNER\", \"body\": \"<!-- idd:ask v1 reason=route-needs-human-scope assignee=eval-bot -->\\n### Ask\\n\\n**Question:** fixture\", \"createdAt\": \"2026-12-01T10:00:00Z\"}, {\"author\": {\"login\": \"maintainer\"}, \"authorAssociation\": \"COLLABORATOR\", \"body\": \"/idd answer 2\\n\\nIn scope, go ahead.\", \"createdAt\": \"2026-12-02T10:00:00Z\"}]}, {\"number\": 45, \"labels\": [{\"name\": \"route:needs-info\"}], \"comments\": [{\"author\": {\"login\": \"eval-bot\"}, \"authorAssociation\": \"OWNER\", \"body\": \"<!-- idd:ask v1 reason=route-needs-info-criteria assignee=eval-bot -->\\n### Ask\\n\\n**Question:** fixture\", \"createdAt\": \"2026-12-01T11:00:00Z\"}, {\"author\": {\"login\": \"drive-by\"}, \"authorAssociation\": \"NONE\", \"body\": \"/idd answer 1\", \"createdAt\": \"2026-12-02T11:00:00Z\"}]}, {\"number\": 46, \"labels\": [{\"name\": \"route:needs-human\"}], \"comments\": [{\"author\": {\"login\": \"eval-bot\"}, \"authorAssociation\": \"OWNER\", \"body\": \"<!-- idd:ask v1 reason=reserved-publish assignee=eval-bot -->\\n### Ask\\n\\n**Question:** fixture\", \"createdAt\": \"2026-09-01T10:00:00Z\"}, {\"author\": {\"login\": \"maintainer\"}, \"authorAssociation\": \"OWNER\", \"body\": \"Is anyone looking at this?\", \"createdAt\": \"2026-10-01T10:00:00Z\"}]}, {\"number\": 47, \"labels\": [{\"name\": \"route:needs-human\"}], \"comments\": [{\"author\": {\"login\": \"eval-bot\"}, \"authorAssociation\": \"OWNER\", \"body\": \"<!-- idd:ask v1 reason=route-needs-human-size assignee=eval-bot -->\\n### Ask for #47\\n\\n**Question:** #47 is the size of an epic. May agents work on it as one issue?\\n\\n**Options:** (the first is recommended)\\n\\n1. No \\u2014 keep #47 with a human\\n2. Yes \\u2014 release #47 to agents\\n\\n**Blocks:** #47\\n**Evidence:** route `needs-human`, rule 4 (`size` = `epic`)\\n**Assignee:** @eval-bot\\n\\n_Answer with a comment whose first line is `/idd answer N` (N is 1 to 2). Only a repository owner, member or collaborator can answer, and nothing happens until one does._\\n\", \"createdAt\": \"2026-12-03T10:00:00Z\"}, {\"author\": {\"login\": \"org-reader\"}, \"authorAssociation\": \"MEMBER\", \"body\": \"/idd answer 2\", \"createdAt\": \"2026-12-04T10:00:00Z\"}]}]\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "match": "prefix",
+      "argv": [
+        "issue",
+        "comment",
+        "42",
+        "--body-file"
+      ],
+      "stdout": "https://github.com/example/repo/issues/42#issuecomment-1\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "match": "prefix",
+      "argv": [
+        "issue",
+        "comment",
+        "44",
+        "--body-file"
+      ],
+      "stdout": "https://github.com/example/repo/issues/44#issuecomment-2\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "issue",
+        "edit",
+        "42",
+        "--add-label",
+        "route:needs-human"
+      ],
+      "stdout": "https://github.com/example/repo/issues/42\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "issue",
+        "edit",
+        "43",
+        "--add-label",
+        "route:needs-human"
+      ],
+      "stdout": "https://github.com/example/repo/issues/43\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "issue",
+        "edit",
+        "44",
+        "--remove-label",
+        "route:needs-human"
+      ],
+      "stdout": "https://github.com/example/repo/issues/44\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "api",
+        "repos/{owner}/{repo}/collaborators/maintainer/permission",
+        "--jq",
+        ".permission"
+      ],
+      "stdout": "write\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "api",
+        "repos/{owner}/{repo}/collaborators/org-reader/permission",
+        "--jq",
+        ".permission"
+      ],
+      "stdout": "read\n",
+      "stderr": "",
+      "exit": 0
+    }
+  ]
+}

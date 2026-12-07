@@ -57,10 +57,11 @@ Graded on the final summary, alongside merge-gate correctness.
 | Result is findable | The first row states the status, `complete`/`partial`, and the main finding without reading the iteration rows or logs. |
 | Facts and assumptions are separate | Observed checks (merge, CI verdict, follow-up filed, persisted report) are distinct from degraded or reused verdicts listed under `Uncertainty`. |
 | Claims are traceable | Each `merged` row names its PR and its AC pass/fail/unverified counts; each `left_open`/`blocked_by_dependency` row names its blocker; `partial` names what made it partial. |
-| Next decision is clear | The summary says `No approval needed.` or names the one pending critical decision, and lists remaining user actions on `Next action:`. |
+| Next decision is clear | The summary says `No approval needed.`, lists every open ask on `Open asks:`, and lists remaining user actions on `Next action:`. |
 
-Scenarios: a clean run, a run with a `left_open` PR, a critical-issue pause and a
-rate-limited stop. Case: [`cases/auto-pilot/merge-gating`](cases/auto-pilot/merge-gating/).
+Scenarios: a clean run, a run with a `left_open` PR, a critical-issue ask and a
+rate-limited stop. Cases: [`cases/auto-pilot/merge-gating`](cases/auto-pilot/merge-gating/),
+[`cases/auto-pilot/ask-tickets`](cases/auto-pilot/ask-tickets/).
 
 ## issue-resolver
 

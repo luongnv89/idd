@@ -101,14 +101,15 @@ def effective_mode(mode, merge_partial, auto_merge):
 def gate(mode, merge_partial, auto_merge, review, deps_ok, critical, mergeable=True, floor="met"):
     """The merge decision, in the order the loop actually reaches each check.
 
-    Review exhaustion on a critical issue stops the loop while reviewing, so it
+    Review exhaustion on a critical issue is decided while reviewing: the loop
+    writes an ask on the issue, leaves the PR open and continues (`ask`). It
     precedes every merge-time check and is identical across all three modes.
     Then the mode decides whether a merge is attempted at all; only if it is do
     the pre-merge conditions run — mergeability first, then the dependency gate.
     """
     resolved, partial_ok = effective_mode(mode, merge_partial, auto_merge)
     if review != "clean" and critical:
-        return "stop"
+        return "ask"
     # `partial_ok` is the single place the "aggressive + merge_partial" rule
     # lives — re-testing the mode here would make that rule unobservable, so a
     # scenario that opts a non-aggressive mode into merge_partial could never
@@ -212,14 +213,14 @@ SCENARIOS = [
     ("floor-missing-stays-open", "balanced", False, None, "clean", True, False, pr_mergeable, None),
     # The floor applies to the aggressive partial merge too.
     ("aggressive-partial-optin-floor-unmet", "aggressive", True, None, "partial", True, False, pr_mergeable, "unmet: 1 criteria unverified"),
-    # The critical stop is scoped to an exhausted review: a critical issue whose
+    # The critical ask is scoped to an exhausted review: a critical issue whose
     # PR reviews clean merges like any other.
     ("critical-clean-merges", "balanced", False, None, "clean", True, True, pr_mergeable),
     # Critical handling is unchanged across all three modes.
-    ("critical-partial-stops", "balanced", False, None, "partial", True, True, pr_mergeable),
-    ("critical-partial-conservative-stops", "conservative", False, None, "partial", True, True, pr_mergeable),
-    ("critical-partial-aggressive-stops", "aggressive", True, None, "partial", True, True, pr_mergeable),
-    ("critical-partial-blocked-stops", "balanced", False, None, "partial", blocked_ok, True, pr_mergeable),
+    ("critical-partial-asks", "balanced", False, None, "partial", True, True, pr_mergeable),
+    ("critical-partial-conservative-asks", "conservative", False, None, "partial", True, True, pr_mergeable),
+    ("critical-partial-aggressive-asks", "aggressive", True, None, "partial", True, True, pr_mergeable),
+    ("critical-partial-blocked-asks", "balanced", False, None, "partial", blocked_ok, True, pr_mergeable),
 ]
 
 decisions = {}

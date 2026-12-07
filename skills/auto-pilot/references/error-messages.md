@@ -442,17 +442,13 @@ the single home of that mapping, never restated here.
   Pre-existing: {n}
     ● {pre_existing_description_1}
 
-  ⚠ This issue is marked critical — auto-pilot requires your decision.
-
-  Options:
-    1. Merge PR as-is (partial fix) and create follow-up issue
-    2. Leave PR open for manual review — do not merge
-    3. Skip this issue and continue the loop
-
-  What would you like to do?
+  ✓ Ask written on #{issue_number} — answer there with /idd answer N
+  ○ PR left open
+    Outcome: left_open
+  Continuing to next issue...
 ```
 **Trigger:** All review-fix cycles exhausted and the original issue HAS a `critical_labels` label.
-**Action:** Stop the loop and ask the user for a decision. Fatal (pauses loop).
+**Action:** Write the ask, leave the PR open, record `left_open`, and continue to the next issue. Non-fatal.
 
 ## Merge
 

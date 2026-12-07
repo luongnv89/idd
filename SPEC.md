@@ -2,7 +2,7 @@
 
 **Issue-Driven Development (IDD)** — a tool-neutral contract for turning an issue tracker and git history into executable project memory.
 
-- **Spec version:** 1.2
+- **Spec version:** 1.3
 - **Marker version:** `v1`
 - **Status:** Stable
 
@@ -19,6 +19,7 @@ This document defines the *contract* only. It requires no specific AI agent, edi
 | **Resolver** | Whoever implements the change — human or agent |
 | **Normalization** | Restructuring an existing issue body to conform to §1 |
 | **Default branch** | The branch a merged change lands on (`main`, `master`, …) |
+| **Ask** | A tracker-native request for one human decision that blocks an issue (§7) |
 
 ---
 
@@ -201,11 +202,67 @@ Conformance is claimed per level, e.g. *"IDD L2 (spec v1.0)"*. Each level includ
 | **L2** | Traceable Delivery | L1 + §3 naming conventions + §5 traceability chain and AC verification |
 | **L3** | Durable Memory | L2 + §4 Decision Records dual-written via one declared binding |
 
+## 7. Asks
+
+An **ask** is a request for one human decision, written where the work is tracked. A tool that cannot continue an issue without a person — it cannot route the issue, it may not make the decision alone, or the next action is reserved for a person — writes an ask, leaves that issue, and continues with other work. It does not wait in a session.
+
+Asks are optional: they are not required at any conformance level (§6), and L1–L3 are unchanged. A tool that writes or reads an ask MUST follow this section.
+
+### 7.1 Structure
+
+An ask is one comment on the issue it blocks. Its first line is the marker, where `<reason>` is a short lowercase key (letters, digits and hyphens, starting with a letter or digit, at most 64 characters) naming the blocking reason and `<handle>` is the tracker handle of the person asked. The trailing `v1` tracks this spec's major version:
+
+```
+<!-- idd:ask v1 reason=<reason> assignee=<handle> -->
+```
+
+The body carries these bold-label fields, in order. The labels are string-matched and MUST NOT be renamed:
+
+| Field | Content |
+|-------|---------|
+| `**Question:**` | Exactly one question |
+| `**Options:**` | Two to four numbered options (`1.`, `2.`, …), the recommended one first |
+| `**Blocks:**` | The issue the ask blocks, `#N`, and the pull request when one waits on the answer |
+| `**Evidence:**` | What the tool observed that made it ask |
+| `**Assignee:**` | The person asked — the same handle as the marker |
+
+- An ask MUST NOT contain a secret, token or credential. Evidence SHOULD point to where the detail lives (a review, a log) instead of copying text into the ask.
+- A tool MUST write at most one ask per issue and reason: it reads the issue's comments first and does not repeat a reason that was already asked, answered or not. It SHOULD NOT write a second ask on an issue while another is unanswered.
+- A hold that label-only consumers read (for example a `route:needs-human` label) stays on the issue while the ask is open. The ask explains the hold; it does not replace it.
+
+### 7.2 Answer
+
+An answer is a later comment on the same issue whose first line is exactly:
+
+```
+/idd answer <n>
+```
+
+`<n>` is the number of one listed option; matching is case-insensitive, and the rest of the comment is free text for people. It answers the newest ask on the issue that has no record yet (§7.3).
+
+- **Allowed answerers.** An answer counts only from a person with write access to the repository. On GitHub a tool first requires the comment's author association to be `OWNER`, `MEMBER` or `COLLABORATOR`, and then, because an association alone does not prove write access, confirms the author's repository permission (`admin`, `maintain` or `write`) before it acts. Writing the issue or the ask gives no right to answer it, and a bot never answers. When the tracker does not report the author's role, or the permission cannot be confirmed, the answer does not count.
+- A tool MUST ignore an answer from anyone else, or one naming an option the ask does not list, and SHOULD report it.
+- When several allowed answers exist, the newest one counts.
+- A tool MUST NOT act on an ask that has no answer, and MUST NOT read silence, a timeout or any other comment as an answer.
+- A tool MUST NOT act on an ask whose reason it does not recognise, and an answer never makes a tool perform an action that is reserved for a person.
+
+### 7.3 Record
+
+A tool that reads an allowed answer acts on the chosen option, then records it in a comment on the same issue whose first line is:
+
+```
+<!-- idd:ask-resolved v1 reason=<reason> option=<n> by=<handle> -->
+```
+
+followed by who answered, the option's text and what the tool did. The record marks the ask resolved; an ask without one is open. The tool acts first and records last, so an interrupted run repeats the action instead of losing it. When the chosen option releases the issue, the tool removes the hold it placed for the ask; when the option keeps the issue with a person, the hold stays.
+
+Only a marker written by an account with write access counts, for an ask and for a record. Before a tool acts on an answer to an ask another account wrote, it confirms that account's write access the same way. A tool treats an issue as released only on a record it wrote itself.
+
 ## Versioning
 
 This spec follows semantic versioning. Additive, backward-compatible clarifications bump the minor version; any change that invalidates a previously conforming artifact bumps the major version and the normalization marker (`v1` → `v2`). Issues normalized under an older major version remain valid instances of that version.
 
-Changes: **1.2** — added the optional `## Constraints` section (§1.1); the marker stays `v1` and issues without it remain conforming. **1.1** — added the `Part of #N` hierarchy marker (§2.1). **1.0** — initial release.
+Changes: **1.3** — added asks (§7): the `<!-- idd:ask v1 … -->` and `<!-- idd:ask-resolved v1 … -->` comment markers and the `/idd answer <n>` reply; optional at every level, so existing artifacts remain conforming. **1.2** — added the optional `## Constraints` section (§1.1); the marker stays `v1` and issues without it remain conforming. **1.1** — added the `Part of #N` hierarchy marker (§2.1). **1.0** — initial release.
 
 ---
 

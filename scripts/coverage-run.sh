@@ -318,6 +318,23 @@ for answers in \
   '{"number":5,"answers":{"scope":"yes","clarity":"yes","criteria":"yes","duplicate":"yes:#5","size":"S","injection":"no"}}'; do
   printf '%s' "$answers" | run "$SCRIPTS/gi-route.py" --comment
 done
+# gi-route asks — render one, skip a repeat, read an answer, record it (issue #723).
+ASK_IN='{"number":5,"ask":{"kind":"review-exhausted","pr":9,"cycles":3,"findings":2,"pre_existing":0}}'
+printf '{"number":5,"labels":[],"comments":[]}' > "$TMP/ask-issue.json"
+printf '%s' "$ASK_IN" | run "$SCRIPTS/gi-route.py" --ask --login octocat --issue "$TMP/ask-issue.json"
+printf '%s' "$ASK_IN" | "$PY" "$SCRIPTS/gi-route.py" --ask --login octocat --issue "$TMP/ask-issue.json" 2>/dev/null \
+  | "$PY" -c 'import json,sys; a=json.load(sys.stdin)["ask"]; m={"authorAssociation":"OWNER"}
+c=[dict(m,author={"login":"octocat"},body=a,createdAt="2026-01-01T00:00:00Z"),
+   dict(m,author={"login":"octocat"},body="/idd answer 2",createdAt="2026-01-02T00:00:00Z"),
+   {"authorAssociation":"NONE","author":{"login":"drive-by"},"body":"/idd answer 1","createdAt":"2026-01-03T00:00:00Z"}]
+json.dump({"number":5,"labels":[{"name":"route:needs-human"}],"comments":c}, sys.stdout)' > "$TMP/ask-asked.json"
+printf '%s' "$ASK_IN" | run "$SCRIPTS/gi-route.py" --ask --login octocat --issue "$TMP/ask-asked.json"
+"$PY" -c 'import json,sys; print(json.dumps([json.load(open(sys.argv[1]))]))' "$TMP/ask-asked.json" > "$TMP/asks.json"
+run "$SCRIPTS/gi-route.py" --asks --login octocat < "$TMP/asks.json"
+run "$SCRIPTS/gi-route.py" --asks --login octocat --assignee octocat < "$TMP/asks.json"
+"$PY" "$SCRIPTS/gi-route.py" --asks --login octocat < "$TMP/asks.json" 2>/dev/null \
+  | "$PY" -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["asks"][0]))' > "$TMP/ask-row.json" || true
+run "$SCRIPTS/gi-route.py" --ask-resolve < "$TMP/ask-row.json"
 
 # gi-plan — render a plan, read it back (current, then stale), the claim rule,
 # conform, and the rejected inputs (issue #648).

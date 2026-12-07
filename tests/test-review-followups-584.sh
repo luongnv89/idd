@@ -170,7 +170,7 @@ remaining="$(awk '/^  Remaining \(grouped by axis\):/{on=1;next} on&&/^  ┄/{ex
 hasflat "$RT" 'It is never part of Remaining or the strict blockers, and this skill writes nothing to GitHub for it.' \
   "T8.18: standalone review reports pre_existing and writes nothing to GitHub for it"
 has "$AP/prompts/reviewer.md" "- pre_existing: the final review cycle's pre-existing findings, one" "T8.19: the auto-pilot reviewer reports pre_existing"
-hasflat "$AP/phases/phase-3-4-review.md" '`pre_existing` (missing reads `[]`). `pre_existing` feeds only the follow-up issue and the critical-issue prompt: it never changes the verdict, the merge decision or the critical-label path.' \
+hasflat "$AP/phases/phase-3-4-review.md" '`pre_existing` (missing reads `[]`). `pre_existing` feeds only the follow-up issue and the critical-issue ask: it never changes the verdict, the merge decision or the critical-label path.' \
   "T8.20: Step 3.2 extracts pre_existing and it never changes the verdict or merge"
 has "$AP/phases/phase-3-4-review.md" '`### Pre-existing (not caused by this PR)` heading over one bullet per entry' "T8.21: the follow-up body gains a Pre-existing section"
 [ "$(grep -cxF '{pre_existing_section}' "$AP/phases/phase-3-4-review.md")" = 1 ] \
@@ -196,9 +196,9 @@ has "$CR" "$CR_RULE" "T8.28: the code-reviewer's pre-existing rule keeps a diff-
 for b in issue-pr-review issue-resolver; do
   has "$DIST/$b/references/agents/code-reviewer.md" "$CR_RULE" "T8.28: $b's built code-reviewer keeps a diff-caused break in issues"
 done
-# The critical-label prompt shows pre-existing findings whichever option is chosen.
-crit="$(awk '/^#### Critical issues: stop and ask the user/{on=1;next} on&&/^---/{exit} on' "$AP/phases/phase-3-4-review.md")"
-grep -qxF '  Pre-existing: {n}' <<<"$crit" && grep -qF 'Omit the `Pre-existing:` lines when `pre_existing` is `[]`; they are shown whichever option is chosen.' <<<"$(tr '\n' ' ' <<<"$crit" | tr -s ' ')" \
+# The critical-label block shows pre-existing findings beside the ask (#723).
+crit="$(awk '/^#### Critical issues: ask, then continue/{on=1;next} on&&/^---/{exit} on' "$AP/phases/phase-3-4-review.md")"
+grep -qxF '  Pre-existing: {n}' <<<"$crit" && grep -qF 'Omit the `Pre-existing:` lines when `pre_existing` is `[]`.' <<<"$(tr '\n' ' ' <<<"$crit" | tr -s ' ')" \
   && pass "T8.29: the critical-issue prompt lists pre-existing findings" || fail "T8.29: the critical-issue prompt drops pre-existing findings"
 grep -qxF '  Pre-existing: {n}' "$DIST/auto-pilot/references/phases/phase-3-4-review.md" \
   && pass "T8.29: built auto-pilot critical prompt lists pre-existing findings" || fail "T8.29: built auto-pilot critical prompt lacks Pre-existing — rebuild skills/"

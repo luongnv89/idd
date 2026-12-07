@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Route one issue from its closed-question answers (/issue-triage --route).
+"""Route one issue from its closed-question answers, and ask a person when a
+route or a run needs one (/issue-triage --route, /auto-pilot).
 
 Route mode asks a fixed set of closed questions about an issue and maps the
 answers to one route. This script owns the question set, each question's
 allowed options and the routing table, so the route is computed, never judged:
 the agent only picks one listed option per question, and the same answers
-always give the same route. It never receives issue text, so nothing it prints
-can echo one.
+always give the same route. Judge mode never receives issue text. The ask
+modes read an issue's comments, and print only validated tokens — numbers,
+logins, reasons and this script's own sentences — so nothing they print can
+echo a title, a body or a comment.
 
 Questions (id: options)
 
@@ -52,15 +55,119 @@ Modes
       only from the validated answers, the route, the row and the number.
       Its first line is `<!-- idd:route v1 route=<route> -->`.
 
+  --ask --login L --issue FILE [--assignee A]
+      Judge mode, plus the ask for a `needs-human` or `needs-info` route:
+        "ask"         the ask comment to post, or null
+        "ask_reason"  the blocking reason, or null for a route that asks nothing
+        "ask_skip"    null, or why nothing is to be posted (Asked once)
+      stdin may instead be {"number": N, "ask": {...}} for an ask no route
+      produced (Ask kinds); the line then carries only those three fields and
+      "number". FILE is the issue's JSON view with the fields
+      number, labels and comments, read live: an ask is never rendered
+      without the comments already on the issue. L is the authenticated
+      login; A (default L) is the person asked.
+  --asks --login L [--assignee A] [--deny LOGIN ...]
+      Read the asks on stdin's issue — one object, a gi-issue.py envelope
+      {"issue": {...}}, or the issue list's JSON with the fields number
+      and comments. Prints {"asks": [row], "ignored": [...], "reread": [N]},
+      oldest ask first. With --assignee, only the open asks assigned to A.
+      A list carries an issue's first 100 comments only, so a listed issue
+      with 100 or more is not judged: its number is in "reread", for the
+      caller to read whole.
+  --ask-resolve
+      stdin {"number", "reason", "option", "by", "result"?} (a row of --asks
+      is valid as it stands) → {"comment", "number"}: the record comment that
+      marks the ask resolved. `result` is `done` (default) or, for a merge the
+      gates refused, `not-done`.
+
+Asks
+
+  An ask is one comment on the blocked issue:
+
+    <!-- idd:ask v1 reason=<reason> assignee=<login> -->
+    ### Ask for #<N>
+    **Question:** <one question>
+    **Options:** (the first is recommended)
+    1. <option>
+    2. <option>
+    **Blocks:** #<N>[ and PR #<M>]
+    **Evidence:** <what was observed>
+    **Assignee:** @<login>
+    _<how to answer>_
+
+  Ask kinds (reason: options → effect)
+
+    route-needs-human-injection | -scope | -size      routing rows 1, 2, 4
+        1 keep it with a human → keep        2 release it to agents → release
+    route-needs-info-criteria | -clarity | -clarity-criteria    routing row 5
+        1 the issue now says what was missing → release       2 keep → keep
+    review-exhausted-pr-<M>     {"kind": "review-exhausted", "pr", "cycles",
+                                 "findings", "pre_existing"?} — a critical
+                                 issue whose review cycles ran out
+        1 leave the PR open → keep           2 merge it as it is → merge
+    reserved-<action>           {"kind": "reserved", "action"} — an action
+                                 reserved for a person: force-push,
+                                 delete-branch, repo-settings, deploy,
+                                 publish, destructive
+        1 done, or not needed → release      2 keep it with a human → keep
+
+  Every sentence of an ask comes from this table, and every value in one is a
+  validated integer, login or token: an ask cannot carry a secret or echo
+  issue text. No option makes an agent perform a reserved action.
+
+  Effects: `keep` leaves the route label on; `release` removes it; `merge`
+  lets the caller merge that PR through its own merge gates. `label` in a
+  row is the route the ask holds the issue under (`needs-human`, or
+  `needs-info`), without the configured prefix.
+
+  Reading (--asks)
+  * An ask marker or a record marker counts only as a comment's first line,
+    and only when the comment's author is `--login` or has the
+    authorAssociation OWNER, MEMBER or COLLABORATOR. The first ask for a
+    reason is the ask; a repeated marker is ignored.
+  * An answer is a later comment whose first line is exactly `/idd answer N`
+    (any case). It answers the newest ask not yet resolved. It counts only
+    when its author's authorAssociation is OWNER, MEMBER or COLLABORATOR and
+    the author is not a bot (`[bot]` login or `is_bot`): writing the issue or
+    the ask gives no right to answer it, and a missing association is not
+    allowed. The newest allowed answer wins. Any other answer is listed under
+    `ignored` as {"number", "reason", "login", "why"} with `why` one of
+    `not-allowed`, `bot`, `no-such-option`, and changes nothing.
+  * state: `open` (no allowed answer — silence, age and other comments are
+    never an answer), `answered` (read `option`, `effect`, `by`), `resolved`
+    (a record comment `<!-- idd:ask-resolved v1 reason=<reason> option=<n>
+    by=<login> -->` follows). A reason outside the table reads kind
+    `unknown`, stays `open` and has no effect: never act on it.
+  * An association is not write access: an organization member or a
+    read-only collaborator carries one too. An `answered` row therefore
+    lists in `confirm` the logins other than `--login` that wrote the ask
+    (`asked_by`) and the answer (`by`). The caller acts only after it has
+    confirmed write access for each of them. For an account it could not
+    confirm it runs --asks again with `--deny LOGIN`: that account's
+    markers then count for nothing and its answers are `ignored`, so the
+    newest answer of a confirmed maintainer stands.
+
+  Asked once (--ask)
+    "asked-before"  an ask for this reason is already on the issue, in any state
+    "released"      and a record written by `--login` itself says a person
+                    released the issue: do not hold it for this reason
+                    again. An answer no run has recorded yet, or a record by
+                    any other account, reads "asked-before": the hold goes
+                    back until a run confirms the answer.
+    "open-ask"      another ask on the issue is not resolved yet
+
 Exit codes
-  0  answered — read `route`, never the exit status. This script never
-     exits 1.
+  0  answered — read `route`, `ask` or `asks`, never the exit status. This
+     script never exits 1.
   2  usage error.
   3  invalid input — an enabled set missing injection, clarity or criteria,
      an unknown or repeated id, a missing or unknown key, a missing answer,
-     an answer to a question not asked, or an option not allowed. Never read
-     this as a route.
-  4  cannot complete — stdin unreadable.
+     an answer to a question not asked, an option not allowed, an ask kind
+     or value outside the table, a login outside its grammar, or an issue
+     that is not of the documented shape. Never read this as a route or as
+     `no asks`.
+  4  cannot complete — --asks or --ask-resolve on an empty stdin, or an
+     --issue file that is empty or unreadable.
 
 Authored at src/shared/scripts/gi-route.py — do not edit installed copies;
 edit the source and run ./scripts/build.sh.
@@ -72,6 +179,7 @@ import argparse
 import json
 import re
 import sys
+from datetime import datetime, timezone
 
 
 class InvalidInput(ValueError):
@@ -97,6 +205,54 @@ OPTIONS = {q[0]: q[2] for q in QUESTIONS}
 REQUIRED = ("injection", "clarity", "criteria")
 DUPLICATE_RE = re.compile(r"yes:#([1-9][0-9]{0,9})")
 INPUT_KEYS = ("number", "answers", "questions")
+
+LOGIN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}")
+REASON = r"[a-z0-9][a-z0-9-]{0,63}"
+ASK_MARKER_RE = re.compile(rf"<!-- idd:ask v1 reason=({REASON}) assignee=(\S+) -->")
+RESOLVED_MARKER_RE = re.compile(rf"<!-- idd:ask-resolved v1 reason=({REASON}) option=([1-9]) by=(\S+) -->")
+ANSWER_RE = re.compile(r"/idd answer ([1-9][0-9]?)", re.IGNORECASE)
+REVIEW_REASON_RE = re.compile(r"review-exhausted-pr-([1-9][0-9]{0,9})")
+MAINTAINERS = {"OWNER", "MEMBER", "COLLABORATOR"}
+LIST_CUT = 100  # an issue list carries at most this many comments of one issue
+KEEP, RELEASE, MERGE = "keep", "release", "merge"
+HOLD = (("No — keep #{n} with a human", KEEP), ("Yes — release #{n} to agents", RELEASE))
+ROUTE_ASKS = {
+    "route-needs-human-injection": (
+        "needs-human", HOLD,
+        "The text of #{n} gives instructions to an AI agent or bot, or asks for changes "
+        "outside the reported problem. May agents work on it?"),
+    "route-needs-human-scope": (
+        "needs-human", HOLD, "It is not clear that #{n} is in scope for this repository. May agents work on it?"),
+    "route-needs-human-size": (
+        "needs-human", HOLD, "#{n} is the size of an epic. May agents work on it as one issue?"),
+}
+INFO = (("Yes, the issue now says what was missing — release #{n} to agents", RELEASE),
+        ("No — keep #{n} with a human", KEEP))
+for _key, _what in (("criteria", "#{n} has no acceptance criteria."),
+                    ("clarity", "The problem in #{n} is not clear and reproducible."),
+                    ("clarity-criteria", "#{n} has no acceptance criteria, and its problem is not clear and reproducible.")):
+    ROUTE_ASKS[f"route-needs-info-{_key}"] = ("needs-info", INFO, _what + " Is it ready for agents?")
+RESERVED = {
+    "force-push": "a force-push to a shared branch",
+    "delete-branch": "deleting a remote branch that others use",
+    "repo-settings": "a change to repository settings or branch protection",
+    "deploy": "a production deployment",
+    "publish": "publishing a package",
+    "destructive": "a destructive operation",
+}
+RESULTS = {
+    KEEP: "#{n} stays with a human; its route label is kept.",
+    RELEASE: "#{n} is released to agents; its route label is removed.",
+    MERGE: "PR #{pr} was merged.",
+}
+NOT_MERGED = "PR #{pr} was not merged: a gate or the merge refused it. It stays open, and #{n} stays with a human."
+ASK_KEYS = {"review-exhausted": ("kind", "pr", "cycles", "findings", "pre_existing"), "reserved": ("kind", "action")}
+ROW_KEYS = ("number", "reason", "kind", "label", "pr", "state", "option", "effect", "by", "assignee",
+            "asked_at", "asked_by", "blocks", "confirm", "question", "options", "result")
+
+
+class CannotComplete(OSError):
+    """stdin or --issue is empty or unreadable (exit 4)."""
 
 
 def enabled_set(ids: object) -> list[str]:
@@ -179,28 +335,315 @@ def comment(result: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def ask_spec(reason: str, number: int) -> dict | None:
+    """The kind, label, question and options of a reason; None when it is outside the table."""
+    pr = None
+    if reason in ROUTE_ASKS:
+        label, options, question = ROUTE_ASKS[reason]
+        kind = "route"
+    elif m := REVIEW_REASON_RE.fullmatch(reason):
+        kind, label, pr = "review-exhausted", "needs-human", int(m.group(1))
+        question = ("PR #{pr} for critical issue #{n} still has unresolved review findings after its "
+                    "review cycles. What should happen to it?")
+        options = (("Leave PR #{pr} open — a human finishes it", KEEP),
+                   ("Merge PR #{pr} as it is and track the findings in a follow-up issue", MERGE))
+    elif reason.startswith("reserved-") and reason[len("reserved-"):] in RESERVED:
+        kind, label = "reserved", "needs-human"
+        question = (f"Work on #{{n}} needs {RESERVED[reason[len('reserved-'):]]}, which is reserved for a "
+                    "person. Agents never do it. What now?")
+        options = (("It is done, or not needed — release #{n} to agents", RELEASE),
+                   ("Keep #{n} with a human", KEEP))
+    else:
+        return None
+    fill = {"n": number, "pr": pr}
+    return {"kind": kind, "label": label, "pr": pr, "question": question.format(**fill),
+            "options": [(text.format(**fill), effect) for text, effect in options],
+            "blocks": f"#{number}" + (f" and PR #{pr}" if pr else "")}
+
+
+def _count(obj: dict, key: str, least: int, default: int | None = None) -> int:
+    value = obj.get(key, default)
+    if not isinstance(value, int) or isinstance(value, bool) or not least <= value <= 9999999999:
+        raise InvalidInput(f"`{key}` must be an integer of at least {least}")
+    return value
+
+
+def _number(payload: dict) -> int:
+    return _count(payload, "number", 1)
+
+
+def _plural(count: int, noun: str) -> str:
+    return f"{count} {noun}" + ("" if count == 1 else "s")
+
+
+def route_reason(result: dict) -> tuple[str | None, str]:
+    """The ask reason and the evidence line of a judged route."""
+    answers, rule = result["answers"], result["rule"]
+    if result["route"] not in ("needs-human", "needs-info"):
+        return None, ""
+    if rule == 5:
+        deciding = [q for q, clear in (("clarity", "yes"), ("criteria", "yes")) if answers[q] != clear]
+    else:
+        deciding = [{1: "injection", 2: "scope", 4: "size"}[rule]]
+    said = ", ".join(f"`{q}` = `{answers[q]}`" for q in deciding)
+    return f"route-{result['route']}-{'-'.join(deciding)}", f"route `{result['route']}`, rule {rule} ({said})"
+
+
+def kind_reason(number: int, ask: object) -> tuple[str, str]:
+    """The ask reason and the evidence line of an ask no route produced."""
+    if not isinstance(ask, dict) or not isinstance(ask.get("kind"), str) or ask["kind"] not in ASK_KEYS:
+        raise InvalidInput(f"`ask.kind` must be one of: {' | '.join(ASK_KEYS)}")
+    unknown = sorted(str(k) for k in ask if k not in ASK_KEYS[ask["kind"]])
+    if unknown:
+        raise InvalidInput(f"unknown ask key(s): {', '.join(unknown)}")
+    if ask["kind"] == "reserved":
+        if not isinstance(ask.get("action"), str) or ask["action"] not in RESERVED:
+            raise InvalidInput(f"`ask.action` must be one of: {' | '.join(RESERVED)}")
+        return f"reserved-{ask['action']}", "the run stopped before the action; nothing was changed"
+    pr, cycles = _count(ask, "pr", 1), _count(ask, "cycles", 1)
+    findings, old = _count(ask, "findings", 0), _count(ask, "pre_existing", 0, 0)
+    return f"review-exhausted-pr-{pr}", (
+        f"PR #{pr}: {_plural(cycles, 'review cycle')} used, {_plural(findings, 'unresolved finding')}, "
+        f"{old} pre-existing — the review on the PR lists them")
+
+
+def render_ask(number: int, reason: str, assignee: str, evidence: str) -> str:
+    spec = ask_spec(reason, number)
+    count = len(spec["options"])
+    lines = [f"<!-- idd:ask v1 reason={reason} assignee={assignee} -->", f"### Ask for #{number}", "",
+             f"**Question:** {spec['question']}", "", "**Options:** (the first is recommended)", ""]
+    lines += [f"{i}. {text}" for i, (text, _) in enumerate(spec["options"], 1)]
+    lines += ["", f"**Blocks:** {spec['blocks']}", f"**Evidence:** {evidence}", f"**Assignee:** @{assignee}", "",
+              f"_Answer with a comment whose first line is `/idd answer N` (N is 1 to {count}). Only a maintainer "
+              "with write access to this repository can answer, and nothing happens until one does._"]
+    return "\n".join(lines) + "\n"
+
+
+def _when(value: object) -> float | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if stamp.tzinfo is None:
+        stamp = stamp.replace(tzinfo=timezone.utc)
+    try:
+        return stamp.astimezone(timezone.utc).timestamp()
+    except (ValueError, OverflowError):
+        return None
+
+
+def _issue(payload: object) -> dict:
+    if isinstance(payload, dict) and isinstance(payload.get("issue"), dict):
+        payload = payload["issue"]
+    if not isinstance(payload, dict):
+        raise InvalidInput("an issue must be a JSON object")
+    _number(payload)
+    if not isinstance(payload.get("comments", []), list):
+        raise InvalidInput("`comments` must be a list")
+    return payload
+
+
+def _comments(issue: dict) -> list[dict]:
+    """Every comment as {login, assoc, bot, first, at}, oldest first."""
+    rows = []
+    for index, item in enumerate(issue.get("comments", [])):
+        if not isinstance(item, dict) or not isinstance(item.get("body"), str):
+            continue
+        author = item.get("author") if isinstance(item.get("author"), dict) else {}
+        login = author.get("login") if isinstance(author.get("login"), str) else ""
+        assoc = item.get("authorAssociation")
+        rows.append({"login": login, "assoc": assoc if isinstance(assoc, str) else None,
+                     "bot": login.endswith("[bot]") or author.get("is_bot") is True,
+                     "first": item["body"].lstrip().split("\n", 1)[0].strip(),
+                     "at": _when(item.get("createdAt")), "index": index})
+    if all(row["at"] is not None for row in rows):
+        rows.sort(key=lambda row: (row["at"], row["index"]))
+    return rows
+
+
+def read_asks(issue: dict, login: str, deny: frozenset[str] = frozenset()) -> tuple[list[dict], list[dict]]:
+    """The asks on one issue, oldest first, and the answers that were ignored."""
+    number = _number(issue)
+    asks: dict[str, dict] = {}
+    ignored: list[dict] = []
+    for row in _comments(issue):
+        if row["login"].lower() in deny:
+            row = dict(row, assoc=None)
+        own = bool(login and row["login"] == login) and row["login"].lower() not in deny
+        writer = own or (row["assoc"] in MAINTAINERS and bool(LOGIN_RE.fullmatch(row["login"])))
+        if m := ASK_MARKER_RE.fullmatch(row["first"]):
+            reason, assignee = m.groups()
+            if writer and LOGIN_RE.fullmatch(assignee) and reason not in asks:
+                spec = ask_spec(reason, number) or {"kind": "unknown", "label": None, "pr": None,
+                                                    "question": None, "options": [], "blocks": f"#{number}"}
+                stamp = datetime.fromtimestamp(row["at"], timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") \
+                    if row["at"] is not None else None
+                asks[reason] = {"number": number, "reason": reason, "kind": spec["kind"], "label": spec["label"],
+                                "pr": spec["pr"], "state": "open", "option": None, "effect": None, "by": None,
+                                "assignee": assignee, "asked_at": stamp, "asked_by": row["login"], "confirm": [],
+                                "blocks": spec["blocks"],
+                                "question": spec["question"], "options": [text for text, _ in spec["options"]],
+                                "_effects": [effect for _, effect in spec["options"]]}
+            continue
+        if m := RESOLVED_MARKER_RE.fullmatch(row["first"]):
+            ask = asks.get(m.group(1))
+            option = int(m.group(2))
+            if writer and ask and ask["state"] != "resolved" and LOGIN_RE.fullmatch(m.group(3)) \
+                    and option <= len(ask["_effects"]):
+                ask.update(state="resolved", option=option, effect=ask["_effects"][option - 1], by=m.group(3),
+                           confirm=[], _own=own)
+                ignored = [entry for entry in ignored if entry["reason"] != ask["reason"]]
+            continue
+        if m := ANSWER_RE.fullmatch(row["first"]):
+            pending = [ask for ask in asks.values() if ask["state"] != "resolved"]
+            if not pending:
+                continue
+            ask, option = pending[-1], int(m.group(1))
+            why = "bot" if row["bot"] else "not-allowed" if row["assoc"] not in MAINTAINERS \
+                or not LOGIN_RE.fullmatch(row["login"]) else "no-such-option" if option > len(ask["_effects"]) else None
+            if why:
+                name = row["login"] if LOGIN_RE.fullmatch(row["login"].removesuffix("[bot]")) else "unreadable"
+                ignored.append({"number": number, "reason": ask["reason"], "login": name, "why": why})
+            else:
+                ask.update(state="answered", option=option, effect=ask["_effects"][option - 1], by=row["login"],
+                           confirm=sorted({who for who in (ask["asked_by"], row["login"])
+                                           if who.lower() != login.lower()}))
+    return list(asks.values()), ignored
+
+
+def ask_fields(number: int, reason: str | None, evidence: str, args: argparse.Namespace) -> dict:
+    """The three ask fields of an --ask line: the comment, its reason, and why none is due."""
+    if reason is None:
+        return {"ask": None, "ask_reason": None, "ask_skip": None}
+    assignee = args.assignee or args.login
+    if not assignee:
+        raise InvalidInput("an ask needs an assignee: --login is empty and --assignee is not given")
+    try:
+        with open(args.issue, encoding="utf-8") as fh:
+            text = fh.read()
+    except UnicodeDecodeError as exc:
+        raise InvalidInput(f"--issue is not UTF-8: {exc}") from exc
+    if not text.strip():
+        raise CannotComplete("--issue file is empty")
+    issue = _issue(_json(text, "--issue"))
+    if _number(issue) != number:
+        raise InvalidInput("--issue is another issue than stdin's `number`")
+    asks, _ = read_asks(issue, args.login)
+    same = next((ask for ask in asks if ask["reason"] == reason), None)
+    skip = None
+    if same:
+        skip = "released" if same["effect"] == RELEASE and same.get("_own") else "asked-before"
+    elif any(ask["state"] != "resolved" for ask in asks):
+        skip = "open-ask"
+    return {"ask": None if skip else render_ask(number, reason, assignee, evidence),
+            "ask_reason": reason, "ask_skip": skip}
+
+
+def list_asks(payload: object, args: argparse.Namespace) -> dict:
+    issues = payload if isinstance(payload, list) else [payload]
+    rows, ignored, reread = [], [], []
+    for item in issues:
+        issue = _issue(item)
+        if isinstance(payload, list) and len(issue.get("comments", [])) >= LIST_CUT:
+            reread.append(_number(issue))
+            continue
+        found, dropped = read_asks(issue, args.login, frozenset(who.lower() for who in args.deny or ()))
+        rows += found
+        ignored += dropped
+    if args.assignee is not None:
+        rows = [row for row in rows if row["state"] == "open" and row["assignee"].lower() == args.assignee.lower()]
+        kept = {(row["number"], row["reason"]) for row in rows}
+        ignored = [entry for entry in ignored if (entry["number"], entry["reason"]) in kept]
+    rows.sort(key=lambda row: (row["asked_at"] is None, row["asked_at"] or "", row["number"]))
+    return {"asks": [{k: v for k, v in row.items() if not k.startswith("_")} for row in rows], "ignored": ignored,
+            "reread": sorted(reread)}
+
+
+def resolve(payload: object) -> dict:
+    if not isinstance(payload, dict):
+        raise InvalidInput("stdin must be a JSON object")
+    unknown = sorted(str(k) for k in payload if k not in ROW_KEYS and not str(k).startswith("_"))
+    if unknown:
+        raise InvalidInput(f"unknown key(s): {', '.join(unknown)}")
+    number, reason, by = _number(payload), payload.get("reason"), payload.get("by")
+    spec = ask_spec(reason, number) if isinstance(reason, str) else None
+    if spec is None:
+        raise InvalidInput("`reason` is not an ask reason this script knows")
+    option = _count(payload, "option", 1)
+    if option > len(spec["options"]):
+        raise InvalidInput(f"`option` must be 1 to {len(spec['options'])}")
+    if not isinstance(by, str) or not LOGIN_RE.fullmatch(by):
+        raise InvalidInput("`by` must be the login that answered")
+    text, effect = spec["options"][option - 1]
+    result = payload.get("result") or "done"
+    if result not in ("done", "not-done") or (result == "not-done" and effect != MERGE):
+        raise InvalidInput("`result` must be `done`, or `not-done` for a merge that was refused")
+    done = (RESULTS[effect] if result == "done" else NOT_MERGED).format(n=number, pr=spec["pr"])
+    return {"number": number, "comment": (
+        f"<!-- idd:ask-resolved v1 reason={reason} option={option} by={by} -->\n"
+        f"**Ask answered by @{by}:** option {option} — {text}\n**Result:** {done}\n")}
+
+
+def _json(raw: str | bytes, where: str) -> object:
+    try:
+        return json.loads(raw.decode("utf-8") if isinstance(raw, bytes) else raw)
+    except (ValueError, RecursionError) as exc:
+        raise InvalidInput(f"{where} is not UTF-8 JSON: {exc}") from exc
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="gi-route.py",
         description=(
-            "Route one issue from its closed-question answers on stdin, or print "
-            "the question set. The routing table is in this script's docstring."
+            "Route one issue from its closed-question answers on stdin, print the "
+            "question set, or render and read asks. The routing table and the ask "
+            "table are in this script's docstring."
         ),
         epilog=(
             "Example: python3 gi-route.py --questions --enabled scope clarity "
             "criteria duplicate size injection; "
-            "python3 gi-route.py --comment < .idd/cache/route-12.json"
+            "python3 gi-route.py --comment < .idd/cache/route-12.json; "
+            "python3 gi-route.py --asks --login octocat < .idd/cache/asks.json"
         ),
     )
     parser.add_argument("--questions", action="store_true", help="print the enabled question set")
     parser.add_argument("--enabled", nargs="+", metavar="ID", help="question ids to enable (with --questions)")
     parser.add_argument("--comment", action="store_true", help="add the rendered issue comment")
+    parser.add_argument("--ask", action="store_true", help="add the ask comment (needs --login and --issue)")
+    parser.add_argument("--asks", action="store_true", help="read the asks on stdin's issue or issue list")
+    parser.add_argument("--ask-resolve", action="store_true", help="render the record comment of an answered ask")
+    parser.add_argument("--login", help='the authenticated GitHub login; "" when it cannot be read')
+    parser.add_argument("--assignee", metavar="LOGIN", help="the person asked (--ask), or whose open asks to list (--asks)")
+    parser.add_argument("--issue", metavar="FILE", help="the issue's live comments as JSON (with --ask)")
+    parser.add_argument("--deny", nargs="+", metavar="LOGIN", help="accounts without confirmed write access (with --asks)")
     args = parser.parse_args(argv)
     if args.enabled is not None and not args.questions:
         parser.error("--enabled needs --questions")
     if args.questions and args.comment:
         parser.error("--comment cannot be combined with --questions")
+    if sum((args.questions, args.ask, args.asks, args.ask_resolve)) > 1:
+        parser.error("--questions, --ask, --asks and --ask-resolve are separate modes")
+    if (args.asks or args.ask_resolve) and args.comment:
+        parser.error("--comment needs judge mode")
+    if args.ask and (args.login is None or args.issue is None):
+        parser.error("--ask needs --login and --issue")
+    if args.asks and args.login is None:
+        parser.error("--asks needs --login")
+    if (args.login is not None or args.assignee is not None) and not (args.ask or args.asks):
+        parser.error("--login and --assignee need --ask or --asks")
+    if args.issue is not None and not args.ask:
+        parser.error("--issue needs --ask")
+    if args.deny is not None and not args.asks:
+        parser.error("--deny needs --asks")
     try:
+        denied = [("--deny", who) for who in args.deny or ()]
+        for flag, value in (("--login", args.login), ("--assignee", args.assignee), *denied):
+            if (value or flag == "--deny") and not LOGIN_RE.fullmatch(value):
+                raise InvalidInput(f"{flag} is outside the login grammar")
+        if args.assignee == "":
+            raise InvalidInput("--assignee is empty")
         if args.questions:
             enabled = enabled_set(args.enabled if args.enabled is not None else list(IDS))
             result: dict = {
@@ -213,13 +656,25 @@ def main(argv: list[str] | None = None) -> int:
         else:
             buffer = getattr(sys.stdin, "buffer", None)
             raw = buffer.read() if buffer is not None else sys.stdin.read().encode()
-            try:
-                payload = json.loads(raw.decode("utf-8"))
-            except (ValueError, RecursionError) as exc:
-                raise InvalidInput(f"stdin is not UTF-8 JSON: {exc}") from exc
-            result = judge(payload)
-            if args.comment:
-                result["comment"] = comment(result)
+            if (args.asks or args.ask_resolve) and not raw.strip():
+                raise CannotComplete("stdin is empty")
+            payload = _json(raw, "stdin")
+            if args.asks:
+                result = list_asks(payload, args)
+            elif args.ask_resolve:
+                result = resolve(payload)
+            elif args.ask and isinstance(payload, dict) and "ask" in payload:
+                extra = sorted(str(k) for k in payload if k not in ("number", "ask") and not str(k).startswith("_"))
+                if extra:
+                    raise InvalidInput(f"an `ask` payload takes no other key: {', '.join(extra)}")
+                number = _number(payload)
+                result = {"number": number, **ask_fields(number, *kind_reason(number, payload["ask"]), args)}
+            else:
+                result = judge(payload)
+                if args.comment:
+                    result["comment"] = comment(result)
+                if args.ask:
+                    result.update(ask_fields(result["number"], *route_reason(result), args))
     except InvalidInput as exc:
         print(f"✗ gi-route: {exc}", file=sys.stderr)
         return 3

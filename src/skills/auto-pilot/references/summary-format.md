@@ -44,7 +44,8 @@ outcome. Later runs skip the issue as an ordinary label skip.
   Evidence:                {observed checks — see Review contract}
   Uncertainty:             {unverified or degraded items, or "none observed"}
   Rule candidates:         {review-fix:{scope} (PRs #{a}, #{b}); …}
-  Decision:                {No approval needed. | the pending critical decision}
+  Decision:                No approval needed.
+  Open asks:               {n} — #{n1} (PR #{pr1}), #{n2}; answer on the issue, or list them with /auto-pilot --asks
 
   Remaining:               {remaining_count} open issues
   Next action:             /auto-pilot to continue
@@ -58,9 +59,13 @@ The `Report:` line is the path the summary was **persisted** to, printed after
 the write succeeds and omitted when it did not (or under `--dry-run`, which
 writes nothing).
 
+Print `Open asks:` only when the count is above zero or unknown
+(`references/asks.md`, *Open asks for the final summary*): it lists every open
+ask on the backlog, this run's and earlier ones.
+
 `Result:` takes exactly one of five values. `COMPLETED` — the backlog or the
-explicit list is done. `PAUSED` — the loop stopped for a decision it may not make
-alone (a critical issue with unresolved review problems, `pause_on_failure`).
+explicit list is done. `PAUSED` — the loop stopped on a resolve failure under
+`pause_on_failure: true`.
 `LIMIT REACHED` — `autopilot.max_iterations` or the `autopilot.max_open_prs` cap
 was reached (`Next action:` names the open PRs to review first).
 **`BUDGET REACHED`** and **`RATE LIMITED`** — the runtime budget or the API rate
@@ -87,7 +92,7 @@ to qualify.
      `full`, or a check was `×` (a degraded script, an unread quarantine
      streak, a run-log line left `log_pending`).
    - The main finding is one clause: for example `3 merged, 1 left open (CI red)`
-     or `paused on critical #42`.
+     or `2 merged, 1 left open (ask on critical #42)`.
 2. **Evidence.** Name only checks the loop observed: the merged PR numbers, the
    CI verdict each merge relied on (`ci_status` or the CI wait), the follow-up
    issue numbers filed, the run-log append result, and the persisted report path.
@@ -98,7 +103,8 @@ to qualify.
    gi-state, gi-runlog, gi-ratelimit), a CI verdict reused from the reviewer
    rather than re-polled, each merged PR whose `verification` is not `full`
    (its unverified count and its `partial` or `disabled` dimensions), a
-   follow-up issue that could not be filed, an iteration
+   follow-up issue that could not be filed, an ask that could not be written,
+   each ignored answer, an iteration
    that never reached review, a lane left `log_pending`, an unsynced tree, and
    any post-merge cleanup that kept a worktree or branch (`ok: false`; name
    each worktree kept for untracked or ignored files, and each `blocked_dirty`
@@ -106,13 +112,13 @@ to qualify.
    nothing applies, print `none observed`. Label inferences (triage priority,
    dependency edges) as inferences, never as verified facts.
 4. **Decision.** An autonomous run makes its own decisions, so print
-   `Decision: No approval needed.` The one exception is `PAUSED` on a critical
-   issue with unresolved review problems: name that decision (merge, fix by hand,
-   or close the PR) and the PR it concerns. Name remaining user actions
+   `Decision: No approval needed.` A decision the loop may not make alone is an
+   ask on its issue, never a pause: it is counted on `Open asks:`, and the run
+   that wrote one is `partial`. Name remaining user actions
    separately on `Next action:` — open PRs a maintainer must merge (`left_open`,
    no-merge mode, `conservative`), quarantined issues to inspect, issues to
-   split (`large_scope`, `max_commits_exceeded`), and the
-   dependency to merge for a `blocked_by_dependency` PR. Never add an approval
+   split (`large_scope`, `max_commits_exceeded`), the open asks to
+   answer, and the dependency to merge for a `blocked_by_dependency` PR. Never add an approval
    gate the loop does not already have.
 5. **Rule candidates.** Print `Rule candidates:` only when a scope (compared
    lowercase) is in the `fix_scopes` of at least two distinct PRs this run; list
