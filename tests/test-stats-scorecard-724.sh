@@ -13,7 +13,8 @@
 #       merge and the reopened issue of the look-back fixture land under their
 #       labels; offline the breakdown is null and the text says why
 #   S4  traceability: --json lists the issues/PRs behind each number, per
-#       release, per outcome and skill, per label, and for the success rate
+#       release, per outcome and skill, per label, and for the success rate;
+#       keyed_by, flagged, token samples, phase runs and ceiling breaches too
 #   S5  read-only: the repo is byte-identical, and gh sees only the two pages
 #   S6  one source: the new collectors are byte-identical in scripts/idd-lint.py,
 #       and both reports agree on `scorecard` and `by_label`
@@ -22,6 +23,8 @@
 #       skipped, wide labels and huge values keep the table within 80 columns
 #   S9  first-pass edge rows: the earliest recorded verdict of a PR counts,
 #       a row without a PR or with a malformed value does not
+#   S10 a batch PR whose issues carry different labels: its tokens are no
+#       issue's cost under either label; phase runs list their rows' issues
 #   D   docs: stats.md, the replay-set procedure, the changelog
 #
 # Hermetic: throwaway git repos and a stub `gh` on PATH. No network, no token.
@@ -320,24 +323,36 @@ if python3 - "$TMP/online.out" "$TMP/offline.out" "$TMP/bare.out" <<'PY'
 import json, sys
 online, offline, bare = (json.load(open(p)) for p in sys.argv[1:])
 COUNTS = {"merged": "merged_runs", "unconfirmed": "unconfirmed", "reverted": "reverted",
-          "reopened": "reopened", "followed_up": "followed_up",
+          "reopened": "reopened", "followed_up": "followed_up", "flagged": "flagged",
           "planned_followups": "planned_followups"}
+SOURCES = ("skill_version", "history", "none")
+LISTS = set(COUNTS) | {f"keyed_by_{source}" for source in SOURCES}
+
+def check_bucket(bucket, listed, where):
+    assert set(listed) == LISTS, (where, listed)
+    for name, count in COUNTS.items():
+        if bucket[count] is None:
+            assert listed[name] is None, (where, name, listed)
+        else:
+            assert len(listed[name]) == bucket[count], (where, name, bucket, listed)
+    if bucket["flagged"] is not None:
+        flagged = set(listed["reverted"]) | set(listed["reopened"]) | set(listed["followed_up"])
+        assert flagged == set(listed["flagged"]), (where, listed)
+    for source in SOURCES:
+        assert len(listed[f"keyed_by_{source}"]) == bucket["keyed_by"][source], (where, source, bucket, listed)
+    keyed = [pr for source in SOURCES for pr in listed[f"keyed_by_{source}"]]
+    assert sorted(keyed) == sorted(listed["merged"] + listed["unconfirmed"]), (where, listed)
 
 def check_lookback(lb, where):
-    union = {name: [] for name in COUNTS}
+    check_bucket(lb["total"], lb["prs"], (where, "total"))
+    union = {name: [] for name in LISTS}
     for release, bucket in lb["by_release"].items():
-        listed = bucket["prs"]
-        assert set(listed) == set(COUNTS), (where, release, listed)
-        for name, count in COUNTS.items():
-            if bucket[count] is None:
-                assert listed[name] is None, (where, release, name, listed)
+        check_bucket(bucket, bucket["prs"], (where, release))
+        for name in LISTS:
+            if bucket["prs"][name] is None or union[name] is None:
                 union[name] = None
-                continue
-            assert len(listed[name]) == bucket[count], (where, release, name, bucket)
-            union[name] += listed[name]
-        if bucket["flagged"] is not None:
-            flagged = set(listed["reverted"]) | set(listed["reopened"]) | set(listed["followed_up"])
-            assert len(flagged) == bucket["flagged"], (where, release, bucket)
+            else:
+                union[name] += bucket["prs"][name]
     for name, prs in union.items():
         assert (prs if prs is None else sorted(prs)) == lb["prs"][name], (where, name, union, lb["prs"])
 
@@ -355,19 +370,35 @@ def check_runs(runs, success, where):
         assert len(traced["by_complexity"][level]) == entry["runs"], (where, level, traced)
     assert len(traced["attempted"]) == runs["attempted"], (where, traced)
     assert len(traced["succeeded"]) == runs["succeeded"], (where, traced)
+    assert set(traced["token_samples"]) == set(runs["by_skill"]), (where, traced)
+    for skill, entry in runs["by_skill"].items():
+        assert len(traced["token_samples"][skill]) == entry["token_samples"], (where, skill, traced)
+    assert set(traced["phases"]) == set(runs["phases"]), (where, traced)
+    for phase, entry in runs["phases"].items():
+        assert len(traced["phases"][phase]) == entry["runs"], (where, phase, traced)
+    assert len(traced["unexplained_ceiling_breaches"]) == runs["unexplained_ceiling_breaches"], (where, traced)
     for name in ("attempted", "succeeded"):
         assert sorted({i for i in traced[name] if i is not None}) == success[name], (where, name)
 
+def lists(**named):
+    return {**{name: [] for name in LISTS}, **named}
+
 rel = online["lookback"]["by_release"]
-assert rel["v0.1.0"]["prs"] == {"merged": [11], "reverted": [], "reopened": [], "followed_up": [],
-                                "planned_followups": [], "unconfirmed": []}, rel["v0.1.0"]
-assert rel["v0.2.0"]["prs"] == {"merged": [13, 15], "reverted": [13], "reopened": [13],
-                                "followed_up": [], "planned_followups": [], "unconfirmed": []}, rel["v0.2.0"]
-assert rel["unreleased"]["prs"] == {"merged": [17, 19], "reverted": [], "reopened": [],
-                                    "followed_up": [17], "planned_followups": [19],
-                                    "unconfirmed": [99]}, rel["unreleased"]
+assert rel["v0.1.0"]["prs"] == lists(merged=[11], keyed_by_history=[11]), rel["v0.1.0"]
+# PR 13 is keyed by its row's skill_version, PR 15 by the tag above its commit.
+assert rel["v0.2.0"]["prs"] == lists(merged=[13, 15], reverted=[13], reopened=[13], flagged=[13],
+                                     keyed_by_skill_version=[13], keyed_by_history=[15]), rel["v0.2.0"]
+# PR 99 has no commit and no version: keyed by nothing, and unconfirmed.
+assert rel["unreleased"]["prs"] == lists(merged=[17, 19], followed_up=[17], flagged=[17],
+                                         planned_followups=[19], unconfirmed=[99],
+                                         keyed_by_history=[17, 19], keyed_by_none=[99]), rel["unreleased"]
+total = online["lookback"]
+assert total["total"]["keyed_by"] == {"skill_version": 1, "history": 4, "none": 1}, total["total"]
+assert total["prs"]["keyed_by_history"] == [11, 15, 17, 19] and total["prs"]["flagged"] == [13, 17], total["prs"]
 off = offline["lookback"]["by_release"]
 assert off["v0.2.0"]["prs"]["reverted"] == [13] and off["v0.2.0"]["prs"]["reopened"] is None, off["v0.2.0"]
+assert off["v0.2.0"]["prs"]["flagged"] is None, off["v0.2.0"]
+assert off["v0.2.0"]["prs"]["keyed_by_skill_version"] == [13], off["v0.2.0"]
 
 traced = online["runs"]["row_issues"]
 assert traced["rows"] == [10, 10, 12, 14, 16, 18, 98, 50], traced
@@ -377,6 +408,11 @@ assert traced["by_skill"] == {"auto-pilot": [10, 14, 16, 18, 98, 50], "issue-res
 # 7 attempted and 6 succeeded rows: issue 10 was logged by two rows.
 assert traced["attempted"] == [10, 10, 12, 14, 16, 18, 98], traced
 assert traced["succeeded"] == [10, 10, 12, 14, 16, 18], traced
+# Only the rows that carry tokens are samples: 2 of 2 resolver rows, 3 of 6 auto-pilot rows.
+assert traced["token_samples"] == {"auto-pilot": [10, 14, 98], "issue-resolver": [10, 12]}, traced
+assert online["runs"]["by_skill"]["auto-pilot"]["token_samples"] == 3, online["runs"]["by_skill"]
+assert online["by_label"]["bug"]["runs"]["row_issues"]["token_samples"] == {
+    "auto-pilot": [98], "issue-resolver": [12]}, online["by_label"]["bug"]["runs"]["row_issues"]
 assert (online["runs"]["attempted"], online["runs"]["succeeded"]) == (7, 6), online["runs"]
 
 assert bare["runs"]["by_complexity"] == {"low": {"runs": 1, "median_qa": None}}, bare["runs"]
@@ -588,6 +624,70 @@ if grep -qE "^  ● first-pass PASS rate +50% · 1 of 2 PRs$" "$TMP/first_text.o
 else
   fail "S9: the first-pass text line is wrong"
   sed 's/^/      /' "$TMP/first_text.out"
+fi
+
+# ── S10: a batch PR across labels, and phase runs ──
+# PR 7 closes issue 5 (bug) and issue 6 (feature), with the batch's tokens on
+# issue 5's line only. Issue 12 (bug) has its own PR. Issue 6's phases are
+# malformed and count for nothing.
+B="$TMP/batch"
+git init -q -b main "$B"
+git -C "$B" -c user.email=t@t.co -c user.name=t commit -q --allow-empty -m "chore: init"
+mkdir -p "$B/.idd" "$TMP/fix_batch"
+printf '%s\n' \
+  '{"ts":"2026-03-01T12:00:00Z","issue":5,"mode":"balanced","skill":"auto-pilot","outcome":"merged","pr":7,"tokens":9000,"phases":{"qa":7}}' \
+  '{"ts":"2026-03-01T12:00:00Z","issue":6,"mode":"balanced","skill":"auto-pilot","outcome":"merged","pr":7,"phases":{"qa":-1,"plan":true}}' \
+  '{"ts":"2026-03-02T12:00:00Z","issue":12,"mode":"balanced","skill":"auto-pilot","outcome":"merged","pr":13,"tokens":300,"phases":{"plan":2,"qa":5}}' \
+  > "$B/.idd/runs.jsonl"
+python3 - "$TMP/fix_batch" <<'PY'
+import json, sys
+d = sys.argv[1]
+def issue(number, labels):
+    return {"number": number, "state": "CLOSED", "stateReason": None, "createdAt": "2026-02-01T12:00:00Z",
+            "body": "", "title": "t", "labels": [{"name": n} for n in labels]}
+json.dump([], open(f"{d}/prs.json", "w"))
+json.dump([issue(5, ["bug"]), issue(6, ["feature"]), issue(12, ["bug"])], open(f"{d}/issues.json", "w"))
+PY
+: > "$TMP/batch.gh"
+set +e
+( cd "$B" && FIXDIR="$TMP/fix_batch" GH_LOG="$TMP/batch.gh" PATH="$FAKEBIN:$PATH" python3 "$GS" --json ) \
+  >"$TMP/batch.out" 2>"$TMP/batch.err"
+echo $? > "$TMP/batch.rc"
+( cd "$B" && FIXDIR="$TMP/fix_batch" PATH="$FAKEBIN:$PATH" python3 "$LINT" stats --json ) >"$TMP/batch_lint.out" 2>/dev/null
+set -e
+if [ "$(cat "$TMP/batch.rc")" = 0 ] && python3 - "$TMP/batch.out" "$TMP/batch_lint.out" <<'PY'
+import json, sys
+report, lint = (json.load(open(p)) for p in sys.argv[1:])
+top = report["scorecard"]["tokens_per_issue"]
+assert top["by_issue"] == {"12": 300} and top["incomplete"] == [5, 6], top
+bug = report["by_label"]["bug"]["scorecard"]["tokens_per_issue"]
+# Issue 5 is alone under bug with the batch's 9,000 tokens: still not its cost.
+assert bug["by_issue"] == {"12": 300} and bug["incomplete"] == [5], bug
+assert (bug["median"], bug["total"]) == (300, 300), bug
+feature = report["by_label"]["feature"]["scorecard"]["tokens_per_issue"]
+assert feature["by_issue"] == {} and feature["incomplete"] == [6], feature
+assert feature["median"] is None and feature["total"] is None and feature["reason"], feature
+assert lint["by_label"] == report["by_label"], "idd-lint and gi-stats disagree per label"
+PY
+then
+  pass "S10: a batch PR's tokens are no issue's cost under either label"
+else
+  fail "S10: a label gives one issue its batch PR's whole cost: $(cat "$TMP/batch.err")"
+fi
+if python3 - "$TMP/batch.out" <<'PY'
+import json, sys
+report = json.load(open(sys.argv[1]))
+runs = report["runs"]
+assert {name: entry["runs"] for name, entry in runs["phases"].items()} == {"qa": 2, "plan": 1}, runs["phases"]
+assert runs["row_issues"]["phases"] == {"qa": [5, 12], "plan": [12]}, runs["row_issues"]
+bug, feature = (report["by_label"][name]["runs"] for name in ("bug", "feature"))
+assert bug["row_issues"]["phases"] == {"qa": [5, 12], "plan": [12]}, bug["row_issues"]
+assert feature["phases"] == {} and feature["row_issues"]["phases"] == {}, feature
+PY
+then
+  pass "S10: each phase's run count lists the issues of its rows, per label too"
+else
+  fail "S10: a phase run count has no list of its rows' issues"
 fi
 
 # ── D: docs ──

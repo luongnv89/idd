@@ -948,7 +948,9 @@ def collect_run_stats(rows: list[dict] | None) -> dict | None:
     Every count is a number of rows. `row_issues` names the issue of each row
     behind a count, one entry per row in log order (None for a row without an
     issue number), so each list is as long as its count: all rows, each
-    outcome, skill and complexity, and the attempted and succeeded rows.
+    outcome, skill and complexity, the attempted and succeeded rows, each
+    skill's token samples, each phase's runs and the unexplained ceiling
+    breaches.
     """
     if not rows:
         return None
@@ -976,6 +978,11 @@ def collect_run_stats(rows: list[dict] | None) -> dict | None:
             complexity_issues[level] = issues_of(sub)
     unexplained = [r for r in rows if _unexplained_ceiling_breach(r)]
     phases = collect_phase_stats(rows)
+    phase_issues: dict[str, list[int | None]] = {}
+    for r in rows:
+        for name, value in (r["phases"] if isinstance(r.get("phases"), dict) else {}).items():
+            if isinstance(name, str) and _count(value, 0) is not None:
+                phase_issues.setdefault(name, []).extend(issues_of([r]))
     return {
         "runs": len(rows),
         "outcomes": {o: len(sub) for o, sub in sorted(by_outcome.items())},
@@ -1000,6 +1007,12 @@ def collect_run_stats(rows: list[dict] | None) -> dict | None:
             "by_complexity": complexity_issues,
             "attempted": issues_of(attempted),
             "succeeded": issues_of(succeeded),
+            "token_samples": {
+                s: issues_of([r for r in sub if _count(r.get("tokens"), 1) is not None])
+                for s, sub in sorted(by_skill.items())
+            },
+            "phases": phase_issues,
+            "unexplained_ceiling_breaches": issues_of(unexplained),
         },
     }
 
@@ -1528,8 +1541,9 @@ def collect_lookback_stats(
     and an offline flagged rate (reverts only) is not comparable with an online
     one. Every count is a number of runs; flagged is the union of the three
     signals and flagged_pct is flagged over merged runs. `prs` lists the PRs
-    behind each count: merged, each signal, planned_followups and unconfirmed;
-    each `by_release` bucket has its own `prs`, the same lists for that release.
+    behind each count: merged, each signal, flagged, planned_followups,
+    unconfirmed and one `keyed_by_<source>` list per `keyed_by` count; each
+    `by_release` bucket has its own `prs`, the same lists for that release.
 
     Release key: the row's `skill_version` (the IDD release that ran) as
     `vX.Y.Z`, else the version tag at or above the PR's commit in the walk (the
@@ -1569,8 +1583,9 @@ def collect_lookback_stats(
     total = _new_bucket(joined)
     by_release: dict[str, dict] = {}
     prs: dict[str, list[int]] = {
-        "merged": [], "reverted": [], "reopened": [], "followed_up": [],
+        "merged": [], "reverted": [], "reopened": [], "followed_up": [], "flagged": [],
         "planned_followups": [], "unconfirmed": [],
+        "keyed_by_skill_version": [], "keyed_by_history": [], "keyed_by_none": [],
     }
     for pr, run in sorted(runs.items()):
         listed = page.get(pr)
@@ -1591,6 +1606,8 @@ def collect_lookback_stats(
         traces = (prs, bucket.setdefault("prs", {name: [] for name in prs}))
         for target in (total, bucket):
             target["keyed_by"][source] += 1
+        for trace in traces:
+            trace[f"keyed_by_{source}"].append(pr)
 
         if listed is None and not walk:
             for trace in traces:
@@ -1640,7 +1657,10 @@ def collect_lookback_stats(
                 target["flagged"] += any(signals.values())
         for trace in traces:
             trace["merged"].append(pr)
-            for name, hit in (*signals.items(), ("planned_followups", planned)):
+            for name, hit in (
+                *signals.items(), ("planned_followups", planned),
+                ("flagged", joined and any(signals.values())),
+            ):
                 if hit:
                     trace[name].append(pr)
 
@@ -1650,6 +1670,7 @@ def collect_lookback_stats(
     if not joined:
         for trace in (prs, *(bucket["prs"] for bucket in by_release.values())):
             trace["reopened"] = trace["followed_up"] = trace["planned_followups"] = None
+            trace["flagged"] = None
     truncated = bool(
         joined and limit is not None
         and (len(merged_prs) >= limit or len(issue_list) >= max(limit, MIN_ISSUE_FETCH_LIMIT))
@@ -1676,7 +1697,9 @@ def _count(value: object, minimum: int) -> int | None:
     return None
 
 
-def collect_scorecard(rows: list[dict] | None) -> dict | None:
+def collect_scorecard(
+    rows: list[dict] | None, *, incomplete_issues: list[int] | None = None
+) -> dict | None:
     """The review loop and the cost per issue, from run-log rows alone (#724).
 
     No I/O. A metric with no data has a null value and a `reason`, never 0: a
@@ -1705,6 +1728,10 @@ def collect_scorecard(rows: list[dict] | None) -> dict | None:
     did work carries no tokens (a skip outcome did none) or when its PR also
     closed another issue: a batch records its tokens on one line only, so no
     issue's share is known. A partial sum would read as the whole cost.
+    `incomplete_issues` names issues a wider set of rows already found
+    incomplete; those with a row here are incomplete here too. The per-label
+    breakdown passes the whole log's list, because the other issue of a batch
+    PR can sit under another label.
 
     success: the issues behind collect_run_stats' attempted and succeeded rows.
     """
@@ -1752,6 +1779,7 @@ def collect_scorecard(rows: list[dict] | None) -> dict | None:
     for shared in issues_by_pr.values():
         if len(shared) > 1:
             incomplete |= shared
+    incomplete |= set(incomplete_issues or ()) & (attempted | set(tokens))
     complete = {i: n for i, n in sorted(tokens.items()) if i not in incomplete}
     if complete:
         tokens_reason = None
@@ -1804,7 +1832,9 @@ def collect_label_breakdown(
     carries none, and under UNKNOWN_LABEL when its issue is not on the page.
     Each label gets collect_run_stats, collect_lookback_stats and
     collect_scorecard over its own rows, so every metric, old and new, has a
-    per-label figure. None without rows or without the issue page.
+    per-label figure. An issue the whole log finds incomplete for tokens (its
+    batch PR's other issue may carry another label) is incomplete under each
+    of its labels. None without rows or without the issue page.
     """
     if not run_rows or issues is None:
         return None
@@ -1817,13 +1847,14 @@ def collect_label_breakdown(
     for row in run_rows:
         for name in labels.get(_count(row.get("issue"), 1), [UNKNOWN_LABEL]):
             groups.setdefault(name, []).append(row)
+    incomplete = collect_scorecard(run_rows)["tokens_per_issue"]["incomplete"]
     return {
         name: {
             "runs": collect_run_stats(rows),
             "lookback": collect_lookback_stats(
                 rows, merged_prs, issues, history, window, limit=limit
             ),
-            "scorecard": collect_scorecard(rows),
+            "scorecard": collect_scorecard(rows, incomplete_issues=incomplete),
         }
         for name, rows in sorted(groups.items())
     }
