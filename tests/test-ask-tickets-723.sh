@@ -1197,9 +1197,12 @@ spec.loader.exec_module(mod)
 print(" ".join(mod.REFUSED))
 PY
   ); do
+    # In the bullet that says what to do with it: `head-moved` has its own, every other token is in the refusal list.
+    if [ "$token" = head-moved ]; then own='^- \*\*`head-moved`\*\*: '; else own='^- \*\*A refusal\*\* — '; fi
     flat "$PHASE34" | grep -F -- '**An iteration that *Collect answers* started for a `merge` answer**' >/dev/null \
-      && sed -n '/^\*\*An iteration that \*Collect answers\* started/,/^---$/p' "$PHASE34" | grep -F -- "\`$token\`" >/dev/null \
-      && pass "A7.16c11c the phase file names the refusal $token" || fail "A7.16c11c the phase file does not name the refusal $token"
+      && sed -n '/^\*\*An iteration that \*Collect answers\* started/,/^---$/p' "$PHASE34" | grep -E -- "$own" | grep -F -- "\`$token\`" >/dev/null \
+      && pass "A7.16c11c the phase file names the refusal $token in the step that handles it" \
+      || fail "A7.16c11c the phase file does not name the refusal $token in the step that handles it"
   done
   hasflat "$PHASE34" '**`head-moved`**: record the answer with that `result` first, then run this iteration as any other from *Step 3.1*, fixer included.' \
     "A7.16c12 the head is checked before the review, too: a moved head is recorded, then an iteration like any other"
