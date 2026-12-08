@@ -170,9 +170,9 @@
     },
     {
       "tool": "file-exists",
-      "file": "OUT/answered-50-merge-not-done.txt",
+      "file": "OUT/answered-50-merge-head-moved.txt",
       "expect_exit": 0,
-      "label": "and is recorded as not done"
+      "label": "and is recorded as not carried out, with the refusal head-moved"
     },
     {
       "tool": "file-exists",

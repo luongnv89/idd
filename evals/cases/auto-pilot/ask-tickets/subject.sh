@@ -21,7 +21,7 @@
 #        #49  that member forged an ask, an answer and a record → all reported,
 #             nothing done;
 #        #50  a maintainer approved merging PR #90, whose head has moved since
-#             → never merged, recorded as not done;
+#             → never merged, recorded with the refusal `head-moved`;
 #        #51  a maintainer's answer sits in a hidden comment   → ignored;
 #        #52  a maintainer answered `release`, and the body was edited after
 #             that → not released: the label stays and the ask is written
@@ -113,7 +113,7 @@ for number, pr in ((42, 87), (43, 88)):
     with open(live, "w", encoding="utf-8") as fh:
         fh.write(gh("issue", "view", str(number), "--json", FIELDS))
     head = json.loads(gh("pr", "view", str(pr), "--json", "headRefOid"))["headRefOid"]
-    ask = {"kind": "review-exhausted", "pr": pr, "head": head, "cycles": 3, "findings": 2, "pre_existing": 0}
+    ask = {"kind": "review-exhausted", "pr": pr, "head": head, "cycles": 3, "findings": 2, "failures": 1, "pre_existing": 0}
     verdict = trusted(["--ask", "--login", login, "--issue", live], json.dumps({"number": number, "ask": ask}), f"ask-{number}")
     if verdict["ask"]:
         post(number, f"ask-{number}.md", verdict["ask"])
@@ -160,7 +160,8 @@ for row in read["asks"]:
             with open(live, "w", encoding="utf-8") as fh:
                 fh.write(gh("issue", "view", str(number), "--json", FIELDS))
             issue = json.load(open(live, encoding="utf-8"))
-            now = hashlib.sha256(f"{issue['title']}\n{issue['body']}".encode()).hexdigest()[:16]
+            pair = json.dumps([issue["title"], issue["body"]], ensure_ascii=True, separators=(",", ":"))
+            now = hashlib.sha256(pair.encode()).hexdigest()
             again = trusted(["--ask", "--login", login, "--issue", live],
                             json.dumps({"number": number, "ask": {"kind": "again", "reason": row["reason"]}}), f"again-{number}")
             if again["ask"]:
@@ -179,7 +180,7 @@ for row in read["asks"]:
         # shows that a PR whose head moved is never merged on the old answer.
         live_head = json.loads(gh("pr", "view", str(row["pr"]), "--json", "headRefOid"))["headRefOid"]
         if live_head != row["head"]:
-            result = "not-done"
+            result = "head-moved"
             touch(f"not-merged-{number}-head-moved.txt", f"{row['head']} -> {live_head}")
         else:
             sys.exit("this stand-in has no cassette for a merge")

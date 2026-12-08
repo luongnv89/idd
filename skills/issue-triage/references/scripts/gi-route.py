@@ -25,8 +25,7 @@ Questions (id: options)
 `injection`, `clarity` and `criteria` are always asked. `scope`, `duplicate`
 and `size` may be left out of the enabled set; a question left out is not
 answered and never matches its row. A `duplicate` answer must full-match
-`yes:#N` with N a positive integer of at most ten digits, not the issue's own
-number.
+`yes:#N`, N a positive integer of at most ten digits and not the issue's own.
 
 Routing table (the first matching row wins)
 
@@ -62,32 +61,31 @@ Modes
         "ask_skip"    null, or why nothing is to be posted (Asked once)
         "confirm"     the accounts to look up before this line can be final
       stdin may instead be {"number": N, "ask": {...}} for an ask no route
-      produced (Ask kinds); the line then carries only those four fields and
-      "number". FILE is the issue's JSON view (number, title, body, labels,
-      comments), read live: an ask is never rendered without it. L is the
-      authenticated login; A (default L) is the person asked.
+      produced (Ask kinds): the line then carries only those four fields and
+      "number". FILE is the issue's live JSON view (number, title, body,
+      labels, comments). L is the authenticated login; A (default L) is asked.
   --asks --login L [--assignee A] [--perm LOGIN=PERMISSION ...]
       Read the asks on stdin's issue — one object, a gi-issue.py envelope
       {"issue": {...}}, or an issue list's JSON (number, title, body,
       comments) — and print, oldest ask first,
       {"asks": [row], "confirm": [login], "ignored": [...], "reread": [N]}.
-      With --assignee, only the open asks assigned to A. A list carries only
-      an issue's first 100 comments, so a listed issue with 100 or more is
-      not judged: "reread" names it, to be read whole.
+      With --assignee, only the open asks assigned to A. A list carries only an
+      issue's first 100 comments: a listed issue with 100 or more is not
+      judged, and "reread" names it, to be read whole.
   --ask-resolve
       stdin {"number", "reason", "option", "by", "content"?, "result"?} (a
       row of --asks is valid as it stands) → {"comment", "number"}: the record
       comment that marks the ask resolved. `result` is `done` (default) or,
-      for a merge that did not happen, `not-done`.
+      for a merge that did not happen, its refusal (Ask kinds).
 
 Asks
 
   An ask is one comment on the blocked issue. Its first line is
   `<!-- idd:ask v1 reason=<reason> assignee=<login>[ content=<digest>] -->`;
   then come the question, the numbered options (the first is recommended),
-  what it blocks, the evidence, the assignee and how to answer. `content`, a
-  digest of FILE's title and body, names the text the ask is for (left out
-  when FILE lacks either).
+  what it blocks, the evidence, the assignee and how to answer. `content`
+  names the ask's text: the SHA-256 (64 hex digits) of FILE's JSON pair [title,
+  body], left out when FILE lacks either. Any other length is no digest.
 
   Ask kinds (reason: options → effect)
 
@@ -95,10 +93,12 @@ Asks
         1 keep it with a human → keep        2 release it to agents → release
     route-needs-info-criteria | -clarity | -clarity-criteria    routing row 5
         1 the issue now says what was missing → release       2 keep → keep
-    review-exhausted-pr-<M>-<head>    {"kind": "review-exhausted", "pr",
-        "head", "cycles", "findings", "pre_existing"?} — a critical issue
-        whose review cycles ran out; `head` is the PR's head commit, 40
-        lower-case hex digits
+    review-exhausted-pr-<M>-<head>[-<refusal>]    {"kind": "review-exhausted",
+        "pr", "head", "failures", then "cycles", "findings", "pre_existing"?
+        or "refused": <refusal>} — a critical issue whose review cycles ran
+        out, or whose merge answer was not carried out (a REFUSED token says
+        why). `head` is the PR's head commit, 40 lower-case hex digits;
+        `failures` counts the safety and acceptance-criteria failures found
         1 leave the PR open → keep           2 merge that commit → merge
     reserved-<action>    {"kind": "reserved", "action"} — an action reserved
         for a person: force-push, delete-branch, repo-settings, deploy,
@@ -107,12 +107,11 @@ Asks
     {"kind": "again", "reason"} — the ask of an `edited` row, for the current text
 
   Effects: `keep` leaves the route label on; `release` removes it; `merge`
-  lets the caller merge that PR through its own merge gates, and only while
-  the PR's head is still the row's `head`. In a row, `label` is the route the
-  ask holds the issue under, without the configured prefix; `content` is the
-  ask's digest; `edited` is true when the ask can release, has no record and
-  names another title and body than the ones read now. A release answer to
-  such an ask does not count: ask again (kind `again`).
+  lets the caller merge the commit the row's `head` names through its own
+  merge gates. In a row, `label` is the held route without the configured
+  prefix; `content` is the ask's digest; `failures` is the count a merge ask
+  names (else null); `edited` is true when the ask can release, has no record
+  and names another text than the one read now: no release counts, ask `again`.
 
   Reading (--ask, --asks)
   * A marker or an answer is a comment's first line, from its first character.
@@ -133,10 +132,9 @@ Asks
     `lookup-failed`, `hidden`, `no-such-option` or `edited`.
   * `confirm` lists the accounts to look up: on an issue with an
     `unconfirmed` entry, every marker or answer author without a `--perm`
-    entry. Run the mode again with `--perm LOGIN=PERMISSION` for all of them:
-    that output's `confirm` is empty. Never act on a line whose `confirm` is
-    not. An issue with an `unconfirmed` or `lookup-failed` entry is not
-    judged: none of its rows reads `answered`.
+    entry. Run the mode again with `--perm LOGIN=PERMISSION` for all of them,
+    and never act on a line whose `confirm` is not empty. An issue with an
+    `unconfirmed` or `lookup-failed` entry is not judged: no row of it reads `answered`.
   * state: `open` (no answer that counts — silence, age and other comments
     are never one), `answered` (read `option`, `effect`, `by`), `resolved`
     (a record `<!-- idd:ask-resolved v1 reason=<reason> option=<n>
@@ -147,13 +145,11 @@ Asks
     "confirm"       `confirm` is not empty: look the accounts up and run again
     "unjudged"      a lookup failed for an account on the issue
     "asked-before"  an ask for this reason and this text is on the issue,
-                    open or answered, or one was resolved to keep the hold
+                    open, answered, or resolved by a keep or a merge answer
     "released"      a record says a person released the issue, and its
                     `content` equals the digest of the title and body in
                     FILE: do not hold it for this reason again
     "open-ask"      another ask on the issue is not resolved yet
-    Rendered again: after an edit to the title or body unless the hold was
-    kept, for a release record without `content`, after a recorded merge answer.
 
 Exit codes
   0  answered — read `route`, `ask` or `asks`, never the exit status. This
@@ -209,13 +205,15 @@ INPUT_KEYS = ("number", "answers", "questions")
 LOGIN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}")
 PERM_RE = re.compile(r"[A-Za-z]{1,20}")
 HEAD_RE = re.compile(r"[0-9a-f]{40}")
-DIGEST_RE = re.compile(r"[0-9a-f]{16}")
-REASON = r"[a-z0-9][a-z0-9-]{0,79}"
-ASK_MARKER_RE = re.compile(rf"<!-- idd:ask v1 reason=({REASON}) assignee=(\S+)(?: content=({DIGEST_RE.pattern}))? -->")
-RESOLVED_MARKER_RE = re.compile(
-    rf"<!-- idd:ask-resolved v1 reason=({REASON}) option=([1-9]) by=(\S+)(?: content=({DIGEST_RE.pattern}))? -->")
+DIGEST_RE = re.compile(r"[0-9a-f]{64}")
+REASON = r"[a-z0-9][a-z0-9-]{0,99}"
+TIED = r"(?: content=([0-9a-f]+))? -->"  # only DIGEST_RE's 64 digits are a digest; a shorter value matches no text
+ASK_MARKER_RE = re.compile(rf"<!-- idd:ask v1 reason=({REASON}) assignee=(\S+){TIED}")
+RESOLVED_MARKER_RE = re.compile(rf"<!-- idd:ask-resolved v1 reason=({REASON}) option=([1-9]) by=(\S+){TIED}")
 ANSWER_RE = re.compile(r"/idd answer ([1-9][0-9]?)", re.IGNORECASE)
-REVIEW_REASON_RE = re.compile(rf"review-exhausted-pr-([1-9][0-9]{{0,9}})-({HEAD_RE.pattern})")
+REFUSED = ("head-moved", "base-conflict", "changes-differ", "new-findings", "floor-unmet", "gate-dependency", "ci-red", "gate-identity", "merge-failed")
+REVIEW_REASON_RE = re.compile(rf"review-exhausted-pr-([1-9][0-9]{{0,9}})-({HEAD_RE.pattern})(?:-(?:{'|'.join(REFUSED)}))?")
+FAILURES = " safety or acceptance-criteria failure"
 MAINTAINERS = {"OWNER", "MEMBER", "COLLABORATOR"}
 WRITE, NO_WRITE = {"admin", "maintain", "write"}, {"triage", "read", "none"}
 LIST_CUT = 100  # an issue list carries at most this many comments of one issue
@@ -250,12 +248,11 @@ RESULTS = {
     RELEASE: "#{n} is released to agents; its route label is removed.",
     MERGE: "PR #{pr} was merged at commit {head}.",
 }
-NOT_MERGED = ("PR #{pr} was not merged on this answer, which approved commit {head} only: the head has moved, "
-              "or a gate or the merge refused it.")
-ASK_KEYS = {"review-exhausted": ("kind", "pr", "head", "cycles", "findings", "pre_existing"),
+NOT_MERGED = "PR #{pr} was not merged on this answer, which approved commit {head} only: `{why}`."
+ASK_KEYS = {"review-exhausted": ("kind", "pr", "head", "cycles", "findings", "pre_existing", "failures", "refused"),
             "reserved": ("kind", "action"), "again": ("kind", "reason")}
 ROW_KEYS = ("number", "reason", "kind", "label", "pr", "head", "state", "option", "effect", "by", "assignee",
-            "asked_at", "asked_by", "blocks", "content", "edited", "question", "options", "result")
+            "asked_at", "asked_by", "blocks", "content", "edited", "failures", "question", "options", "result")
 
 
 class CannotComplete(OSError):
@@ -413,13 +410,17 @@ def kind_reason(number: int, ask: object) -> tuple[str, str]:
         if not isinstance(ask.get("action"), str) or ask["action"] not in RESERVED:
             raise InvalidInput(f"`ask.action` must be one of: {' | '.join(RESERVED)}")
         return f"reserved-{ask['action']}", "the run stopped before the action; nothing was changed"
-    pr, cycles, head = _count(ask, "pr", 1), _count(ask, "cycles", 1), ask.get("head")
-    findings, old = _count(ask, "findings", 0), _count(ask, "pre_existing", 0, 0)
+    pr, head, why = _count(ask, "pr", 1), ask.get("head"), ask.get("refused")
     if not isinstance(head, str) or not HEAD_RE.fullmatch(head):
         raise InvalidInput("`ask.head` must be the PR's head commit: 40 lower-case hex digits")
-    return f"review-exhausted-pr-{pr}-{head}", (
-        f"PR #{pr} at commit {head}: {_plural(cycles, 'review cycle')} used, {_plural(findings, 'unresolved finding')}, "
-        f"{old} pre-existing — the review on the PR lists them")
+    if why is not None and why not in REFUSED:
+        raise InvalidInput(f"`ask.refused` must be one of: {' | '.join(REFUSED)}")
+    reason, failures = f"review-exhausted-pr-{pr}-{head}", _plural(_count(ask, "failures", 0), FAILURES[1:])
+    if why:
+        return f"{reason}-{why}", f"PR #{pr} at commit {head}: the last merge answer was not carried out (`{why}`); {failures}"
+    return reason, (f"PR #{pr} at commit {head}: {_plural(_count(ask, 'cycles', 1), 'review cycle')} used, "
+                    f"{_plural(_count(ask, 'findings', 0), 'unresolved finding')} ({failures}), "
+                    f"{_count(ask, 'pre_existing', 0, 0)} pre-existing")
 
 
 def render_ask(number: int, reason: str, assignee: str, evidence: str, content: str | None) -> str:
@@ -462,15 +463,14 @@ def _issue(payload: object) -> dict:
 
 
 def _digest(issue: dict) -> str | None:
-    """A digest of the issue's title and body; None unless the input carries both."""
-    title, body = issue.get("title"), issue.get("body")
-    if not isinstance(title, str) or not isinstance(body, str):
-        return None
-    return hashlib.sha256(f"{title}\n{body}".encode("utf-8", "surrogatepass")).hexdigest()[:16]
+    """The SHA-256 of the issue's title and body as one JSON pair; None unless the input carries both."""
+    pair = [issue.get("title"), issue.get("body")]  # framed as JSON: the boundary between the two is hashed too
+    return hashlib.sha256(json.dumps(pair, ensure_ascii=True, separators=(",", ":")).encode()).hexdigest() \
+        if all(isinstance(text, str) for text in pair) else None
 
 
 def _comments(issue: dict) -> list[dict]:
-    """Every comment as {login, assoc, hidden, first, at}, oldest first."""
+    """Every comment as {login, assoc, hidden, first, failures, at}, oldest first."""
     rows = []
     for index, item in enumerate(issue.get("comments", [])):
         if not isinstance(item, dict) or not isinstance(item.get("body"), str):
@@ -478,8 +478,8 @@ def _comments(issue: dict) -> list[dict]:
         author = item.get("author") if isinstance(item.get("author"), dict) else {}
         login = author.get("login") if isinstance(author.get("login"), str) else ""
         assoc = item.get("authorAssociation")
-        rows.append({"login": login, "assoc": assoc if isinstance(assoc, str) else None,
-                     "hidden": item.get("isMinimized") is True,
+        rows.append({"login": login, "assoc": assoc if isinstance(assoc, str) else None, "hidden": item.get("isMinimized") is True,
+                     "failures": int(m.group(1)) if (m := re.search(rf"(?<![0-9])([0-9]{{1,10}}){FAILURES}", item["body"])) else None,
                      "first": item["body"].split("\n", 1)[0].rstrip(),
                      "at": _when(item.get("createdAt")), "index": index})
     if all(row["at"] is not None for row in rows):
@@ -518,8 +518,8 @@ def read_asks(issue: dict, login: str, perms: dict[str, str]) -> tuple[list[dict
             unknown.add(row["login"])
         if ask_m:
             reason, assignee, content = ask_m.groups()
-            old = asks.get(reason)
-            if not LOGIN_RE.fullmatch(assignee) or (old and old["state"] != "resolved" and old["content"] == content):
+            content, old = content if DIGEST_RE.fullmatch(content or "") else None, asks.get(reason)
+            if not LOGIN_RE.fullmatch(assignee) or (old and old["state"] != "resolved" and old["content"] == content and not doubt):
                 continue
             if doubt:
                 drop(reason, row, "ask", doubt)
@@ -534,7 +534,8 @@ def read_asks(issue: dict, login: str, perms: dict[str, str]) -> tuple[list[dict
                             "pr": spec["pr"], "head": spec["head"], "state": "open", "option": None,
                             "effect": None, "by": None, "assignee": assignee, "asked_at": stamp,
                             "asked_by": row["login"], "blocks": spec["blocks"], "content": content,
-                            "question": spec["question"], "options": [text for text, _ in spec["options"]],
+                            "failures": row["failures"], "question": spec["question"],
+                            "options": [text for text, _ in spec["options"]],
                             "_effects": [effect for _, effect in spec["options"]]}
         elif record_m:
             ask, option = asks.get(record_m.group(1)), int(record_m.group(2))
@@ -544,8 +545,7 @@ def read_asks(issue: dict, login: str, perms: dict[str, str]) -> tuple[list[dict
             if doubt:
                 drop(ask["reason"], row, "record", doubt)
                 continue
-            ask.update(state="resolved", option=option, effect=ask["_effects"][option - 1], by=record_m.group(3),
-                       _released=record_m.group(4))
+            ask.update(state="resolved", option=option, effect=ask["_effects"][option - 1], by=record_m.group(3), _released=record_m.group(4))
             ignored = [entry for entry in ignored if entry["reason"] != ask["reason"]]
         else:
             pending = [ask for ask in asks.values() if ask["state"] != "resolved"]
@@ -594,7 +594,7 @@ def ask_fields(number: int, reason: str | None, evidence: str, args: argparse.Na
         skip = "unjudged"
     elif again and not same:
         raise InvalidInput("`ask.reason` has no ask on the issue to write again")
-    elif same and (same["effect"] == KEEP or same["state"] == "answered" or (same["state"] == "open" and not same["edited"])):
+    elif same and (same["effect"] in (KEEP, MERGE) or same["state"] == "answered" or (same["state"] == "open" and not same["edited"])):
         skip = "asked-before"
     elif same and same["effect"] == RELEASE and same["_released"] is not None and same["_released"] == live:
         skip = "released"
@@ -645,9 +645,9 @@ def resolve(payload: object) -> dict:
         raise InvalidInput("`content` must be the row's digest of the issue's title and body, or null")
     text, effect = spec["options"][option - 1]
     result = payload.get("result") or "done"
-    if result not in ("done", "not-done") or (result == "not-done" and effect != MERGE):
-        raise InvalidInput("`result` must be `done`, or `not-done` for a merge that did not happen")
-    done = (RESULTS[effect] if result == "done" else NOT_MERGED).format(n=number, pr=spec["pr"], head=spec["head"])
+    if result != "done" and (result not in REFUSED or effect != MERGE):
+        raise InvalidInput(f"`result` must be `done` or, for a merge that did not happen, one of: {' | '.join(REFUSED)}")
+    done = (RESULTS[effect] if result == "done" else NOT_MERGED).format(n=number, pr=spec["pr"], head=spec["head"], why=result)
     tied = f" content={content}" if content else ""
     return {"number": number, "comment": (
         f"<!-- idd:ask-resolved v1 reason={reason} option={option} by={by}{tied} -->\n"
