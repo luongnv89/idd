@@ -4,8 +4,8 @@
 RULE: the stdin parse catches RecursionError beside ValueError (which covers UnicodeDecodeError
   and the 4300-digit integer limit) and raises InvalidInput.
 STATUS: FIXED (regression test).
-INPUTS: judge and --comment modes: 200000-deep arrays and objects, 5000-digit integers; each under
-  a UTF-8 and the C locale.
+INPUTS: judge, --comment, --ask, --asks and --ask-resolve modes, and the --issue file --ask reads:
+  200000-deep arrays and objects, 5000-digit integers; each under a UTF-8 and the C locale.
 CHECKS: every input exits exactly 3 with no traceback. Exit 0 = the rule holds; 1 = a COUNTEREXAMPLE.
 """
 import json
@@ -74,10 +74,16 @@ def check(script, cases):
     return bad
 
 
+ISSUE = {"issue.json": b'{"number":5,"labels":[],"comments":[]}'}
+ASK = ["--ask", "--login", "a", "--issue", "{D}/issue.json"]
 CASES = [
-    (f"{label} ({' '.join(mode) or 'judge'})", mode, stdin, 3, None, None)
-    for mode in ([], ["--comment"])
+    (f"{label} ({' '.join(mode) or 'judge'})", mode, stdin, 3, ISSUE, None)
+    for mode in ([], ["--comment"], ASK, ["--asks", "--login", "a"], ["--ask-resolve"])
     for label, stdin in {**DEEP, **BIG}.items()
+] + [
+    (f"{label} (--issue file)", ASK, b'{"number":5,"ask":{"kind":"reserved","action":"deploy"}}', 3,
+     {"issue.json": data}, None)
+    for label, data in {**DEEP, **BIG}.items()
 ]
 
 if __name__ == "__main__":

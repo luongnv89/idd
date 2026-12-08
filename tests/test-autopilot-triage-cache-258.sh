@@ -624,18 +624,26 @@ check_block_has "$PICK_BLOCK" 'the predicate narrows' \
 check_has "$SRC_CONFIG" 'Step 1\.1b' \
   "T10.20: configuration.md's retriage_every rationale names the read it relies on"
 
-# F3: the third merge-and-close site. Step 1.6 sits at the far end of the file,
-# so each site that closes an issue carries its own pointer back to it.
+# F3: the critical-issue merge. Since #723 a critical issue's partial PR merges
+# only through an answered ask, and that iteration follows the non-critical
+# flow — so it reaches Step 2b's merge and the cache update that merge owes.
 CRITICAL_BLOCK="$(anchor_span "$SRC_PHASES" ap-critical-issues ap-phase5-merge || true)"
-check_block_has "$CRITICAL_BLOCK" 'run \*Step 1\.6 — Update the triage cache after a merge\*' \
-  "T10.21: the critical-issue Option 1 merge points at the cache update"
-check_block_has "$CRITICAL_BLOCK" 'for \*Step 1\.2\* to pick again next iteration' \
-  "T10.22: that pointer names the re-pick hazard a skipped update creates"
-check_block_has "$CRITICAL_BLOCK" 'Options 2 and 3 merged nothing' \
-  "T10.23: the non-merging options are excluded — they closed no issue"
-check_block_has "$UPDATE_BLOCK" '\*Phase 3-4 Option 1\*' \
-  "T10.24: Step 1.6's enumeration names the critical-issue merge site"
-check_block_has "$UPDATE_BLOCK" 'Three sites, one rule' \
+check_block_has "$CRITICAL_BLOCK" 'the \*Step 1\.6\* update' \
+  "T10.21: the answered-ask merge points at the cache update"
+check_block_has "$CRITICAL_BLOCK" 'Follow the non-critical flow above' \
+  "T10.22: that merge runs the flow that owns the re-pick hazard pointer"
+# The non-merging answers start no iteration at all: the one home of what each
+# answer does is the effect table in asks.md, where only `merge` runs one.
+check_has "$REPO_ROOT/src/skills/auto-pilot/references/asks.md" '^\| `keep` \| nothing \| stays \|$' \
+  "T10.23: a keep answer does nothing — it closed no issue"
+if grep -E '^\| `(keep|release)` \|' "$REPO_ROOT/src/skills/auto-pilot/references/asks.md" | grep -q 'iteration'; then
+  fail "T10.23b: a non-merging answer starts an iteration"
+else
+  pass "T10.23b: only the merge answer starts an iteration"
+fi
+check_block_has "$UPDATE_BLOCK" 'answered ask lets through merges at Step 2b' \
+  "T10.24: Step 1.6's enumeration names the critical-issue merge as Step 2b's site"
+check_block_has "$UPDATE_BLOCK" 'Two sites, one rule' \
   "T10.25: the enumeration is complete and says so"
 
 # F4: the clean-finish message needs BOTH a second documented trigger and a home
@@ -714,11 +722,11 @@ check_has "$BUILT_PHASES" '\*Step 1\.1b\*.s live open set' \
   "T9.22: built phases.md ships the evaluable pick-miss predicate"
 check_has "$BUILT_PHASES" 'Post-pick eligibility re-check' \
   "T9.23: built phases.md ships the post-pick eligibility re-check"
-check_has "$BUILT_PHASES" '\*Phase 3-4 Option 1\*' \
-  "T9.24: built phases.md ships the third merge-and-close site"
+check_has "$BUILT_PHASES" 'answered ask lets through merges at Step 2b' \
+  "T9.24: built phases.md ships the answered-ask merge as Step 2b's site"
 B_CRITICAL_BLOCK="$(anchor_span "$BUILT_PHASES" ap-critical-issues ap-phase5-merge || true)"
-check_block_has "$B_CRITICAL_BLOCK" 'run \*Step 1\.6 — Update the triage cache after a merge\*' \
-  "T9.25: built phases.md ships Option 1's pointer at the cache update"
+check_block_has "$B_CRITICAL_BLOCK" 'the \*Step 1\.6\* update' \
+  "T9.25: built phases.md ships the answered-ask merge's pointer at the cache update"
 B_NOISSUES_ENTRY="$(anchor_span "$BUILT_ERRORS" ape-no-open-issues ape-no-eligible-issues || true)"
 check_block_has "$B_NOISSUES_ENTRY" 'Step 1\.1b' \
   "T9.26: built error-messages.md ships the reuse-iteration trigger"

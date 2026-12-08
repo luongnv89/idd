@@ -360,7 +360,7 @@ An integer outside its comment's range (`Minimum`/`Maximum`, `integer A..B`, `in
 | `triage.include_closed` | `false` | Exclude closed from triage |
 | `triage.scan_timeout_per_issue` | `30` | Max seconds per issue scan |
 | `triage.route.comment` | `false` | Route mode posts one comment |
-| `triage.route.label` | `false` | Route mode adds its label — the only route signal `/auto-pilot` and `/issue-resolver` read |
+| `triage.route.label` | `false` | Route mode adds its label — the only route signal `/auto-pilot` and `/issue-resolver` read — and its ask |
 | `triage.route.label_prefix` | `"route:"` | Route label prefix; must fullmatch `[A-Za-z0-9][A-Za-z0-9._:-]{0,38}` |
 | `triage.route.questions` | all six | Route questions; a non-empty list of distinct ids, each fullmatching `[a-z]+` |
 | `projects.sync_enabled` | `false` | Enable project board sync |

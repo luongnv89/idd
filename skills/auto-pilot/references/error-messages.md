@@ -428,31 +428,9 @@ the single home of that mapping, never restated here.
 **Action:** Create follow-up issue; leave PR open. Continue to next issue. Non-fatal.
 
 ### Review cycles exhausted (critical issue)
-```
-⚠ CRITICAL issue #{issue_number} has unresolved review issues after {review_cycles} cycles
-
-  Issue:  #{issue_number} — {issue_title}
-  PR:     #{pr_number} ({pr_url})
-  Labels: {labels}
-
-  Remaining issues:
-    ● {issue_description_1}
-    ● {issue_description_2}
-
-  Pre-existing: {n}
-    ● {pre_existing_description_1}
-
-  ⚠ This issue is marked critical — auto-pilot requires your decision.
-
-  Options:
-    1. Merge PR as-is (partial fix) and create follow-up issue
-    2. Leave PR open for manual review — do not merge
-    3. Skip this issue and continue the loop
-
-  What would you like to do?
-```
+Print the `⚠ CRITICAL issue #{issue_number}` block of *Critical issues: ask, then continue* in `references/phases/phase-3-4-review.md`.
 **Trigger:** All review-fix cycles exhausted and the original issue HAS a `critical_labels` label.
-**Action:** Stop the loop and ask the user for a decision. Fatal (pauses loop).
+**Action:** Write the ask, leave the PR open, record `left_open`, and continue to the next issue. Non-fatal.
 
 ## Merge
 

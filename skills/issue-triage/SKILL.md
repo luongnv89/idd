@@ -202,7 +202,7 @@ Triage settings and their defaults — `triage.stale_threshold_days` `14`,
 
 ## Route Mode
 
-`/issue-triage --route [N…]` runs *Prerequisites*, *Configuration* and the *Bundled dependency precheck*, then follows `references/route-mode.md` instead of the sync and Steps 1-9. `references/scripts/gi-route.py` is the routing table's only home.
+`/issue-triage --route [N…]` runs *Prerequisites*, *Configuration* and the *Bundled dependency precheck*, then follows `references/route-mode.md` instead of the sync and Steps 1-9. `references/scripts/gi-route.py` is the routing table's only home, and renders the ask a `needs-human` or `needs-info` label is posted with.
 
 ---
 
@@ -424,7 +424,7 @@ Optional, propose-only. With no user present to approve (a subagent, unattended,
 
 Terminal output follows the `references/docs/terminal-style.md` contract — symbols `● ✓ ✗ ◆ ⚡ ⚠ ○`, two-space indent, `┄` separators, URLs on their own line, ≤80 chars, static sequential output, `│ ─ ┼` tables. Errors use the rich format from `references/error-messages.md` — `✗ what failed`, `To fix:  <command>`, then a docs link where one applies.
 
-Tracker access follows the GitHub driver — `--json` with explicit field selection, never parsed text; catalog and rules in references/docs/platform-github.md. This skill is **read-only** against the GitHub Project board and never changes issue status; how other skills update it is in `references/docs/github-projects-sync.md`. Route mode's opt-in label and comment (`triage.route.*`) are its only tracker writes. Worked runs: `references/examples.md`.
+Tracker access follows the GitHub driver — `--json` with explicit field selection, never parsed text; catalog and rules in references/docs/platform-github.md. This skill is **read-only** against the GitHub Project board and never changes issue status; how other skills update it is in `references/docs/github-projects-sync.md`. Route mode's opt-in label, ask and comment (`triage.route.*`) are its only tracker writes. Worked runs: `references/examples.md`.
 
 ## Expected Output
 

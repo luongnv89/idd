@@ -208,8 +208,8 @@ for pair in "src:$SRC_AP" "built:$BUILT_AP"; do
     "M7.2 ($tag): a stale identity on the partial path does not merge"
   anchor_check "$pkg" ap-step2b-merge 'gh pr merge \{pr_number\} --\{merge_method\} --delete-branch --match-head-commit "\$verified_head"' \
     "M7.3 ($tag): Step 2b merges with the expected-head guard"
-  check_has "$phase34" 'Option 1:.*Step 5\.1c' \
-    "M7.4 ($tag): the critical-issue Option 1 merge runs the same gate"
+  check_has "$phase34" 'Still .head.\*\*: .*four Step 2a gates \(Step 5\.1c included\)' \
+    "M7.4 ($tag): a critical issue's answered-ask merge runs the same gate"
   check_has "$pkg/references/phases/phase-5-merge.md" 'gh pr merge \{pr_number\} --\{merge_method\} --delete-branch --match-head-commit "\$verified_head"' \
     "M7.5 ($tag): Step 5.2 merges with the expected-head guard"
 done

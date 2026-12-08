@@ -46,7 +46,11 @@ COVERAGE_CASES=(
   "$REPO_ROOT/evals/cases/init-idd/python-generate"
   "$REPO_ROOT/evals/cases/idd-doctor/drift-report"
 )
-CASES=("$TRIAGE_CASE" "$AUTOPILOT_CASE" "${ROUTE_CASES[@]}" "${COVERAGE_CASES[@]}")
+# Ask tickets (#723): an ask written instead of a pause, an answered ask
+# resumed, an answer from a non-maintainer ignored and no duplicate on a re-run,
+# each decided by the real gi-route.py via repo_scripts.
+ASK_CASE="$REPO_ROOT/evals/cases/auto-pilot/ask-tickets"
+CASES=("$TRIAGE_CASE" "$AUTOPILOT_CASE" "$ASK_CASE" "${ROUTE_CASES[@]}" "${COVERAGE_CASES[@]}")
 
 PASS=0
 FAIL=0
@@ -340,7 +344,7 @@ for assertion in case["grade"]:
     name = (assertion.get("file") or "").rsplit("/", 1)[-1]
     if name.startswith("gate-"):
         decisions.add(name[:-len(".txt")].rsplit("-", 1)[-1])
-for outcome in ("merged", "left_open", "partial_followup", "blocked_by_dependency", "stop"):
+for outcome in ("merged", "left_open", "partial_followup", "blocked_by_dependency", "ask"):
     assert outcome in decisions, f"gate table never reaches {outcome}"
 PY
 then

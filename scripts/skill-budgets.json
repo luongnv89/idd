@@ -3,7 +3,7 @@
   "skills": {
     "auto-pilot": {
       "always_read": {
-        "budget": 48880,
+        "budget": 49208,
         "files": [
           "references/preflight.md",
           "references/run-log.md",
@@ -11,13 +11,13 @@
           "references/step-reports.md",
           "references/summary-format.md"
         ],
-        "measured": 48880
+        "measured": 49203
       },
-      "budget": 458217,
-      "measured": 457895,
+      "budget": 467000,
+      "measured": 466985,
       "skill_md": {
-        "budget": 27956,
-        "measured": 27954
+        "budget": 28644,
+        "measured": 28628
       }
     },
     "init-idd": {
@@ -27,7 +27,7 @@
         "measured": 0
       },
       "budget": 130455,
-      "measured": 129902,
+      "measured": 129918,
       "skill_md": {
         "budget": 25315,
         "measured": 25168
@@ -43,7 +43,7 @@
         "measured": 34498
       },
       "budget": 184580,
-      "measured": 184081,
+      "measured": 184097,
       "skill_md": {
         "budget": 25734,
         "measured": 25734
@@ -63,7 +63,7 @@
         "measured": 47742
       },
       "budget": 193844,
-      "measured": 193225,
+      "measured": 193241,
       "skill_md": {
         "budget": 26965,
         "measured": 26957
@@ -99,7 +99,7 @@
         "measured": 11634
       },
       "budget": 484178,
-      "measured": 483589,
+      "measured": 483605,
       "skill_md": {
         "budget": 35393,
         "measured": 35393
@@ -114,11 +114,11 @@
         ],
         "measured": 30416
       },
-      "budget": 155635,
-      "measured": 155546,
+      "budget": 158421,
+      "measured": 158335,
       "skill_md": {
         "budget": 26671,
-        "measured": 26582
+        "measured": 26661
       }
     },
     "plan-to-issues": {

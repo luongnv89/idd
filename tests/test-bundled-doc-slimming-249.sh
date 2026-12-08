@@ -331,7 +331,13 @@ FAIL=0
 # says To fix: is required and Docs: optional. Both docs ship to every skill.
 # HEAD measured 628,746 and this change measures 630,792 (+2,046); six bytes
 # of headroom keep the ratchet as tight.
-BUDGET=630798
+#
+# Issue #723 is the twenty-third raise (2026-12-07): config-schema.md's
+# `triage.route.label` row says the key also writes the route's ask, 16 bytes
+# in each of the 6 copies that keep the row. HEAD measured 630,792 and this
+# change measures 630,888 (+96); six bytes of headroom keep the ratchet as
+# tight.
+BUDGET=630894
 
 pass() { echo "  ✓ $1"; PASS=$((PASS + 1)); }
 fail() { echo "  ✗ $1"; FAIL=$((FAIL + 1)); }

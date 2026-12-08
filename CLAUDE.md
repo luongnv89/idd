@@ -61,7 +61,7 @@ src/
 │       ├── gi-stats.py            # Read-only run outcomes + post-merge look-back report
 │       ├── gi-ready.py            # Judge whether an issue is ready for an unattended resolve
 │       ├── gi-criteria.py         # Downgrade a criterion pass without re-runnable evidence
-│       ├── gi-route.py            # Route mode: closed-question answers → one route (routing table)
+│       ├── gi-route.py            # Route mode: closed-question answers → one route; asks: render, read the answer, record
 │       └── gi-plan.py             # Plan and claim comments: render, freshness, approval, claim owner
 │   └── references/                # Shared references, copied verbatim into each citing skill (issue #560)
 │       ├── practice-packs.md      # Practice-pack selection (issue-resolver, issue-pr-review)

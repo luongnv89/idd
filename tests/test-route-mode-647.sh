@@ -236,11 +236,13 @@ cmp -s "$ROUTE" "$B/references/scripts/gi-route.py" && pass "T5.1 issue-triage s
 [ -f "$B/references/route-mode.md" ] && pass "T5.2 issue-triage ships route-mode.md" || fail "T5.2 route-mode.md missing"
 grep -qF 'python3 references/scripts/gi-route.py --questions --enabled' "$B/references/route-mode.md" \
   && pass "T5.3 the built procedure runs the bundled copy" || fail "T5.3 built route-mode.md not rewritten"
-for skill in auto-pilot issue-resolver; do
-  [ ! -e "$ROOT/skills/$skill/references/scripts/gi-route.py" ] \
-    && pass "T5.4 $skill reads labels only and does not bundle gi-route.py" \
-    || fail "T5.4 $skill bundles gi-route.py"
-done
+[ ! -e "$ROOT/skills/issue-resolver/references/scripts/gi-route.py" ] \
+  && pass "T5.4 issue-resolver reads labels only and does not bundle gi-route.py" \
+  || fail "T5.4 issue-resolver bundles gi-route.py"
+# auto-pilot renders and reads asks with the same script (#723), so it ships it.
+cmp -s "$ROUTE" "$ROOT/skills/auto-pilot/references/scripts/gi-route.py" \
+  && pass "T5.4 auto-pilot ships gi-route.py byte-identical for its asks" \
+  || fail "T5.4 gi-route.py missing or differs in skills/auto-pilot"
 
 # ── T6: CI ────────────────────────────────────────────────────────────────
 shape="$(grep -nE '^\s*(on|permissions):|secrets\.|pull_request_target|workflow_run|contents: write' "$WORKFLOW" \
