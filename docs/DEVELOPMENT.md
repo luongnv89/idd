@@ -267,6 +267,8 @@ No `gh` auth and no network. `EVAL_RECORD=1` is for local cassette capture only 
 
 Real-agent behavior is measured outside this hermetic suite, in the opt-in promotion lane (`evals/harness/agent_eval.py`, never run in CI): held-out tasks, private rubrics, leak checks, blind grading and recorded provenance — see [evals/README.md → Promotion lane](../evals/README.md#promotion-lane-real-agent-opt-in).
 
+To check a skill change against work IDD already shipped, replay closed issues: [replay-set.md](replay-set.md) picks them (closed as done, acceptance criteria, a merged PR whose verification table is all `pass`, not flagged by the `/auto-pilot --stats` look-back, spread across labels) and replays each from its merge base. It is a regression check, not a held-out one.
+
 When testing manually, run the modified skill against a test repository, check that terminal output matches `DESIGN.md` and that GitHub issues/PRs are created correctly.
 
 ## Key Conventions

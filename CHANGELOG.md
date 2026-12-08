@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Features
+- **auto-pilot, shared scripts:** extend `/auto-pilot --stats` into a scorecard (#724). `gi-stats.py` (and `idd-lint stats`, through the same mirrored collectors) now adds a **Scorecard**: review/fix rounds per PR from the run log's `qa_cycles` (one loop logged by both a resolver and an auto-pilot row counts once), tokens per issue summed over the issue's runs, one PR's rows counting once (an issue missing `tokens` on a row that did work, or sharing a batch PR whose tokens sit on one line, is listed as `incomplete`, not counted), and the first-pass review PASS rate, which prints `n/a — the first review verdict is not recorded` because no run-log field or PR artifact keeps the first `/issue-pr-review` verdict. A **Per label** table repeats every metric, old and new, for each label of the runs' issues (`(none)` for an unlabelled issue, `(unknown)` for one not on the issue page); `--json` carries the full `runs`, `lookback` and `scorecard` objects under `by_label`. A metric with no data is `null` with a `reason` and prints `n/a`, never 0. Every count is traceable: `lookback.prs` gains `merged` and `planned_followups`, and `scorecard` lists the issues and PRs behind each figure. The labels come from the issue page the look-back already fetches, so the report still makes exactly two read-only `gh` calls, none offline. New `docs/replay-set.md` documents how to pick closed issues as a replay set for a skill change and replay them from their merge base. New `tests/test-stats-scorecard-724.sh`; `tests/test-stats-573.sh` T3 now pins 51 mirrored definitions.
+
 ## v0.31.0 — 2026-12-06
 
 ### Features

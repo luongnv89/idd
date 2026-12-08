@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # gi-requires: references/scripts/gi-gh.py
-"""Report run outcomes and the post-merge look-back from the local run log.
+"""Report run outcomes, the post-merge look-back and the scorecard from the run log.
 
 `/auto-pilot --stats` runs this from the repository root. It reads
 `.idd/runs.jsonl` (plus the newest rotated `runs-*.jsonl` segments) and one
@@ -10,7 +10,12 @@
     breaches, the slowest recorded phase;
   - the look-back after merge (VW19, issue #568), per release and in total:
     merged runs, unconfirmed merges, reverts, reopened issues, follow-up bugs,
-    planned follow-ups, and the flagged count and rate.
+    planned follow-ups, and the flagged count and rate;
+  - the scorecard (issue #724): the first-pass review PASS rate, review/fix
+    rounds per PR (`qa_cycles`) and tokens per issue, where the run log records
+    them; a metric with no data is `n/a` with its reason, never 0;
+  - per label: every metric above again for each label of the runs' issues,
+    read from the issue page the look-back already fetches.
 
 It is read-only. It never opens a file for writing, creates a directory, takes
 a lock, writes a cache, fetches, or switches a branch; every git call runs with
@@ -31,7 +36,8 @@ the walk, it warns: the remote-tracking ref is only as fresh as the last
 `git fetch`, which this script never runs.
 
 GitHub. Unless `--no-github` is given, exactly two read-only gh calls fetch the
-look-back pages, through gi-gh.py:
+look-back pages, through gi-gh.py; the scorecard and the per-label breakdown
+read the same pages and add no call:
 
     gh pr list --state merged --limit <limit> --json number,body,mergedAt,mergeCommit
     gh issue list --state all --limit <max(limit, 500)> --json <ISSUE_PAGE_FIELDS>
@@ -39,16 +45,21 @@ look-back pages, through gi-gh.py:
 idd-lint reaches the same two pages only behind its normalization sections;
 this script fetches them directly, deliberately, because those sections are not
 part of this report. When gh is missing, unauthenticated or offline, the report
-says why under `github_skipped`, and the GitHub-only counts are null, never 0.
+says why under `github_skipped`, and the GitHub-only counts are null, never 0;
+`by_label` is null too, because the labels come from the issue page.
 
 Output. A compact text report by default. `--json` prints one object, keys
 sorted:
 
-    {"github_skipped": null | "<reason>", "lookback": {...} | null,
-     "runs": {...} | null, "walked": {"ref", "sha", "date"} | null,
-     "warnings": [...]}
+    {"by_label": {"<label>": {"runs", "lookback", "scorecard"}} | null,
+     "github_skipped": null | "<reason>", "lookback": {...} | null,
+     "runs": {...} | null, "scorecard": {...} | null,
+     "walked": {"ref", "sha", "date"} | null, "warnings": [...]}
 
-`runs` and `lookback` have exactly the shape of `idd-lint stats --json`.
+`runs`, `lookback`, `scorecard` and `by_label` have exactly the shape of
+`idd-lint stats --json`. Every count is traceable: `lookback.prs`,
+`scorecard.success`, `scorecard.review_rounds.by_pr` and
+`scorecard.tokens_per_issue.by_issue` list the PRs and issues behind it.
 
 Exit codes
   0  a report was printed — also for an empty or missing run log, and for
@@ -71,6 +82,7 @@ import runpy
 import statistics
 import subprocess
 import sys
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import NamedTuple
@@ -540,7 +552,8 @@ def collect_lookback_stats(
     either gh page is missing: a count nobody measured must not read as clean,
     and an offline flagged rate (reverts only) is not comparable with an online
     one. Every count is a number of runs; flagged is the union of the three
-    signals and flagged_pct is flagged over merged runs.
+    signals and flagged_pct is flagged over merged runs. `prs` lists the PRs
+    behind each count: merged, each signal, planned_followups and unconfirmed.
 
     Release key: the row's `skill_version` (the IDD release that ran) as
     `vX.Y.Z`, else the version tag at or above the PR's commit in the walk (the
@@ -580,7 +593,8 @@ def collect_lookback_stats(
     total = _new_bucket(joined)
     by_release: dict[str, dict] = {}
     prs: dict[str, list[int]] = {
-        "reverted": [], "reopened": [], "followed_up": [], "unconfirmed": [],
+        "merged": [], "reverted": [], "reopened": [], "followed_up": [],
+        "planned_followups": [], "unconfirmed": [],
     }
     for pr, run in sorted(runs.items()):
         listed = page.get(pr)
@@ -646,7 +660,8 @@ def collect_lookback_stats(
             if joined:
                 target["planned_followups"] += planned
                 target["flagged"] += any(signals.values())
-        for name, hit in signals.items():
+        prs["merged"].append(pr)
+        for name, hit in (*signals.items(), ("planned_followups", planned)):
             if hit:
                 prs[name].append(pr)
 
@@ -654,7 +669,7 @@ def collect_lookback_stats(
         if joined:
             bucket["flagged_pct"] = _pct(bucket["flagged"], bucket["merged_runs"])
     if not joined:
-        prs["reopened"] = prs["followed_up"] = None
+        prs["reopened"] = prs["followed_up"] = prs["planned_followups"] = None
     truncated = bool(
         joined and limit is not None
         and (len(merged_prs) >= limit or len(issue_list) >= max(limit, MIN_ISSUE_FETCH_LIMIT))
@@ -666,6 +681,158 @@ def collect_lookback_stats(
         "total": total,
         "by_release": dict(sorted(by_release.items(), key=lambda kv: _release_sort_key(kv[0]))),
         "prs": prs,
+    }
+
+
+FIRST_PASS_UNRECORDED = "the first review verdict is not recorded"
+NO_LABEL = "(none)"
+UNKNOWN_LABEL = "(unknown)"
+
+
+def _count(value: object, minimum: int) -> int | None:
+    """A run-log integer at or above `minimum`; None for a bool, junk or less."""
+    if isinstance(value, int) and not isinstance(value, bool) and value >= minimum:
+        return value
+    return None
+
+
+def collect_scorecard(rows: list[dict] | None) -> dict | None:
+    """The review loop and the cost per issue, from run-log rows alone (#724).
+
+    No I/O. A metric with no data has a null value and a `reason`, never 0: a
+    zero would read as measured.
+
+    first_pass: the first /issue-pr-review verdict on a PR's first head. No
+    run-log field and no PR artifact records it (the review returns its result
+    to the caller, and the row keeps only `verification` and `rules_hit`), so
+    it is null with FIRST_PASS_UNRECORDED as the reason. It is never inferred
+    from a merge or from the absence of fix commits.
+
+    review_rounds: per PR, the review/fix rounds its QA loop ran, from
+    `qa_cycles` (an integer >= 0). One loop logged twice, by a resolver row and
+    an auto-pilot row, counts once at its largest value. /issue-pr-review's own
+    cycles are not in the run log. `missing` lists the PRs that did work but
+    have no row carrying the field.
+
+    tokens_per_issue: per issue, the sum of `tokens` over its runs, where the
+    rows of one PR are one run at their largest value (the look-back's rule:
+    an auto-pilot row copies the resolver's count) and each row without a PR
+    is its own run. An issue is `incomplete`, and not counted, when a row that
+    did work carries no tokens (a skip outcome did none) or when its PR also
+    closed another issue: a batch records its tokens on one line only, so no
+    issue's share is known. A partial sum would read as the whole cost.
+
+    success: the issues behind collect_run_stats' attempted and succeeded rows.
+    """
+    if not rows:
+        return None
+    rounds: dict[int, int] = {}
+    worked_prs: set[int] = set()
+    tokens: dict[int, int] = {}
+    pr_tokens: dict[tuple[int, int], int] = {}
+    issues_by_pr: dict[int, set[int]] = {}
+    incomplete: set[int] = set()
+    attempted: set[int] = set()
+    succeeded: set[int] = set()
+    for row in rows:
+        outcome = str(row.get("outcome"))
+        worked = outcome not in SKIP_OUTCOMES
+        pr, issue = _count(row.get("pr"), 1), _count(row.get("issue"), 1)
+        qa = _count(row.get("qa_cycles"), 0)
+        if worked and pr is not None:
+            worked_prs.add(pr)
+            if qa is not None:
+                rounds[pr] = max(rounds.get(pr, qa), qa)
+        if issue is None:
+            continue
+        if worked:
+            attempted.add(issue)
+            if outcome in SUCCESS_OUTCOMES:
+                succeeded.add(issue)
+            if pr is not None:
+                issues_by_pr.setdefault(pr, set()).add(issue)
+        spent = _count(row.get("tokens"), 1)
+        if spent is None:
+            if worked:
+                incomplete.add(issue)
+        elif pr is None:
+            tokens[issue] = tokens.get(issue, 0) + spent
+        else:
+            pr_tokens[issue, pr] = max(pr_tokens.get((issue, pr), spent), spent)
+    for (issue, _pr), spent in pr_tokens.items():
+        tokens[issue] = tokens.get(issue, 0) + spent
+    for shared in issues_by_pr.values():
+        if len(shared) > 1:
+            incomplete |= shared
+    complete = {i: n for i, n in sorted(tokens.items()) if i not in incomplete}
+    if complete:
+        tokens_reason = None
+    elif tokens:
+        tokens_reason = "no issue has tokens on every run-log row"
+    else:
+        tokens_reason = "no run-log row records tokens"
+    return {
+        "first_pass": {
+            "pct": None, "passed": None, "reviewed": None,
+            "reason": FIRST_PASS_UNRECORDED,
+        },
+        "review_rounds": {
+            "source": "qa_cycles",
+            "by_pr": {str(pr): n for pr, n in sorted(rounds.items())},
+            "median": _median(list(rounds.values())),
+            "max": max(rounds.values(), default=None),
+            "missing": sorted(worked_prs - set(rounds)),
+            "reason": None if rounds else "no run-log row with a PR records qa_cycles",
+        },
+        "tokens_per_issue": {
+            "by_issue": {str(i): n for i, n in complete.items()},
+            "median": _median(list(complete.values())),
+            "total": sum(complete.values()) if complete else None,
+            "incomplete": sorted(incomplete),
+            "reason": tokens_reason,
+        },
+        "success": {"attempted": sorted(attempted), "succeeded": sorted(succeeded)},
+    }
+
+
+def collect_label_breakdown(
+    run_rows: list[dict] | None,
+    merged_prs: list | None,
+    issues: list | None,
+    history: list[dict] | None,
+    window: SinceWindow | None,
+    *,
+    limit: int | None = None,
+) -> dict | None:
+    """Every metric again, per label of each run's issue (#724). No I/O.
+
+    Labels come from the issue page, lower-cased as the look-back reads them.
+    A run counts under every label its issue carries, under NO_LABEL when it
+    carries none, and under UNKNOWN_LABEL when its issue is not on the page.
+    Each label gets collect_run_stats, collect_lookback_stats and
+    collect_scorecard over its own rows, so every metric, old and new, has a
+    per-label figure. None without rows or without the issue page.
+    """
+    if not run_rows or issues is None:
+        return None
+    labels: dict[int, list[str]] = {}
+    for issue in issues:
+        number = _count(issue.get("number"), 1) if isinstance(issue, dict) else None
+        if number is not None:
+            labels[number] = sorted(_label_names(issue)) or [NO_LABEL]
+    groups: dict[str, list[dict]] = {}
+    for row in run_rows:
+        for name in labels.get(_count(row.get("issue"), 1), [UNKNOWN_LABEL]):
+            groups.setdefault(name, []).append(row)
+    return {
+        name: {
+            "runs": collect_run_stats(rows),
+            "lookback": collect_lookback_stats(
+                rows, merged_prs, issues, history, window, limit=limit
+            ),
+            "scorecard": collect_scorecard(rows),
+        }
+        for name, rows in sorted(groups.items())
     }
 
 
@@ -805,14 +972,17 @@ def build_report(args: argparse.Namespace) -> dict:
             )
     if rows:
         lookback = collect_lookback_stats(rows, prs, issues, history, None, limit=args.limit)
+    by_label = collect_label_breakdown(rows, prs, issues, history, None, limit=args.limit)
     if lookback and lookback["truncated"]:
         warnings.append(
             f"a GitHub page hit --limit {args.limit}; older items are not in this sample"
         )
     return {
+        "by_label": by_label,
         "github_skipped": skipped,
         "lookback": lookback,
         "runs": collect_run_stats(rows),
+        "scorecard": collect_scorecard(rows),
         "walked": _tip(ref),
         "warnings": warnings,
     }
@@ -894,6 +1064,109 @@ def _render_lookback(lookback: dict | None, skipped: str | None) -> list[str]:
     return lines
 
 
+def _na(reason: str) -> str:
+    return f"n/a — {reason}"
+
+
+def _short(value: float) -> str:
+    """A measured value in at most 7 characters: 1.5 · 2,350 · 12M · 124T."""
+    if value < 10_000:
+        return f"{value:,.1f}".removesuffix(".0")
+    for unit, size in (("k", 1e3), ("M", 1e6), ("G", 1e9)):
+        if value < size * 10_000:
+            return f"{value / size:,.0f}{unit}"
+    return f"{value / 1e12:,.0f}T"
+
+
+def _width(text: str) -> int:
+    """Display columns: a wide (CJK, emoji) character takes two."""
+    return sum(2 if unicodedata.east_asian_width(char) in "WF" else 1 for char in text)
+
+
+def _fit(text: str, columns: int) -> str:
+    """`text` cut with `…` to at most `columns` display columns, then padded."""
+    if _width(text) > columns:
+        cut = ""
+        for char in text:
+            if _width(cut + char) > columns - 1:
+                break
+            cut += char
+        text = cut + "…"
+    return text + " " * (columns - _width(text))
+
+
+def _render_scorecard(scorecard: dict | None) -> list[str]:
+    if scorecard is None:
+        return []
+    rounds, tokens = scorecard["review_rounds"], scorecard["tokens_per_issue"]
+    lines = ["  ● Scorecard"]
+    lines.append(f"  ○ {'first-pass PASS rate':<20}  {_na(scorecard['first_pass']['reason'])}")
+    if rounds["median"] is None:
+        lines.append(f"  ○ {'review/fix rounds':<20}  {_na(rounds['reason'])}")
+    else:
+        lines.append(
+            f"  ● {'review/fix rounds':<20}  median {_short(rounds['median'])}"
+            f" · max {_short(rounds['max'])} · {_plural(len(rounds['by_pr']), 'PR')}"
+        )
+    if tokens["median"] is None:
+        lines.append(f"  ○ {'tokens per issue':<20}  {_na(tokens['reason'])}")
+    else:
+        incomplete = len(tokens["incomplete"])
+        lines.append(
+            f"  ● {'tokens per issue':<20}  median {_short(round(tokens['median']))}"
+            f" · {_plural(len(tokens['by_issue']), 'issue')}"
+            + (f" · {incomplete} incomplete" if incomplete else "")
+        )
+    return lines
+
+
+_LABEL_ROWS_MAX = 12
+_LABEL_HEADER = (
+    f"    {'label':<16}{'runs':>5}{'success':>8}{'merged':>7}{'flagged':>10}"
+    f"{'1st-pass':>9}{'rounds':>8}{'tokens':>8}"
+)
+
+
+def _label_row(name: str, entry: dict) -> str:
+    runs, lookback, scorecard = entry["runs"], entry["lookback"], entry["scorecard"]
+    total = lookback["total"] if lookback else None
+    success = runs["success_pct"]
+    if total is None or total["flagged"] is None or not total["merged_runs"]:
+        flagged = "n/a"
+    else:
+        flagged = f"{total['flagged']}" + (
+            f" ({total['flagged_pct']}%)" if total["flagged_pct"] is not None else ""
+        )
+    first = scorecard["first_pass"]["pct"]
+    rounds = scorecard["review_rounds"]["median"]
+    tokens = scorecard["tokens_per_issue"]["median"]
+    cells = (
+        f"{runs['runs']:>5}",
+        f"{'n/a' if success is None else f'{success}%':>8}",
+        f"{'n/a' if total is None else total['merged_runs']:>7}",
+        f"{flagged:>10}",
+        f"{'n/a' if first is None else f'{first}%':>9}",
+        f"{'n/a' if rounds is None else _short(rounds):>8}",
+        f"{'n/a' if tokens is None else _short(round(tokens)):>8}",
+    )
+    return f"    {_fit(name, 15)} " + "".join(cells)
+
+
+def _render_by_label(by_label: dict | None, runs: dict | None, skipped: str | None) -> list[str]:
+    if runs is None:
+        return []
+    if by_label is None:
+        why = skipped or "gh unavailable, unauthenticated, or offline"
+        return [f"  ○ per label — needs GitHub ({why})"]
+    ordered = sorted(by_label.items(), key=lambda kv: (-kv[1]["runs"]["runs"], kv[0]))
+    lines = [f"  ● Per label  {_plural(len(ordered), 'label')} · every metric in --json"]
+    lines.append(_LABEL_HEADER)
+    lines.extend(_label_row(name, entry) for name, entry in ordered[:_LABEL_ROWS_MAX])
+    if len(ordered) > _LABEL_ROWS_MAX:
+        lines.append(f"    … {len(ordered) - _LABEL_ROWS_MAX} more in --json")
+    return lines
+
+
 def render_text(report: dict) -> str:
     walked = report["walked"]
     lines = ["◆ IDD stats — read-only"]
@@ -903,6 +1176,11 @@ def render_text(report: dict) -> str:
     lines.extend(_render_runs(report["runs"]))
     lines.append("")
     lines.extend(_render_lookback(report["lookback"], report["github_skipped"]))
+    if report["scorecard"] is not None:
+        lines.append("")
+        lines.extend(_render_scorecard(report["scorecard"]))
+        lines.append("")
+        lines.extend(_render_by_label(report["by_label"], report["runs"], report["github_skipped"]))
     for warning in report["warnings"]:
         lines.append(f"  ⚠ {warning}")
     return "\n".join(lines)
@@ -922,8 +1200,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="gi-stats.py",
         description=(
-            "Read-only report of run outcomes and the post-merge look-back "
-            "from .idd/runs.jsonl. Run it from inside the repository."
+            "Read-only report of run outcomes, the post-merge look-back and the "
+            "scorecard (per label too) from .idd/runs.jsonl. Run it from inside "
+            "the repository."
         ),
     )
     parser.add_argument("--branch", metavar="REF",

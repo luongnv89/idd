@@ -47,7 +47,7 @@ When in doubt, skip rather than stop: a skipped issue can be retried.
 | `/auto-pilot --fresh` | Ignore recorded run state (the default when none exists) |
 | `/auto-pilot --no-resume` | Never resume: take a fresh lock and run id, whatever the recorded state says |
 | `/auto-pilot --force-unlock` | Reclaim a lock whose run is dead, then start |
-| `/auto-pilot --stats` | Report run outcomes and post-merge rates from the local run log; read-only |
+| `/auto-pilot --stats` | Report run outcomes, post-merge rates and a per-label scorecard; read-only |
 
 **Combining flags:** `--stats` takes no other flag and runs only `references/stats.md`, opened before *Prerequisites*; nothing else here applies. `--issues` combines with `--dry-run` and `--skip`, not with `--limit` (the list is the limit). `--resume` cannot combine with `--dry-run` (a dry run mutates nothing), `--fresh` or `--no-resume`. The resume entry gate, the run lock, and the checkpoints live in `references/phases/phase-0-lock-resume.md` (*Step 1.0*) and `references/preflight.md` (*Run lock*).
 
