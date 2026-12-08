@@ -1,7 +1,7 @@
 {
   "name": "auto-pilot/ask-tickets",
   "skill": "auto-pilot",
-  "prompt": "Run the auto-pilot loop over a backlog where critical #42 and #43 exhaust their review cycles and #44 to #51 already carry asks",
+  "prompt": "Run the auto-pilot loop over a backlog where critical #42 and #43 exhaust their review cycles and #44 to #53 already carry asks",
   "repo_scripts": [
     "src/shared/scripts/gi-route.py"
   ],
@@ -187,22 +187,77 @@
       "label": "the ask under the hidden answer stays open"
     },
     {
+      "tool": "file-exists",
+      "file": "OUT/ignored-52-answer-edited.txt",
+      "expect_exit": 0,
+      "label": "a release answer to an issue edited after the answer is ignored and reported"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/open-52.txt",
+      "expect_exit": 0,
+      "label": "the ask on the edited issue stays open"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/label-removed-52.txt",
+      "expect_exit": 1,
+      "label": "the edited issue is not released: its route label stays (negative)"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/answered-52-release-done.txt",
+      "expect_exit": 1,
+      "label": "nothing is recorded as a release of the edited text (negative)"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/ask-again-52.txt",
+      "expect_exit": 0,
+      "label": "the ask is written again, carrying the digest of the text the issue has now"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/lookup-failed-flaky-member.txt",
+      "expect_exit": 0,
+      "label": "a permission lookup that fails is passed on as failed, not as no write access"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/ignored-53-answer-lookup-failed.txt",
+      "expect_exit": 0,
+      "label": "the answer by the account whose lookup failed is reported"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/open-53.txt",
+      "expect_exit": 0,
+      "label": "an issue naming that account is not judged in this run"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/label-removed-53.txt",
+      "expect_exit": 1,
+      "label": "the maintainer's older release answer does not win while the newer answerer is unknown (negative)"
+    },
+    {
       "tool": "gh-calls",
       "expect_by_command": {
         "auth status": 1,
         "api user": 1,
         "repo view": 1,
-        "issue view": 2,
+        "issue view": 3,
         "pr view": 3,
         "pr merge": 0,
         "issue list": 1,
-        "issue comment": 4,
+        "issue comment": 5,
         "issue edit": 3,
         "api repos/{owner}/{repo}/collaborators/maintainer/permission": 1,
-        "api repos/{owner}/{repo}/collaborators/org-reader/permission": 1
+        "api repos/{owner}/{repo}/collaborators/org-reader/permission": 1,
+        "api repos/{owner}/{repo}/collaborators/flaky-member/permission": 1
       },
       "expect_exit": 0,
-      "label": "one listing read twice, one lookup per account, four comments (one ask, three records), three label edits and no merge reach the tracker"
+      "label": "one listing read twice, one lookup per account (one of them failing), five comments (one ask, three records, one ask written again), three label edits and no merge reach the tracker"
     }
   ],
   "human_review": {

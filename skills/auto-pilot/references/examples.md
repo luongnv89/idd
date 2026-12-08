@@ -467,7 +467,7 @@ fact contradicts the other.
 
 ### Critical issue: an ask instead of a stop
 
-Critical #42's PR #87 still has two findings after three review cycles. The loop prints `✓ Ask written on #42 — answer there with /idd answer N`, leaves the PR open (`left_open`) and picks the next issue; the summary lists `Open asks: 1 — #42 (PR #87); …`. A re-run posts no second ask, and a non-maintainer's reply only prints `⚠ #42: answer by @mallory ignored — not-allowed`. After a maintainer comments `/idd answer 2`, the next run merges PR #87 through the Step 2a gates if its head is still the commit the ask named, and asks again if it moved.
+Critical #42's PR #87 still has two findings after three review cycles. The loop prints `✓ Ask written on #42 — answer there with /idd answer N`, leaves the PR open (`left_open`) and picks the next issue; the summary lists `Open asks: 1 — #42 (PR #87); …`. A re-run posts no second ask. After a maintainer comments `/idd answer 2`, the next run reviews that commit once, fixes nothing, and merges PR #87 through the Step 2a gates if its head is still that commit; if it does not merge, it asks again.
 
 ---
 

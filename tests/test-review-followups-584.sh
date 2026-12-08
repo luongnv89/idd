@@ -202,11 +202,14 @@ grep -qxF '  Pre-existing: {n}' <<<"$crit" && grep -qF 'Omit the `Pre-existing:`
   && pass "T8.29: the critical-issue prompt lists pre-existing findings" || fail "T8.29: the critical-issue prompt drops pre-existing findings"
 grep -qxF '  Pre-existing: {n}' "$DIST/auto-pilot/references/phases/phase-3-4-review.md" \
   && pass "T8.29: built auto-pilot critical prompt lists pre-existing findings" || fail "T8.29: built auto-pilot critical prompt lacks Pre-existing — rebuild skills/"
-# The error catalog's copy of the critical prompt matches the phase file's.
+# The error catalog keeps no second copy of the critical prompt: it points at
+# the phase file's, so the two cannot drift (#723 round 2).
 cat_crit="$(awk '/^### Review cycles exhausted \(critical issue\)/{on=1;next} on&&/^\*\*Trigger/{exit} on' "$AP/error-messages.md")"
+grep -qF 'block of *Critical issues: ask, then continue* in `references/phases/phase-3-4-review.md`' <<<"$cat_crit" \
+  && pass "T8.30: the catalog points at the phase file's critical prompt" || fail "T8.30: the catalog neither carries nor points at the critical prompt"
 for l in '  Pre-existing: {n}' '    ● {pre_existing_description_1}'; do
-  grep -qxF "$l" <<<"$cat_crit" && grep -qxF "$l" <<<"$crit" \
-    && pass "T8.30: both critical prompts carry '$l'" || fail "T8.30: a critical prompt lacks '$l'"
+  grep -qxF "$l" <<<"$crit" \
+    && pass "T8.30: the critical prompt carries '$l'" || fail "T8.30: the critical prompt lacks '$l'"
 done
 # A re-messaged reviewer returns its full pre_existing list, since Step 7 reads only the final cycle's.
 has "$RLM" 'Return the same JSON format as before, with your full current `pre_existing` list.' \

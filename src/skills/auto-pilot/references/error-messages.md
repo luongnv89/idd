@@ -428,25 +428,7 @@ the single home of that mapping, never restated here.
 **Action:** Create follow-up issue; leave PR open. Continue to next issue. Non-fatal.
 
 ### Review cycles exhausted (critical issue)
-```
-⚠ CRITICAL issue #{issue_number} has unresolved review issues after {review_cycles} cycles
-
-  Issue:  #{issue_number} — {issue_title}
-  PR:     #{pr_number} ({pr_url})
-  Labels: {labels}
-
-  Remaining issues:
-    ● {issue_description_1}
-    ● {issue_description_2}
-
-  Pre-existing: {n}
-    ● {pre_existing_description_1}
-
-  ✓ Ask written on #{issue_number} — answer there with /idd answer N
-  ○ PR left open
-    Outcome: left_open
-  Continuing to next issue...
-```
+Print the `⚠ CRITICAL issue #{issue_number}` block of *Critical issues: ask, then continue* in `references/phases/phase-3-4-review.md`.
 **Trigger:** All review-fix cycles exhausted and the original issue HAS a `critical_labels` label.
 **Action:** Write the ask, leave the PR open, record `left_open`, and continue to the next issue. Non-fatal.
 

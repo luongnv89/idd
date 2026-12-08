@@ -112,8 +112,8 @@ to qualify.
    dependency edges) as inferences, never as verified facts.
 4. **Decision.** An autonomous run makes its own decisions, so print
    `Decision: No approval needed.` A decision the loop may not make alone is an
-   ask on its issue, never a pause: it is counted on `Open asks:`, and the run
-   that wrote one is `partial`. Name remaining user actions
+   ask on its issue, never a pause, counted on `Open asks:`; its run is
+   `partial`. Name remaining user actions
    separately on `Next action:` — open PRs a maintainer must merge (`left_open`,
    no-merge mode, `conservative`), quarantined issues to inspect, issues to
    split (`large_scope`, `max_commits_exceeded`), the open asks to

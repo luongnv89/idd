@@ -56,10 +56,10 @@ gh issue view {N} --json number,title,body,labels,comments > .idd/cache/ask-issu
 
 Delete `.idd/cache/ask-issue-{N}.json` after the last read of it, never before.
 
-- **`ask_skip` is `confirm`** — the script trusts a marker or an answer only from an account whose write access it was given. For each login in `confirm` run `gh api repos/{owner}/{repo}/collaborators/{account}/permission --jq .permission` (a failed call or empty output is `none`), run the line from `python3` on again with `--perm` and one `{account}={permission}` per login appended, and judge that output only.
+- **`ask_skip` is `confirm`** — the script trusts a marker or an answer only from an account whose write access it was given. For each login in `confirm` run `gh api repos/{owner}/{repo}/collaborators/{account}/permission --jq .permission` (a failed call or empty output is `failed`), run the line from `python3` on again with `--perm` and one `{account}={permission}` per login appended, and judge that output only.
 - **`ask` is text** — post only the script's `ask` field: write it to `.idd/cache/ask-{N}.md` with the Write tool, run `gh issue comment {N} --body-file .idd/cache/ask-{N}.md`, delete the file, then add the label. The planned-writes line reads `○ #N  + route:needs-human · ask`.
-- **`ask_skip` is `asked-before` or `open-ask`** — the question is already on the issue: post nothing, add the label.
-- **`ask_skip` is `released`** — a maintainer's recorded answer released the issue for this very question, and its title and body are the ones that answer was recorded against: post nothing and add **no** label; print `○ #N released by an answered ask — not held again`. After an edit to either, the script renders the ask again and the hold goes back.
+- **`ask_skip` is `asked-before`, `open-ask` or `unjudged`** — the question is already on the issue, or a lookup failed: post nothing, add the label.
+- **`ask_skip` is `released`** — a maintainer's recorded answer released the issue for this very question, and its title and body are the ones that ask was written for: post nothing and add **no** label; print `○ #N released by an answered ask — not held again`. After an edit to either, the script renders the ask again and the hold goes back.
 - **Non-zero exit, unparsable output** — print `⚠ No ask for #N: {reason}` and add the label alone. A failed `gh issue comment` is *Route write failed*.
 
 Never write the ask's text yourself, never answer one, and never remove a label because of one: `/auto-pilot` reads the answers.

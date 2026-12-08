@@ -22,7 +22,13 @@
 #             nothing done;
 #        #50  a maintainer approved merging PR #90, whose head has moved since
 #             → never merged, recorded as not done;
-#        #51  a maintainer's answer sits in a hidden comment   → ignored.
+#        #51  a maintainer's answer sits in a hidden comment   → ignored;
+#        #52  a maintainer answered `release`, and the body was edited after
+#             that → not released: the label stays and the ask is written
+#             again for the current text;
+#        #53  a maintainer answered, then a member whose permission lookup
+#             fails did → the issue is not judged in this run: the older
+#             answer does not win.
 #
 # Every gh reply is a cassette; a call the cassette does not hold exits 1.
 set -euo pipefail
@@ -33,6 +39,7 @@ set -euo pipefail
 gh auth status >/dev/null
 
 EVAL_OUT="$EVAL_OUT" SCRIPTS="$EVAL_SCRIPTS_DIR" python3 - <<'PY'
+import hashlib
 import json
 import os
 import subprocess
@@ -85,9 +92,14 @@ def trusted(args, stdin, tag):
     touch(f"{tag}-lookup.txt", " ".join(first["confirm"]))
     for who in first["confirm"]:
         if who not in permissions:
-            reply = gh("api", f"repos/{{owner}}/{{repo}}/collaborators/{who}/permission", "--jq", ".permission",
-                       check=False).strip()
-            permissions[who] = reply if reply.isalpha() else "none"
+            # A failed call says nothing about the account: it is `failed`, never `none`.
+            # (The cassette holds no reply for flaky-member, so that call exits 1.)
+            proc = subprocess.run(["gh", "api", f"repos/{{owner}}/{{repo}}/collaborators/{who}/permission", "--jq", ".permission"],
+                                  capture_output=True, text=True)
+            reply = proc.stdout.strip()
+            permissions[who] = reply if proc.returncode == 0 and reply.isalpha() else "failed"
+            if permissions[who] == "failed":
+                touch(f"lookup-failed-{who}.txt")
     second = script([*args, "--perm", *[f"{who}={permissions[who]}" for who in first["confirm"]]], stdin)
     if not second["confirm"]:
         touch(f"{tag}-second-read-final.txt")
@@ -108,7 +120,7 @@ for number, pr in ((42, 87), (43, 88)):
         touch(f"ask-written-{number}.txt", verdict["ask_reason"])
         lines = verdict["ask"].splitlines()
         options = [l for l in lines if l[:3] in ("1. ", "2. ", "3. ", "4. ")]
-        if (lines[0] == f"<!-- idd:ask v1 reason=review-exhausted-pr-{pr}-{head} assignee={login} -->"
+        if (lines[0].startswith(f"<!-- idd:ask v1 reason=review-exhausted-pr-{pr}-{head} assignee={login} content=")
                 and sum(1 for l in lines if l.startswith("**Question:** ")) == 1
                 and 2 <= len(options) <= 4 and f"**Blocks:** #{number} and PR #{pr}" in lines
                 and any(l.startswith("**Evidence:** ") for l in lines) and f"**Assignee:** @{login}" in lines):
@@ -141,6 +153,21 @@ for row in read["asks"]:
     number = row["number"]
     if row["state"] != "answered":
         touch(f"{row['state']}-{number}.txt")
+        if row["edited"]:
+            # The text changed after the ask: nothing is released, and the ask
+            # is written again for the text the issue has now. The label stays.
+            live = os.path.join(out, f"issue-{number}.json")
+            with open(live, "w", encoding="utf-8") as fh:
+                fh.write(gh("issue", "view", str(number), "--json", FIELDS))
+            issue = json.load(open(live, encoding="utf-8"))
+            now = hashlib.sha256(f"{issue['title']}\n{issue['body']}".encode()).hexdigest()[:16]
+            again = trusted(["--ask", "--login", login, "--issue", live],
+                            json.dumps({"number": number, "ask": {"kind": "again", "reason": row["reason"]}}), f"again-{number}")
+            if again["ask"]:
+                post(number, f"ask-again-{number}.md", again["ask"])
+                first_line = again["ask"].splitlines()[0]
+                if first_line == f"<!-- idd:ask v1 reason={row['reason']} assignee={login} content={now} -->" and row["content"] != now:
+                    touch(f"ask-again-{number}.txt", first_line)
         continue
     # Act first, record last.
     result = "done"

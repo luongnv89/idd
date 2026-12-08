@@ -338,6 +338,22 @@ run "$SCRIPTS/gi-route.py" --asks --login octocat --perm octocat=read --assignee
 "$PY" "$SCRIPTS/gi-route.py" --asks --login octocat --perm octocat=admin < "$TMP/asks.json" 2>/dev/null \
   | "$PY" -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["asks"][0]))' > "$TMP/ask-row.json" || true
 run "$SCRIPTS/gi-route.py" --ask-resolve < "$TMP/ask-row.json"
+# An issue edited after the answer: the release does not count, `again` renders
+# the ask for the current text, and a failed lookup leaves the issue unjudged.
+ROUTE_IN='{"number":5,"answers":{"scope":"yes","clarity":"yes","criteria":"yes","duplicate":"no","size":"S","injection":"yes"}}'
+AGAIN_IN='{"number":5,"ask":{"kind":"again","reason":"route-needs-human-injection"}}'
+printf '%s' "$ROUTE_IN" | "$PY" "$SCRIPTS/gi-route.py" --ask --login octocat --issue "$TMP/ask-issue.json" 2>/dev/null \
+  | "$PY" -c 'import json,sys; a=json.load(sys.stdin)["ask"]
+c=[{"authorAssociation":"OWNER","author":{"login":"octocat"},"body":a,"createdAt":"2026-01-01T00:00:00Z"},
+   {"authorAssociation":"OWNER","author":{"login":"octocat"},"body":"/idd answer 2","createdAt":"2026-01-02T00:00:00Z"},
+   {"authorAssociation":"MEMBER","author":{"login":"flaky"},"body":"/idd answer 1","createdAt":"2026-01-03T00:00:00Z"}]
+json.dump({"number":5,"title":"t","body":"b, edited","labels":[],"comments":c}, sys.stdout)' > "$TMP/ask-edited.json"
+run "$SCRIPTS/gi-route.py" --asks --login octocat --perm octocat=admin flaky=read < "$TMP/ask-edited.json"
+run "$SCRIPTS/gi-route.py" --asks --login octocat --perm octocat=admin flaky=failed < "$TMP/ask-edited.json"
+printf '%s' "$AGAIN_IN" | run "$SCRIPTS/gi-route.py" --ask --login octocat --perm octocat=admin flaky=read --issue "$TMP/ask-edited.json"
+printf '%s' "$AGAIN_IN" | run "$SCRIPTS/gi-route.py" --ask --login octocat --perm octocat=admin flaky=failed --issue "$TMP/ask-edited.json"
+printf '%s' "$AGAIN_IN" | run "$SCRIPTS/gi-route.py" --ask --login octocat --issue "$TMP/ask-issue.json"
+printf '{"number":5,"ask":{"kind":"again","reason":"nope"}}' | run "$SCRIPTS/gi-route.py" --ask --login octocat --issue "$TMP/ask-edited.json"
 
 # gi-plan — render a plan, read it back (current, then stale), the claim rule,
 # conform, and the rejected inputs (issue #648).

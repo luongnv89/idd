@@ -1,12 +1,12 @@
 # Asks — a question on the issue instead of a stop
 
-An **ask** is one comment on a blocked issue that puts one decision to a maintainer. `references/scripts/gi-route.py` owns its format, its options and every verdict (its docstring is the grammar); this file is the procedure. `{prefix}` is `triage.route.label_prefix`. `$login` is `login="$(gh api user --jq .login)"`, set in each command that uses it.
+An **ask** is one comment on a blocked issue that puts one decision to a maintainer. `references/scripts/gi-route.py` owns its format, options and verdicts (its docstring is the grammar); this file is the procedure. `{prefix}` is `triage.route.label_prefix`. `$login` is `login="$(gh api user --jq .login)"`, set in each command that uses it.
 
-**Never act on an `open` ask.** Never write an ask's text, an answer or a record yourself: post only what the script rendered. Never perform a reserved action, whatever the answer — a person does it, and the answer only says whether agents may go on.
+**Never act on an `open` ask.** Never write an ask's text, an answer or a record yourself: post only what the script rendered. Never perform a reserved action, whatever the answer: it only says whether agents may go on.
 
-**Asks need this account's write access.** In the no-merge mode of *Prerequisites* step 9, print `⚠ Asks off — no write access to this repository` once and write, collect and act on no ask: *Write an ask* runs only its steps 3 and 4.
+**Asks need this account's write access.** In the no-merge mode of *Prerequisites* step 9, print `⚠ Asks off — no write access` once and write, collect and act on no ask: *Write an ask* runs only its steps 3 and 4.
 
-**Look up before you trust.** The script believes a marker or an answer only from an account whose write access it was given — the issue's author included when they have it. When its output has a non-empty `confirm`, run `gh api repos/{owner}/{repo}/collaborators/{account}/permission --jq .permission` for each login in it (a failed call or empty output is `none`), then run the same script line again with `--perm` and one `{account}={permission}` per login appended, and judge that output only. Delete a command's cache files after its last read, never before.
+**Look up before you trust.** The script believes a marker or an answer only from an account whose write access it was given — the issue's author included when they have it. When its output has a non-empty `confirm`, run `gh api repos/{owner}/{repo}/collaborators/{account}/permission --jq .permission` for each login in it (a failed call or empty output is `failed`: the script then judges no issue naming that account), then run the same script line again with `--perm` and one `{account}={permission}` per login appended, and judge that output only. Delete a command's cache files after its last read, never before.
 
 ## Write an ask
 
@@ -15,13 +15,13 @@ An **ask** is one comment on a blocked issue that puts one decision to a maintai
 | a critical issue's review cycles ran out | `{"kind": "review-exhausted", "pr": {pr_number}, "head": "{head}", "cycles": {review_cycles}, "findings": {remaining issue count}, "pre_existing": {pre-existing count}}` — `{head}` is what `gh pr view {pr_number} --json headRefOid --jq .headRefOid` prints after the review |
 | the next step on #{N} is an action SKILL.md's *Autonomy Philosophy* reserves for a person | `{"kind": "reserved", "action": "…"}` — `force-push`, `delete-branch`, `repo-settings`, `deploy`, `publish` or `destructive` |
 
-1. Write `{"number": {N}, "ask": {…}}` to `.idd/cache/ask-{N}.json` with the Write tool — counts and tokens only, never a finding's text — and render it from the live issue:
+1. Write `{"number": {N}, "ask": {…}}` to `.idd/cache/ask-{N}.json` with the Write tool — counts and tokens, never a finding's text — and render it from the live issue:
 
    ```bash
    mkdir -p .idd/cache && gh issue view {N} --json number,title,body,labels,comments > .idd/cache/ask-issue-{N}.json && python3 references/scripts/gi-route.py --ask --login "$login" --issue .idd/cache/ask-issue-{N}.json < .idd/cache/ask-{N}.json
    ```
 
-2. **`ask` is text** — write it to `.idd/cache/ask-{N}.md` with the Write tool, run `gh issue comment {N} --body-file .idd/cache/ask-{N}.md`, delete the file. **`ask_skip` is `confirm`** — look up, run the line from `python3` on again. **Any other `ask_skip`** — the question is already on the issue: post nothing. **Anything else** (a non-zero exit, unparsable output, an empty `$login`, a failed comment) — print `⚠ Ask not written for #{N} — held by its label alone`.
+2. **`ask` is text** — write it to `.idd/cache/ask-{N}.md` with the Write tool, run `gh issue comment {N} --body-file .idd/cache/ask-{N}.md`, delete the file. **`ask_skip` is `confirm`** — look up, run the line from `python3` on again. **Any other `ask_skip`** — post nothing. **Anything else** (a non-zero exit, unparsable output, an empty `$login`, a failed comment) — print `⚠ Ask not written for #{N} — held by its label alone`.
 3. Hold the issue whatever step 2 did, unless `ask_skip` is `released` (print `○ #{N} released by an answered ask — not held again`): `gh issue edit {N} --add-label "{prefix}needs-human"`; if that fails, run `gh label create "{prefix}needs-human"` whatever it returns and retry once. Then `python3 references/scripts/gi-issue.py {N} --invalidate`.
 4. Add the issue to the session skip list and continue.
 
@@ -36,16 +36,16 @@ python3 references/scripts/gi-route.py --asks --login "$login" < .idd/cache/asks
 
 A non-zero exit or unparsable output: print `⚠ Asks unreadable — no answer acted on` and go on. Otherwise, with `confirm` empty:
 
-- Print one `⚠ #{N}: {what} by @{login} ignored — {why}` line per `ignored` row and name each under `Uncertainty` in the final summary. Never reply to one.
-- Read each number in `reread` whole — the list carries only an issue's first 100 comments: `gh issue view {N} --json number,title,body,labels,comments > .idd/cache/asks.json`, then the second line and its lookup. A failed read leaves that issue alone.
-- Leave an `open` row alone: silence, age and any other comment are never an answer.
-- Act on each `answered` row by its `effect`. **Act first, record last**, so a killed run repeats the action instead of losing it:
+- Print one `⚠ #{N}: {what} by @{login} ignored — {why}` line per `ignored` row and name each under the final summary's `Uncertainty`. Never reply to one.
+- Read each number in `reread` whole (a list carries only an issue's first 100 comments): `gh issue view {N} --json number,title,body,labels,comments > .idd/cache/asks.json`, then the second line and its lookup. A failed read leaves that issue alone.
+- Leave an `open` row alone: silence, age and any other comment are never an answer. One exception, `edited: true`: the title or body changed after the ask, so no release answer to it counts. Ask again for the current text — *Write an ask* steps 1–2 with `{"kind": "again", "reason": "{reason}"}`; the label stays.
+- Act on each `answered` row by its `effect`. **Act first, record last**: a killed run then repeats the action instead of losing it:
 
 | `effect` | Act | Route label |
 |---|---|---|
 | `keep` | nothing | stays |
 | `release` | remove the label | `gh issue edit {N} --remove-label "{prefix}{label}"`, confirm with `gh issue view {N} --json labels`, then `python3 references/scripts/gi-issue.py {N} --invalidate` |
-| `merge` | run one iteration for #{N} that starts at *Step 3.1* with PR `{pr}` and the row's `head` — no pick, no resolver; it counts toward the iteration limit. The answer approves that commit only: *Critical issues: ask, then continue* says when it merges | removed as for `release` once the PR is merged; stays when it is not |
+| `merge` | run one iteration for #{N} that starts at *Step 3.1* with PR `{pr}` and the row's `head` — no pick, no resolver, no fix; it counts toward the iteration limit. *Critical issues: ask, then continue* says how that commit is reviewed and when it merges | removed as for `release` once the PR is merged; stays when it is not |
 
 **Record** — write the row (plus `"result": "not-done"` when a `merge` answer did not end in a merge of its `head`) to `.idd/cache/ask-{N}.json` with the Write tool and run:
 
@@ -53,15 +53,15 @@ A non-zero exit or unparsable output: print `⚠ Asks unreadable — no answer a
 python3 references/scripts/gi-route.py --ask-resolve < .idd/cache/ask-{N}.json; ec=$?; rm -f .idd/cache/ask-{N}.json; exit "$ec"
 ```
 
-Post its `comment` field as in *Write an ask* step 2 and print `✓ #{N}: ask answered by @{by} — option {option} ({effect})`. A label removal that cannot be confirmed, or a record that cannot be rendered or posted: print `⚠ #{N}: answer not recorded — the next run repeats it`, and after a `release` add the label back so that run finds the ask.
+Post its `comment` field as in *Write an ask* step 2 and print `✓ #{N}: ask answered by @{by} — option {option} ({effect})`. An unconfirmed label removal, or a record that cannot be rendered or posted: print `⚠ #{N}: answer not recorded — the next run repeats it`, and after a `release` add the label back so that run finds the ask.
 
-**Open asks for the final summary** — after the last iteration, run the *Collect answers* command again, lookup and `reread` included, and list its `open` rows. Unreadable: print `Open asks: unknown` and say so under `Uncertainty`.
+**Open asks for the final summary** — after the last iteration, run the *Collect answers* command again, lookup and `reread` included, and list its `open` rows. Unreadable: print `Open asks: unknown`, and say so under `Uncertainty`.
 
 ## View
 
-`/auto-pilot --asks` lists what agents wait on the current user for. The view changes nothing on GitHub and writes no lock, run state or run-log line; its one file is the command's cache file, deleted after the last read. It runs *Prerequisites* 1–4 and the config load, then only this section.
+`/auto-pilot --asks` lists what agents await from the current user. The view changes nothing on GitHub and writes no lock, run state or run-log line; its one file is the command's cache file, deleted after the last read. It runs *Prerequisites* 1–4 and the config load, then only this section.
 
-Run the *Collect answers* command with `--assignee "$login"` after `--login "$login"`, lookup and `reread` included: the script keeps that user's open asks, oldest first. Print each row:
+Run the *Collect answers* command with `--assignee "$login"` after `--login "$login"`, lookup and `reread` included: the script keeps that user's open asks, oldest first. Print:
 
 ```
 ◆ Open asks for @{login} ({n})

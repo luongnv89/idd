@@ -27,7 +27,7 @@ See the `../issue-pr-review/SKILL.md` skill for the full pipeline.
 
 **Pre-spawn marker.** <!-- a:ctx-prespawn-review --> Only when `compaction.enabled` is true; `false` skips it. Before this spawn the last checkpoint must read `current.phase: review` with this PR. The post-resolve checkpoint (or the drain's copy into `current`) already wrote it, so normally nothing is written; only when it does not, write `{"phase": "review", "current": {"issue": 42, "title": "…", "branch": "fix/42-…", "pr": 87, "outcome": null, "started_at": null, "phase": "review"}}` with the *Step 1.0b* procedure first. It names every `current` key, with this PR's own branch, because `current` merges key by key: a marker naming only `issue`, `pr` and `phase` would keep an earlier branch and outcome, and *Step 1.0* would reconcile that branch. SKILL.md's *Context re-entry* rule reads it as the reviewer in flight.
 
-Spawn the **PR Reviewer Subagent** (`references/prompts/reviewer.md`) per `references/spawning.md`, substituting `{pr_number}`, `{run_id}`, `{caller_merges}`, `{review_cycles}`, `{resume}` (`yes` only when *Step 1.0*'s progress-record set names this PR) and, when Step 1.2b captured it, `{issue_payload_ids}` for the issue this PR closes. **The reviewer reads identifying fields from that payload only** — and gets only those, because Step 1.2b trimmed the block to `number`, `title` and `labels`, so the scope is structural rather than instruction-only. This spawn happens strictly *after* Phase 2's resolver ran its Step 0d normalization (`gh issue edit` + re-read), so a Phase-1 body would be superseded by construction — on an unnormalized backlog issue, 0d is what *creates* the structured Acceptance Criteria section. That is why the body is dropped from this block rather than fenced off in prose. The reviewer's acceptance-criteria verification therefore always re-fetches the live body, and the `acceptance_criteria` hard-block is never evaluated against the payload. The subagent runs the full `/issue-pr-review --auto --no-merge` pipeline: review, test, CI check, fix, repeat. It does NOT merge — merging is the main agent's job in Phase 5. The `--no-merge` flag suppresses auto-merge in `--auto` mode so the reviewer never steals the merge step from Phase 5's mode gate and dependency gate.
+Spawn the **PR Reviewer Subagent** (`references/prompts/reviewer.md`) per `references/spawning.md`, substituting `{pr_number}`, `{run_id}`, `{caller_merges}`, `{review_cycles}`, `{review_only}`, `{resume}` (`yes` only when *Step 1.0*'s progress-record set names this PR) and, when Step 1.2b captured it, `{issue_payload_ids}` for the issue this PR closes. **The reviewer reads identifying fields from that payload only** — and gets only those, because Step 1.2b trimmed the block to `number`, `title` and `labels`, so the scope is structural rather than instruction-only. This spawn happens strictly *after* Phase 2's resolver ran its Step 0d normalization (`gh issue edit` + re-read), so a Phase-1 body would be superseded by construction — on an unnormalized backlog issue, 0d is what *creates* the structured Acceptance Criteria section. That is why the body is dropped from this block rather than fenced off in prose. The reviewer's acceptance-criteria verification therefore always re-fetches the live body, and the `acceptance_criteria` hard-block is never evaluated against the payload. The subagent runs the full `/issue-pr-review --auto --no-merge` pipeline: review, test, CI check, fix, repeat. It does NOT merge — merging is the main agent's job in Phase 5. The `--no-merge` flag suppresses auto-merge in `--auto` mode so the reviewer never steals the merge step from Phase 5's mode gate and dependency gate.
 
 ### Step 3.2 — Process Review Result <!-- a:ap-step32-review-result -->
 
@@ -226,9 +226,9 @@ then clears this issue's progress records as at every outcome.
 
 #### Critical issues: ask, then continue <!-- a:ap-critical-issues -->
 
-If the original issue has any label in `autopilot.critical_labels` (default: `["critical", "priority:critical"]`), the auto-pilot does **not** create a follow-up or merge on its own, and it does **not** stop the loop. It puts that one question on the issue and moves on:
+If the original issue has any label in `autopilot.critical_labels`, the auto-pilot creates no follow-up, merges nothing on its own and does **not** stop the loop. It puts the question on the issue and moves on:
 
-1. Write an ask (`references/asks.md`, *Write an ask*) of kind `review-exhausted` for `#{issue_number}` and PR `#{pr_number}`. It carries the PR's head and the counts only; the findings stay in the review on the PR.
+1. Write an ask (`references/asks.md`, *Write an ask*) of kind `review-exhausted` for `#{issue_number}` and PR `#{pr_number}`.
 2. Print:
 
 ```
@@ -253,12 +253,12 @@ If the original issue has any label in `autopilot.critical_labels` (default: `["
 
 3. Record `left_open`, add the issue to the session skip list and continue to the next eligible issue, with the post-fix-cycle checkpoint above.
 
-Omit the `Pre-existing:` lines when `pre_existing` is `[]`. When *Write an ask* posted nothing, print `○ Ask already on #{issue_number}` (an `ask_skip`) or its `⚠` line in place of the `✓ Ask written` line.
+Omit the `Pre-existing:` lines when `pre_existing` is `[]`. When *Write an ask* posted nothing, print `○ No new ask on #{issue_number}` (an `ask_skip`) or its `⚠` line in place of the `✓ Ask written` line.
 
-**An iteration that *Collect answers* started for a `merge` answer** (`references/asks.md`) may merge one commit only, the row's `head`:
+**An iteration that *Collect answers* started for a `merge` answer** (`references/asks.md`) may merge one commit only, the row's `head`, and never changes it:
 
 - **At entry**, when `gh pr view {pr_number} --json headRefOid --jq .headRefOid` does not print `head`: record the answer as `not-done` first, then run this iteration as any other from *Step 3.1*.
-- **Still `head`**: an unresolved review writes no ask: the answer is the decision. Follow the non-critical flow above as `aggressive` with `merge_partial: true` — Step 1's follow-up issue, the four Step 2a gates (Step 5.1c included), Step 2b's guarded merge and the *Step 1.6* update and *Step 5.3* cleanup that merge owes. Step 2b merges only when its `{verified_head}` is `head`; then record the answer.
-- **Any other `{verified_head}`** (the review pushed a fix), or a gate or the merge refused: never merge. Record the answer as `not-done` first, then run the critical step above, which asks again for a new head.
+- **Still `head`**: run as `aggressive` with `merge_partial: true`, and spawn *Step 3.1*'s reviewer with `{review_only}` `yes`: one pass that fixes and pushes nothing. Whatever it returns, unresolved findings write no ask: the answer is the decision. Follow the non-critical flow above — Step 1's follow-up issue when findings remain, the four Step 2a gates (Step 5.1c included), Step 2b's guarded merge and the *Step 1.6* update and *Step 5.3* cleanup that merge owes. Step 2b merges only when its `{verified_head}` is `head`; then record the answer.
+- **A gate or the merge refused, or any other `{verified_head}`**: never merge, never fix. Record the answer as `not-done` first, then run the critical step above, which asks again.
 
 ---
