@@ -11,9 +11,10 @@
   - the look-back after merge (VW19, issue #568), per release and in total:
     merged runs, unconfirmed merges, reverts, reopened issues, follow-up bugs,
     planned follow-ups, and the flagged count and rate;
-  - the scorecard (issue #724): the first-pass review PASS rate, review/fix
-    rounds per PR (`qa_cycles`) and tokens per issue, where the run log records
-    them; a metric with no data is `n/a` with its reason, never 0;
+  - the scorecard (issue #724): the first-pass review PASS rate
+    (`first_review`), review/fix rounds per PR (`qa_cycles`) and tokens per
+    issue, where the run log records them; a metric with no data is `n/a`
+    with its reason, never 0;
   - per label: every metric above again for each label of the runs' issues,
     read from the issue page the look-back already fetches.
 
@@ -60,9 +61,9 @@ sorted:
 `idd-lint stats --json`. Every count is traceable: `runs.row_issues` names the
 issue of each row behind a run count; `lookback.prs`, and `prs` in each
 `lookback.by_release` bucket, list the PRs behind the look-back counts; and
-`scorecard.success`, `scorecard.review_rounds.by_pr` and
-`scorecard.tokens_per_issue.by_issue` list the issues and PRs behind the
-scorecard.
+`scorecard.success`, `scorecard.first_pass.prs`,
+`scorecard.review_rounds.by_pr` and `scorecard.tokens_per_issue.by_issue` list
+the issues and PRs behind the scorecard.
 
 Exit codes
   0  a report was printed — also for an empty or missing run log, and for
@@ -714,7 +715,7 @@ def collect_lookback_stats(
     }
 
 
-FIRST_PASS_UNRECORDED = "the first review verdict is not recorded"
+FIRST_PASS_UNRECORDED = "no run-log row with a PR records first_review"
 NO_LABEL = "(none)"
 UNKNOWN_LABEL = "(unknown)"
 
@@ -732,11 +733,15 @@ def collect_scorecard(rows: list[dict] | None) -> dict | None:
     No I/O. A metric with no data has a null value and a `reason`, never 0: a
     zero would read as measured.
 
-    first_pass: the first /issue-pr-review verdict on a PR's first head. No
-    run-log field and no PR artifact records it (the review returns its result
-    to the caller, and the row keeps only `verification` and `rules_hit`), so
-    it is null with FIRST_PASS_UNRECORDED as the reason. It is never inferred
-    from a merge or from the absence of fix commits.
+    first_pass: the first /issue-pr-review verdict on a PR's first head, from
+    `first_review` (`pass` or `fail`), which /auto-pilot writes on its row. One
+    PR counts once, at its earliest row that carries the field: a later review
+    of the same PR is not its first. A row without a PR, or with any other
+    value, is not counted, and neither is a PR whose rows all lack the field
+    (older rows, resolver rows, standalone reviews). `prs` lists the PRs
+    behind `passed` and `reviewed`. With no recorded verdict the metric is
+    null with FIRST_PASS_UNRECORDED as the reason; it is never inferred from a
+    merge or from the absence of fix commits.
 
     review_rounds: per PR, the review/fix rounds its QA loop ran, from
     `qa_cycles` (an integer >= 0). One loop logged twice, by a resolver row and
@@ -756,6 +761,7 @@ def collect_scorecard(rows: list[dict] | None) -> dict | None:
     """
     if not rows:
         return None
+    first: dict[int, str] = {}
     rounds: dict[int, int] = {}
     worked_prs: set[int] = set()
     tokens: dict[int, int] = {}
@@ -769,6 +775,9 @@ def collect_scorecard(rows: list[dict] | None) -> dict | None:
         worked = outcome not in SKIP_OUTCOMES
         pr, issue = _count(row.get("pr"), 1), _count(row.get("issue"), 1)
         qa = _count(row.get("qa_cycles"), 0)
+        verdict = row.get("first_review")
+        if pr is not None and isinstance(verdict, str) and verdict in ("pass", "fail"):
+            first.setdefault(pr, verdict)
         if worked and pr is not None:
             worked_prs.add(pr)
             if qa is not None:
@@ -801,10 +810,15 @@ def collect_scorecard(rows: list[dict] | None) -> dict | None:
         tokens_reason = "no issue has tokens on every run-log row"
     else:
         tokens_reason = "no run-log row records tokens"
+    passed = sorted(pr for pr, verdict in first.items() if verdict == "pass")
     return {
         "first_pass": {
-            "pct": None, "passed": None, "reviewed": None,
-            "reason": FIRST_PASS_UNRECORDED,
+            "source": "first_review",
+            "pct": _pct(len(passed), len(first)),
+            "passed": len(passed) if first else None,
+            "reviewed": len(first) or None,
+            "prs": {"passed": passed, "reviewed": sorted(first)},
+            "reason": None if first else FIRST_PASS_UNRECORDED,
         },
         "review_rounds": {
             "source": "qa_cycles",
@@ -1130,7 +1144,14 @@ def _render_scorecard(scorecard: dict | None) -> list[str]:
         return []
     rounds, tokens = scorecard["review_rounds"], scorecard["tokens_per_issue"]
     lines = ["  ● Scorecard"]
-    lines.append(f"  ○ {'first-pass PASS rate':<20}  {_na(scorecard['first_pass']['reason'])}")
+    first = scorecard["first_pass"]
+    if first["pct"] is None:
+        lines.append(f"  ○ {'first-pass PASS rate':<20}  {_na(first['reason'])}")
+    else:
+        lines.append(
+            f"  ● {'first-pass PASS rate':<20}  {first['pct']}% · {first['passed']} of"
+            f" {_plural(first['reviewed'], 'PR')}"
+        )
     if rounds["median"] is None:
         lines.append(f"  ○ {'review/fix rounds':<20}  {_na(rounds['reason'])}")
     else:

@@ -150,10 +150,11 @@ replays from `cassettes.json`, and the acceptance criteria become the rubric's
   recall. Use the replay set as a regression check (did the change break work
   that used to pass) and the promotion lane's locked held-out tasks for the
   promote or reject decision.
-- **The first-pass review PASS rate cannot be replayed from the record.** No
-  run-log field or PR artifact keeps the first `/issue-pr-review` verdict, so
-  `/auto-pilot --stats` prints it `n/a`; a replay measures it only by running
-  the review on each arm's PR.
+- **The first-pass review PASS rate covers `/auto-pilot` runs only.** The
+  run log keeps the first `/issue-pr-review` verdict as `first_review` on an
+  auto-pilot row. A PR reviewed any other way, or logged before the field
+  existed, has none, and a replay measures it only by running the review on
+  each arm's PR.
 - **The look-back is only as wide as the run log.** A PR merged without a row
   in this checkout's `.idd/runs.jsonl` is not in `lookback.prs`; the git
   search for revert lines covers it, a reopened issue or a follow-up bug does

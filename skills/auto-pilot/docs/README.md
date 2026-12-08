@@ -35,7 +35,7 @@
 | "/auto-pilot --skip 7" | Skip issue #7 (exclude from processing) |
 | "/auto-pilot --resume" | Resume an interrupted run; a bare run also continues a run cut off on this machine |
 | "/auto-pilot --no-resume" | Start fresh even when a cut-off run is recorded |
-| "/auto-pilot --stats" | Report run outcomes, the post-merge look-back and the scorecard (review/fix rounds, tokens per issue; the first-pass review PASS rate reads `n/a`, since nothing records the first review verdict), each also per label, from the local run log; read-only |
+| "/auto-pilot --stats" | Report run outcomes, the post-merge look-back and the scorecard (first-pass review PASS rate, review/fix rounds, tokens per issue), each also per label, from the local run log; read-only |
 
 ## How It Works
 

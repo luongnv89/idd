@@ -5,8 +5,10 @@
 #
 #   S1  each new metric on fixture data: rounds per PR (a PR with several
 #       rounds, a PR logged twice), tokens per issue (one PR's rows count once,
-#       incomplete issues left out), first-pass PASS rate n/a with its reason
-#   S2  n/a with a reason, never 0: a log with no qa_cycles and no tokens
+#       incomplete issues left out), first-pass PASS rate from first_review
+#       (a pass, a fail, a PR logged twice, rows without the field)
+#   S2  n/a with a reason, never 0: a log with no qa_cycles, no tokens and no
+#       first_review
 #   S3  per label: every metric, old and new, again per label; the reverted
 #       merge and the reopened issue of the look-back fixture land under their
 #       labels; offline the breakdown is null and the text says why
@@ -18,6 +20,8 @@
 #   S7  text report: the scorecard and the per-label table within 80 columns
 #   S8  edge rows: a batch PR's tokens are no issue's cost, malformed rows are
 #       skipped, wide labels and huge values keep the table within 80 columns
+#   S9  first-pass edge rows: the earliest recorded verdict of a PR counts,
+#       a row without a PR or with a malformed value does not
 #   D   docs: stats.md, the replay-set procedure, the changelog
 #
 # Hermetic: throwaway git repos and a stub `gh` on PATH. No network, no token.
@@ -70,14 +74,16 @@ mkdir -p "$R/.idd"
 # largest value, for rounds and for tokens alike; PR 13
 # took four rounds; PR 17 records neither rounds nor tokens; issue 18 has no
 # tokens; issue 98 failed but recorded its tokens; issue 50 was skipped.
+# first_review: PR 11 passed (on its auto-pilot row only) and PR 15 passed,
+# PR 17 failed; PRs 13, 19 and 99 have no row that records it.
 printf '%s\n' \
   '{"ts":"2026-03-01T12:00:00Z","issue":10,"mode":"auto","skill":"issue-resolver","outcome":"success","pr":11,"qa_cycles":2,"tokens":1000}' \
-  '{"ts":"2026-03-01T13:00:00Z","issue":10,"mode":"balanced","skill":"auto-pilot","outcome":"merged","pr":11,"qa_cycles":2,"tokens":500}' \
+  '{"ts":"2026-03-01T13:00:00Z","issue":10,"mode":"balanced","skill":"auto-pilot","outcome":"merged","pr":11,"first_review":"pass","qa_cycles":2,"tokens":500}' \
   > "$R/.idd/runs-20260302T000000Z.jsonl"
 printf '%s\n' \
   '{"ts":"2026-03-02T12:00:00Z","issue":12,"mode":"auto","skill":"issue-resolver","outcome":"success","pr":13,"qa_cycles":4,"ceiling":5,"tokens":4000,"skill_version":"0.2.0"}' \
-  '{"ts":"2026-03-03T12:00:00Z","issue":14,"mode":"balanced","skill":"auto-pilot","outcome":"merged","pr":15,"qa_cycles":1,"tokens":2500}' \
-  '{"ts":"2026-03-04T12:00:00Z","issue":16,"mode":"balanced","skill":"auto-pilot","outcome":"merged","pr":17}' \
+  '{"ts":"2026-03-03T12:00:00Z","issue":14,"mode":"balanced","skill":"auto-pilot","outcome":"merged","pr":15,"first_review":"pass","qa_cycles":1,"tokens":2500}' \
+  '{"ts":"2026-03-04T12:00:00Z","issue":16,"mode":"balanced","skill":"auto-pilot","outcome":"merged","pr":17,"first_review":"fail"}' \
   '{"ts":"2026-03-05T12:00:00Z","issue":18,"mode":"balanced","skill":"auto-pilot","outcome":"merged","pr":19,"qa_cycles":1}' \
   '{"ts":"2026-03-06T12:00:00Z","issue":98,"mode":"balanced","skill":"auto-pilot","outcome":"failed","pr":99,"tokens":700}' \
   '{"ts":"2026-03-07T12:00:00Z","issue":50,"mode":"balanced","skill":"auto-pilot","outcome":"skipped","pr":null}' \
@@ -195,12 +201,14 @@ tok = sc["tokens_per_issue"]
 assert tok["by_issue"] == {"10": 1000, "12": 4000, "14": 2500, "98": 700}, tok["by_issue"]
 assert (tok["median"], tok["total"], tok["reason"]) == (1750.0, 8200, None), tok
 assert tok["incomplete"] == [16, 18], tok
+# PR 11 (logged twice, the verdict on one row) and PR 15 passed, PR 17 failed;
+# PRs 13, 19 and 99 carry no first_review and are not counted.
 fp = sc["first_pass"]
-assert fp["pct"] is None and fp["passed"] is None and fp["reviewed"] is None, fp
-assert isinstance(fp["reason"], str) and "not recorded" in fp["reason"], fp
+assert fp == {"source": "first_review", "pct": 67, "passed": 2, "reviewed": 3,
+              "prs": {"passed": [11, 15], "reviewed": [11, 15, 17]}, "reason": None}, fp
 PY
 then
-  pass "S1: rounds per PR (several rounds, a PR logged twice), tokens per issue, first-pass n/a"
+  pass "S1: rounds per PR (several rounds, a PR logged twice), tokens per issue, first-pass rate"
 else
   fail "S1: a new metric is wrong"
 fi
@@ -225,6 +233,9 @@ for name in ("first_pass", "review_rounds", "tokens_per_issue"):
     assert value is None, (name, metric)
     assert isinstance(metric["reason"], str) and metric["reason"], (name, metric)
 assert sc["review_rounds"]["max"] is None and sc["tokens_per_issue"]["total"] is None, sc
+fp = sc["first_pass"]
+assert fp["passed"] is None and fp["reviewed"] is None, fp
+assert fp["prs"] == {"passed": [], "reviewed": []} and "first_review" in fp["reason"], fp
 assert sc["review_rounds"]["missing"] == [2], sc
 assert sc["tokens_per_issue"]["incomplete"] == [1, 3], sc
 PY
@@ -234,6 +245,7 @@ else
   fail "S2: a metric with no data is not null with a reason"
 fi
 if [ "$(grep -c 'n/a — ' "$TMP/bare_text.out" || true)" -ge 3 ] \
+   && grep -qE "^  ○ first-pass PASS rate +n/a — no run-log row with a PR records first_review" "$TMP/bare_text.out" \
    && ! grep -qE "(rounds|tokens per issue|PASS rate) +0\b" "$TMP/bare_text.out"; then
   pass "S2: the text prints n/a — <reason> for each, never 0"
 else
@@ -259,10 +271,20 @@ assert (lb["total"]["merged_runs"], lb["total"]["flagged"], lb["total"]["flagged
 assert bug["scorecard"]["review_rounds"]["by_pr"] == {"13": 4}, bug["scorecard"]
 assert bug["scorecard"]["tokens_per_issue"]["by_issue"] == {"12": 4000, "98": 700}, bug["scorecard"]
 assert bug["scorecard"]["tokens_per_issue"]["incomplete"] == [16], bug["scorecard"]
+# Under bug only PR 17 has a recorded verdict, a fail: a measured 0%, not n/a.
+bug_fp = bug["scorecard"]["first_pass"]
+assert (bug_fp["pct"], bug_fp["passed"], bug_fp["reviewed"]) == (0, 0, 1), bug_fp
+assert bug_fp["prs"] == {"passed": [], "reviewed": [17]} and bug_fp["reason"] is None, bug_fp
 feat = by["feature"]
 assert feat["runs"]["success_pct"] == 100 and feat["lookback"]["total"]["flagged"] == 0, feat
 assert feat["scorecard"]["review_rounds"]["by_pr"] == {"11": 2, "15": 1}, feat["scorecard"]
 assert feat["scorecard"]["tokens_per_issue"]["by_issue"] == {"10": 1000, "14": 2500}, feat["scorecard"]
+feat_fp = feat["scorecard"]["first_pass"]
+assert (feat_fp["pct"], feat_fp["passed"], feat_fp["reviewed"]) == (100, 2, 2), feat_fp
+assert feat_fp["prs"] == {"passed": [11, 15], "reviewed": [11, 15]}, feat_fp
+assert by["area:core"]["scorecard"]["first_pass"]["prs"] == {"passed": [15], "reviewed": [15]}, by["area:core"]
+none_fp = by["(none)"]["scorecard"]["first_pass"]
+assert none_fp["pct"] is None and none_fp["reviewed"] is None and none_fp["reason"], none_fp
 assert by["area:core"]["lookback"]["prs"]["reverted"] == [13], by["area:core"]["lookback"]
 none = by["(none)"]["lookback"]
 assert none["total"]["planned_followups"] == 1 and none["prs"]["planned_followups"] == [19], none
@@ -424,6 +446,7 @@ set +e
 ( cd "$R" && PATH="$FAKEBIN:$PATH" python3 "$LINT" stats --branch main --json ) >"$TMP/lint.out" 2>"$TMP/lint.err"
 LINT_RC=$?
 ( cd "$R" && PATH="$FAKEBIN:$PATH" python3 "$LINT" stats --branch main ) >"$TMP/lint_text.out" 2>&1
+( cd "$E" && python3 "$LINT" stats --no-github ) >"$TMP/lint_bare_text.out" 2>&1
 set -e
 if [ "$LINT_RC" -le 1 ] && python3 - "$TMP/lint.out" "$TMP/online.out" <<'PY'
 import json, sys
@@ -437,7 +460,9 @@ else
   fail "S6: idd-lint stats (exit $LINT_RC) and gi-stats disagree"
 fi
 if grep -qF "Scorecard" "$TMP/lint_text.out" && grep -qF "Per label" "$TMP/lint_text.out" \
-   && grep -qF "n/a — " "$TMP/lint_text.out"; then
+   && grep -qE "first-pass PASS rate.*67% · 2 of 3 PRs" "$TMP/lint_text.out" \
+   && grep -qE "feature.*first-pass 100%" "$TMP/lint_text.out" \
+   && grep -qE "first-pass PASS rate.*n/a — no run-log row with a PR records first_review" "$TMP/lint_bare_text.out"; then
   pass "S6: idd-lint stats prints the scorecard and the per-label section"
 else
   fail "S6: idd-lint stats text lacks the scorecard"
@@ -446,12 +471,13 @@ fi
 # ── S7: text report ──
 T="$TMP/online_text.out"
 if grep -qE "^  ● Scorecard" "$T" \
-   && grep -qE "^  ○ first-pass PASS rate +n/a — .*not recorded" "$T" \
+   && grep -qE "^  ● first-pass PASS rate +67% · 2 of 3 PRs$" "$T" \
    && grep -qE "^  ● review/fix rounds +median 1\.5 · max 4 · 4 PRs" "$T" \
    && grep -qE "^  ● tokens per issue +median 1,750 · 4 issues · 2 incomplete" "$T" \
    && grep -qE "^  ● Per label" "$T" \
-   && grep -qE "^    bug +3 +67% +2 +2 \(100%\) +n/a +4 +2,350" "$T" \
-   && grep -qE "^    feature +3 +100% +2 +0 \(0%\) +n/a +1\.5 +1,750" "$T" \
+   && grep -qE "^    bug +3 +67% +2 +2 \(100%\) +0% +4 +2,350" "$T" \
+   && grep -qE "^    feature +3 +100% +2 +0 \(0%\) +100% +1\.5 +1,750" "$T" \
+   && grep -qE "^    \(none\) +1 +100% +1 +0 \(0%\) +n/a +1 +n/a" "$T" \
    && grep -qF "○ per label — needs GitHub" "$TMP/offline_text.out" \
    && python3 "$TMP/width.py" "$T" "$TMP/offline_text.out" "$TMP/bare_text.out"; then
   pass "S7: the text report shows the scorecard and the per-label table within 80 columns"
@@ -523,6 +549,45 @@ if python3 "$TMP/width.py" "$TMP/edge_text.out" \
 else
   fail "S8: the edge text report overflows or merges columns"
   sed 's/^/      /' "$TMP/edge_text.out"
+fi
+
+# ── S9: first-pass edge rows ──
+# PR 21 was reviewed twice (left open, then merged): its first verdict, fail,
+# is the one that counts. PR 23 passed on its auto-pilot row. PR 25 has no
+# verdict; PRs 27 and 31 carry raw-appended junk; issue 28 has no PR.
+F="$TMP/first"
+git init -q -b main "$F"
+git -C "$F" -c user.email=t@t.co -c user.name=t commit -q --allow-empty -m "chore: init"
+mkdir -p "$F/.idd"
+printf '%s\n' \
+  '{"ts":"2026-03-01T12:00:00Z","issue":20,"mode":"conservative","skill":"auto-pilot","outcome":"left_open","pr":21,"first_review":"fail"}' \
+  '{"ts":"2026-03-02T12:00:00Z","issue":20,"mode":"balanced","skill":"auto-pilot","outcome":"merged","pr":21,"first_review":"pass"}' \
+  '{"ts":"2026-03-03T12:00:00Z","issue":22,"mode":"auto","skill":"issue-resolver","outcome":"success","pr":23}' \
+  '{"ts":"2026-03-03T13:00:00Z","issue":22,"mode":"balanced","skill":"auto-pilot","outcome":"merged","pr":23,"first_review":"pass"}' \
+  '{"ts":"2026-03-04T12:00:00Z","issue":24,"mode":"balanced","skill":"auto-pilot","outcome":"merged","pr":25}' \
+  '{"ts":"2026-03-05T12:00:00Z","issue":26,"mode":"balanced","skill":"auto-pilot","outcome":"merged","pr":27,"first_review":"maybe"}' \
+  '{"ts":"2026-03-06T12:00:00Z","issue":28,"mode":"balanced","skill":"auto-pilot","outcome":"failed","pr":null,"first_review":"pass"}' \
+  '{"ts":"2026-03-07T12:00:00Z","issue":30,"mode":"balanced","skill":"auto-pilot","outcome":"merged","pr":31,"first_review":true}' \
+  '{"ts":"2026-03-08T12:00:00Z","issue":32,"mode":"balanced","skill":"auto-pilot","outcome":"merged","pr":33,"first_review":["pass"]}' \
+  > "$F/.idd/runs.jsonl"
+run_gs "$F" first --no-github --json
+run_gs "$F" first_text --no-github
+if [ "$(cat "$TMP/first.rc")$(cat "$TMP/first_text.rc")" = "00" ] && python3 - "$TMP/first.out" <<'PY'
+import json, sys
+fp = json.load(open(sys.argv[1]))["scorecard"]["first_pass"]
+assert fp == {"source": "first_review", "pct": 50, "passed": 1, "reviewed": 2,
+              "prs": {"passed": [23], "reviewed": [21, 23]}, "reason": None}, fp
+PY
+then
+  pass "S9: a PR counts once at its earliest verdict; no PR, no field or a malformed value is not counted"
+else
+  fail "S9: first-pass edge rows are miscounted: $(cat "$TMP/first.err")"
+fi
+if grep -qE "^  ● first-pass PASS rate +50% · 1 of 2 PRs$" "$TMP/first_text.out"; then
+  pass "S9: the text prints the rate with the PRs behind it"
+else
+  fail "S9: the first-pass text line is wrong"
+  sed 's/^/      /' "$TMP/first_text.out"
 fi
 
 # ── D: docs ──

@@ -1664,7 +1664,7 @@ def collect_lookback_stats(
     }
 
 
-FIRST_PASS_UNRECORDED = "the first review verdict is not recorded"
+FIRST_PASS_UNRECORDED = "no run-log row with a PR records first_review"
 NO_LABEL = "(none)"
 UNKNOWN_LABEL = "(unknown)"
 
@@ -1682,11 +1682,15 @@ def collect_scorecard(rows: list[dict] | None) -> dict | None:
     No I/O. A metric with no data has a null value and a `reason`, never 0: a
     zero would read as measured.
 
-    first_pass: the first /issue-pr-review verdict on a PR's first head. No
-    run-log field and no PR artifact records it (the review returns its result
-    to the caller, and the row keeps only `verification` and `rules_hit`), so
-    it is null with FIRST_PASS_UNRECORDED as the reason. It is never inferred
-    from a merge or from the absence of fix commits.
+    first_pass: the first /issue-pr-review verdict on a PR's first head, from
+    `first_review` (`pass` or `fail`), which /auto-pilot writes on its row. One
+    PR counts once, at its earliest row that carries the field: a later review
+    of the same PR is not its first. A row without a PR, or with any other
+    value, is not counted, and neither is a PR whose rows all lack the field
+    (older rows, resolver rows, standalone reviews). `prs` lists the PRs
+    behind `passed` and `reviewed`. With no recorded verdict the metric is
+    null with FIRST_PASS_UNRECORDED as the reason; it is never inferred from a
+    merge or from the absence of fix commits.
 
     review_rounds: per PR, the review/fix rounds its QA loop ran, from
     `qa_cycles` (an integer >= 0). One loop logged twice, by a resolver row and
@@ -1706,6 +1710,7 @@ def collect_scorecard(rows: list[dict] | None) -> dict | None:
     """
     if not rows:
         return None
+    first: dict[int, str] = {}
     rounds: dict[int, int] = {}
     worked_prs: set[int] = set()
     tokens: dict[int, int] = {}
@@ -1719,6 +1724,9 @@ def collect_scorecard(rows: list[dict] | None) -> dict | None:
         worked = outcome not in SKIP_OUTCOMES
         pr, issue = _count(row.get("pr"), 1), _count(row.get("issue"), 1)
         qa = _count(row.get("qa_cycles"), 0)
+        verdict = row.get("first_review")
+        if pr is not None and isinstance(verdict, str) and verdict in ("pass", "fail"):
+            first.setdefault(pr, verdict)
         if worked and pr is not None:
             worked_prs.add(pr)
             if qa is not None:
@@ -1751,10 +1759,15 @@ def collect_scorecard(rows: list[dict] | None) -> dict | None:
         tokens_reason = "no issue has tokens on every run-log row"
     else:
         tokens_reason = "no run-log row records tokens"
+    passed = sorted(pr for pr, verdict in first.items() if verdict == "pass")
     return {
         "first_pass": {
-            "pct": None, "passed": None, "reviewed": None,
-            "reason": FIRST_PASS_UNRECORDED,
+            "source": "first_review",
+            "pct": _pct(len(passed), len(first)),
+            "passed": len(passed) if first else None,
+            "reviewed": len(first) or None,
+            "prs": {"passed": passed, "reviewed": sorted(first)},
+            "reason": None if first else FIRST_PASS_UNRECORDED,
         },
         "review_rounds": {
             "source": "qa_cycles",
@@ -2214,7 +2227,11 @@ def _render_scorecard(sc: dict | None, by_label: dict | None, gh_skipped: str | 
         return []
     round_text, token_text = _scorecard_cells(sc)
     lines = ["", _section("Scorecard", "first-pass PASS, review/fix rounds, tokens per issue")]
-    lines.append(_info_row("first-pass PASS rate", _na(sc["first_pass"]["reason"])))
+    first = sc["first_pass"]
+    lines.append(_info_row("first-pass PASS rate", _na(first["reason"]) if first["pct"] is None else (
+        f"{first['pct']}% · {first['passed']} of {first['reviewed']}"
+        f" PR{'s' if first['reviewed'] != 1 else ''}"
+    )))
     lines.append(_info_row("review/fix rounds per PR", round_text))
     lines.append(_info_row("tokens per issue", token_text))
     if by_label is None:
@@ -2229,12 +2246,14 @@ def _render_scorecard(sc: dict | None, by_label: dict | None, gh_skipped: str | 
         flagged = "n/a" if not total or total["flagged"] is None or not total["merged_runs"] else (
             f"{total['flagged']} of {total['merged_runs']}"
         )
+        first_pct = entry["scorecard"]["first_pass"]["pct"]
         rounds = entry["scorecard"]["review_rounds"]["median"]
         tokens = entry["scorecard"]["tokens_per_issue"]["median"]
         lines.append(_info_row(name, " · ".join((
             f"{runs['runs']} run{'s' if runs['runs'] != 1 else ''}",
             f"success {'n/a' if success is None else f'{success}%'}",
             f"flagged {flagged}",
+            f"first-pass {'n/a' if first_pct is None else f'{first_pct}%'}",
             f"rounds {'n/a' if rounds is None else f'{rounds:g}'}",
             f"tokens {'n/a' if tokens is None else f'{round(tokens):,}'}",
         ))))

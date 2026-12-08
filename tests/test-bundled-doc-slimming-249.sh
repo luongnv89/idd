@@ -337,7 +337,13 @@ FAIL=0
 # in each of the 6 copies that keep the row. HEAD measured 630,792 and this
 # change measures 630,888 (+96); six bytes of headroom keep the ratchet as
 # tight.
-BUDGET=630894
+#
+# Issue #724 is the twenty-fourth raise (2026-12-08): the run log records the
+# PR review's first verdict for the first-pass rate, so run-log-schema.md gains
+# the `first_review` field row: +315 bytes per copy, shipped to its 2 skills
+# (auto-pilot, issue-resolver): +630. HEAD measured 630,888, so
+# 630,888 + 630 = 631,518; six bytes of headroom keep the ratchet as tight.
+BUDGET=631524
 
 pass() { echo "  ✓ $1"; PASS=$((PASS + 1)); }
 fail() { echo "  ✗ $1"; FAIL=$((FAIL + 1)); }

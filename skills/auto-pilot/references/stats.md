@@ -25,9 +25,8 @@ Add `--no-github` to stay offline, `--json` for a machine-readable object.
 - **Exit 0** — print its output as is. It covers run outcomes (rows, outcome
   counts, success rate, unexplained QA ceiling breaches, slowest phase), the
   look-back after merge per release (merged runs, reverts, reopened issues,
-  follow-up bugs, flagged rate), the scorecard (review/fix rounds per PR,
-  tokens per issue, and the first-pass review PASS rate, always `n/a`: no
-  record keeps the first review verdict) and every metric per label; it
+  follow-up bugs, flagged rate), the scorecard (first-pass review PASS rate,
+  review/fix rounds per PR, tokens per issue) and every metric per label; it
   names the walked ref and prints any `⚠` freshness warning. A metric with no
   data reads `n/a` with its reason, never 0. A ceiling breach is data, never a
   failure.

@@ -95,7 +95,7 @@ ASM installs and the tagged plugin contain only the public install surface.
 |-------|--------|---------|
 | `/idd-doctor` | `internal-skills/idd-doctor/` (build from [`src/internal-skills/idd-doctor/`](src/internal-skills/idd-doctor/)) | Read-only health check for IDD repository invariants; local-only, not distributed |
 
-Installed users get run outcomes, the post-merge look-back and a per-label scorecard (review/fix rounds, tokens per issue; the first-pass review PASS rate reads `n/a`, because no record keeps the first review verdict) without it: `/auto-pilot --stats` (read-only).
+Installed users get run outcomes, the post-merge look-back and a per-label scorecard (first-pass review PASS rate, review/fix rounds, tokens per issue) without it: `/auto-pilot --stats` (read-only).
 
 ---
 

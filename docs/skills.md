@@ -253,7 +253,7 @@ Runs the full IDD loop over the issue backlog: triage, pick, resolve, review, fi
 | `/auto-pilot --skip N` | Skip issue #N for this session. |
 | `/auto-pilot --resume` | Resume the interrupted run in `.idd/run-state.json` at its recorded phase, and resume the in-flight resolver or reviewer it spawned from that skill's durable progress record. |
 | `/auto-pilot --no-resume` | Never resume a cut-off run: take a fresh lock and run id. |
-| `/auto-pilot --stats` | Report run outcomes, the post-merge look-back (reverts, reopened issues, follow-up bugs per release) and the scorecard (review/fix rounds per PR from `qa_cycles`, tokens per issue, and the first-pass review PASS rate, which always reads `n/a` because no run-log field or PR artifact keeps the first `/issue-pr-review` verdict) from `.idd/runs.jsonl`, with every metric also broken down per issue label. A metric with no data reads `n/a` with its reason. Read-only: no lock, no run state, no writes. Takes no other flag. |
+| `/auto-pilot --stats` | Report run outcomes, the post-merge look-back (reverts, reopened issues, follow-up bugs per release) and the scorecard (the first-pass review PASS rate from the `first_review` verdict `/auto-pilot` records, review/fix rounds per PR from `qa_cycles`, and tokens per issue) from `.idd/runs.jsonl`, with every metric also broken down per issue label. A metric with no data reads `n/a` with its reason. Read-only: no lock, no run state, no writes. Takes no other flag. |
 | `/auto-pilot --asks` | List the open asks assigned to the current user, oldest first, with what each blocks, the question and its options. Read-only: no lock, no run state, no writes. Takes no other flag. |
 
 ### Flag combinations
