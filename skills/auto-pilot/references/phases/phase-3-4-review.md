@@ -158,7 +158,7 @@ verified_head="{verified_head}"
 read -r head_now base_ref <<<"$(gh pr view {pr_number} --json headRefOid,baseRefName --jq '"\(.headRefOid) \(.baseRefName)"')"
 read -r behind_by base_tip <<<"$(gh api "repos/{owner}/{repo}/compare/${base_ref}...${verified_head}" --jq '"\(.behind_by) \(.base_commit.sha)"')"
 [ '{merge_floor}' = "met@$verified_head:$base_tip" ] || verified_head=""
-[ "$verified_head" = "{approved_head}" ] || verified_head=""
+[ "{approved_head}" = "$verified_head" ] || verified_head=""
 body_file="$(mktemp)"; gh pr view {pr_number} --json body --jq .body >"$body_file" || verified_head=""
 trap 'rm -f "$body_file"' EXIT
 if [ -n "$verified_head" ] && [ "$head_now" = "$verified_head" ] && [ "$behind_by" = "0" ]; then
@@ -263,7 +263,7 @@ Omit the `Pre-existing:` lines when `pre_existing` is `[]`. When *Write an ask* 
 set -o pipefail; head="{head}"
 pid() { gh api "repos/{owner}/{repo}/compare/$base...$1" -H "Accept: application/vnd.github.diff" | git patch-id --stable; }
 read -r now base <<<"$(gh pr view {pr_number} --json headRefOid,baseRefName --jq '"\(.headRefOid) \(.baseRefName)"')"
-[ -n "$base" ] && behind="$(gh api "repos/{owner}/{repo}/compare/$base...$head" --jq .behind_by)" || exit 4
+behind="$(gh api "repos/{owner}/{repo}/compare/$base...$head" --jq .behind_by)" && [ -n "$base" ] || exit 4
 if [ "$now" != "$head" ]; then echo head-moved
 elif [ "$behind" = 0 ]; then echo "ok $head"
 else

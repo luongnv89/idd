@@ -1182,7 +1182,7 @@ if [ -f "$ASKS" ]; then
   [ "$(grep -c -- '--json number,title,body,labels,comments' "$ASKS")" -eq 3 ] \
     && pass "A7.16c9 every read of an issue for asks carries its title and body" || fail "A7.16c9 a read for asks lacks title,body"
   hasflat "$PHASE34" 'Step 2b'"'"'s shell merges `{approved_head}` only; then record the answer.' "A7.16c10 a merge answer merges only the commit it approved"
-  has "$PHASE34" '[ "$verified_head" = "{approved_head}" ] || verified_head=""' "A7.16c10b the merge shell itself compares the verified head with the approved one"
+  has "$PHASE34" '[ "{approved_head}" = "$verified_head" ] || verified_head=""' "A7.16c10b the merge shell itself compares the verified head with the approved one"
   hasflat "$PHASE34" '`{approved_head}` is `{verified_head}`, or for an answered `merge` (below) the commit its entry check printed' \
     "A7.16c10c the approved head is bound for every Step 2b merge"
   hasflat "$PHASE34" 'never merge, never fix. Record the answer with it as `result` first, then run the critical step above with `"refused": "{refusal}"` and the PR'"'"'s live head in its ask object.' \
@@ -1412,7 +1412,7 @@ is "$(merge_block "$NEWHEAD" "$APPROVED" "$NEWHEAD")" "" "A9.3b the merge shell 
 g checkout -q pr; echo late >> "$REPO/b.txt"; g commit -qam "a push after the entry check"; LATE="$(g rev-parse pr)"; g checkout -q main
 is "$(merge_block "$LATE" "$NEWHEAD" "$LATE")" "" "A9.3c a push after the entry check is never merged on the answer, even with its own verdict and floor"
 is "$(merge_block "$NEWHEAD" "$NEWHEAD" "$NEWHEAD")" "" "A9.3d nor is the approved head once the PR's live head is another commit"
-grep -v '^\[ "\$verified_head" = "{approved_head}" \] || verified_head=""$' <<<"$MERGE" > "$TMP/unchecked.txt"
+grep -v '^\[ "{approved_head}" = "\$verified_head" \] || verified_head=""$' <<<"$MERGE" > "$TMP/unchecked.txt"
 MERGE_KEPT="$MERGE"; MERGE="$(cat "$TMP/unchecked.txt")"
 [ -n "$(merge_block "$LATE" "$NEWHEAD" "$LATE")" ] && pass "A9.3e (red without the line) the block without the approved-head check merges that push" \
   || fail "A9.3e the approved-head line is not what stops the push"
