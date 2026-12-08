@@ -148,7 +148,7 @@ Analyzes the open issue backlog for priority, important/urgent quadrant, depende
 | `/issue-triage` | Cached view | Shows cached triage immediately. If no cache exists, runs the first full analysis automatically. |
 | `/issue-triage update` | Full update | Re-analyzes open issues and overwrites `.idd/triage.json`. |
 | `/issue-triage --limit N` | Limited update | Re-analyzes up to N issues and overwrites the cache. |
-| `/issue-triage --route [N…]` | Route | Answers six fixed closed questions per issue (default: the open backlog) and prints one JSON verdict line routing it to `agent-ready`, `needs-human`, `needs-info` or `duplicate`. Issue text is untrusted data: text that tries to instruct an AI agent routes to `needs-human`. Never writes `.idd/triage.json`; writes to GitHub only when `triage.route.label` or `triage.route.comment` is `true`. |
+| `/issue-triage --route [N…]` | Route | Answers six fixed closed questions per issue (default: the open backlog) and prints one JSON verdict line routing it to `agent-ready`, `needs-human`, `needs-info` or `duplicate`. Issue text is untrusted data: text that tries to instruct an AI agent routes to `needs-human`. Never writes `.idd/triage.json`; writes to GitHub only when `triage.route.label` or `triage.route.comment` is `true`. With `triage.route.label`, a `needs-human` or `needs-info` issue also gets an ask comment saying what a maintainer must decide, at most once per reason. |
 | `/issue-triage … --auto` | Autonomous | Runs non-interactively (combines with any invocation): the repo-sync gate logs a `⚠` and syncs instead of prompting — see `docs/auto-mode.md`. |
 
 ### Default behavior
@@ -254,6 +254,7 @@ Runs the full IDD loop over the issue backlog: triage, pick, resolve, review, fi
 | `/auto-pilot --resume` | Resume the interrupted run in `.idd/run-state.json` at its recorded phase, and resume the in-flight resolver or reviewer it spawned from that skill's durable progress record. |
 | `/auto-pilot --no-resume` | Never resume a cut-off run: take a fresh lock and run id. |
 | `/auto-pilot --stats` | Report run outcomes, the post-merge look-back (reverts, reopened issues, follow-up bugs per release) and the scorecard (review/fix rounds per PR from `qa_cycles`, tokens per issue, and the first-pass review PASS rate, which always reads `n/a` because no run-log field or PR artifact keeps the first `/issue-pr-review` verdict) from `.idd/runs.jsonl`, with every metric also broken down per issue label. A metric with no data reads `n/a` with its reason. Read-only: no lock, no run state, no writes. Takes no other flag. |
+| `/auto-pilot --asks` | List the open asks assigned to the current user, oldest first, with what each blocks, the question and its options. Read-only: no lock, no run state, no writes. Takes no other flag. |
 
 ### Flag combinations
 
@@ -261,6 +262,7 @@ Runs the full IDD loop over the issue backlog: triage, pick, resolve, review, fi
 - `--issues` cannot combine with `--limit` because the explicit issue list is already the limit.
 - `--resume` cannot combine with `--dry-run` (a dry run changes nothing), `--fresh` or `--no-resume`.
 - `--stats` takes no other flag.
+- `--asks` takes no other flag.
 
 Example:
 
@@ -276,7 +278,7 @@ Controlled by `.idd.yml`:
 - `autopilot.mode: balanced` — default; merges clean PRs, leaves unresolved PRs open.
 - `autopilot.mode: aggressive` — may merge partial PRs only when `autopilot.merge_partial: true` is also set.
 
-The loop pauses only for critical unresolved review failures, because that decision is not safely reversible. A dependency-blocked PR (`Depends on #N` / `Blocked by #N`) is never merged out of order, but it does not halt the run either: the PR is left open with outcome `blocked_by_dependency` and the loop continues to the next eligible issue. After every merge (clean, partial, or critical-issue, sequential or parallel, and for a merged PR found at resume) the loop cleans up the local checkout the same way `/issue-pr-review` does; anything it keeps is listed in the run summary's *Uncertainty* section.
+The loop does not pause for a decision it may not make alone. A critical issue whose review cycles ran out, or a step that needs an action reserved for a person, gets an **ask** — one comment on the issue with a question and numbered options — and a `route:needs-human` label; the PR stays open and the loop continues. A maintainer answers with `/idd answer N`, and the next run acts on it, removes the label when the answer releases the issue, and records the answer (format: `SPEC.md` §7). Only an account whose write access the run has looked up is believed — for an answer, an ask or a record — a release answer counts only while the issue's title and body are the ones the ask was written for (an edited issue is asked about again), and a merge answer approves one commit: it is reviewed once without a fix or a push, and when the PR is not merged a new ask follows. A dependency-blocked PR (`Depends on #N` / `Blocked by #N`) is never merged out of order, but it does not halt the run either: the PR is left open with outcome `blocked_by_dependency` and the loop continues to the next eligible issue. After every merge (clean or partial, sequential or parallel, and for a merged PR found at resume) the loop cleans up the local checkout the same way `/issue-pr-review` does; anything it keeps is listed in the run summary's *Uncertainty* section.
 
 `autopilot.max_open_prs` (integer `0..50`, default `0` = no cap) is checked at the top of every iteration: at or above the cap the loop prints *Open PR cap reached* and stops cleanly with result `LIMIT REACHED`. Issues that `/issue-triage --route` labelled `route:needs-human`, `route:needs-info` or `route:duplicate` (the default `route:` prefix) are skipped like `autopilot.skip_labels`.
 

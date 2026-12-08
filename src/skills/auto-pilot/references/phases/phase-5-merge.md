@@ -275,8 +275,8 @@ Continue to Step 5.1c.
 one commit merged onto one base. This gate refuses the merge when either has
 moved since that verdict. It runs last, immediately before `gh pr merge`, after
 the `trusted` fast path and after the full wait alike, and it guards every
-automated merge: Step 5.2's, Phase 3-4 Step 2b's partial merge, and the
-critical-issue Option 1 merge.
+automated merge: Step 5.2's and Phase 3-4 Step 2b's partial merge, which a
+critical issue's answered ask reaches too.
 
 Bind `verified_head` first. It is the 40-hex `headRefOid` from **Step 5.1's own
 read**, the head that Step 5.1a's verdict or the wait after it is about. Never
@@ -496,8 +496,8 @@ every lane completed cleanly; otherwise retain terminal blocked records in the
 final report/state.
 
 **Sequential path (`max_parallel=1`).** When this iteration's PR merged
-(`merged` from *Step 5.2* or its reconciliation, `partial_followup` from Phase
-3-4 *Step 2b*, or a critical issue's Option 1 merge), run the post-merge cleanup
+(`merged` from *Step 5.2* or its reconciliation, or `partial_followup` from Phase
+3-4 *Step 2b*, a critical issue's answered ask included), run the post-merge cleanup
 <!-- a:ap-post-merge-cleanup --> (`docs/post-merge-cleanup.md`):
 
 ```bash
@@ -611,10 +611,10 @@ one with two homes that can drift.
 > *Step 1.1* to clear. The fail-safe below governs triage mode alone.
 
 Run it after **any step that merged a PR and closed its issue** —
-*Step 5.2*'s clean merge, *Phase 3-4 Step 2b*'s `partial_followup` merge,
-which closes the issue exactly as finally, and *Phase 3-4 Option 1*'s
-user-chosen merge of a critical issue's partial PR, which is that same merge
-reached through a human decision. Three sites, one rule.
+*Step 5.2*'s clean merge and *Phase 3-4 Step 2b*'s `partial_followup` merge,
+which closes the issue exactly as finally. A critical issue's partial PR that
+a person's answered ask lets through merges at Step 2b, so it is that same
+site reached through a human decision. Two sites, one rule.
 A PR left open, a failed resolve, a
 dependency-blocked gate: none of those closed an issue, so none of them changes
 the backlog and none of them runs this step — the session skip list is already

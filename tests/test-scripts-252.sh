@@ -1345,7 +1345,9 @@ EXPECTED_SITES = {
     # 16 since issue #648: plan-and-claim.md invalidates the cache after the
     # claim write and after every label write, and pr-review's plan
     # conformance reads the Step 1 snapshot back from the cache.
-    "gi-deps.py": 1, "gi-issue.py": 16,
+    # 18 since issue #723: auto-pilot's asks.md invalidates the cache after it
+    # adds the hold label and after an answered ask removes one.
+    "gi-deps.py": 1, "gi-issue.py": 18,
     # 4 since issue #260: parallel failed-lane quarantine and the serialized
     # drain both call --append-once, beside the legacy --append and the
     # --failure-streak read from issue #259.
@@ -1398,8 +1400,11 @@ EXPECTED_SITES = {
     # issue #647: /issue-triage route mode answers `criteria` from its reasons.
     "gi-ready.py": 9,
     # 2 since issue #647: /issue-triage route mode validates the question set
-    # once (--questions --enabled) and judges each issue (--comment).
-    "gi-route.py": 2,
+    # once (--questions --enabled) and judges each issue (--comment). 6 since
+    # issue #723: route mode renders an ask for a held issue (--ask), and
+    # /auto-pilot's asks.md renders one (--ask), reads the answers (--asks) and
+    # records one (--ask-resolve).
+    "gi-route.py": 6,
     # 5 since issue #648: plan-and-claim.md reads the issue (check), posts a
     # plan (render-plan) and a claim (render-claim); pr-review's plan
     # conformance reads the plan (check) and compares it with the diff (conform).

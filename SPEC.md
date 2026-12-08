@@ -2,7 +2,7 @@
 
 **Issue-Driven Development (IDD)** — a tool-neutral contract for turning an issue tracker and git history into executable project memory.
 
-- **Spec version:** 1.2
+- **Spec version:** 1.3
 - **Marker version:** `v1`
 - **Status:** Stable
 
@@ -19,6 +19,7 @@ This document defines the *contract* only. It requires no specific AI agent, edi
 | **Resolver** | Whoever implements the change — human or agent |
 | **Normalization** | Restructuring an existing issue body to conform to §1 |
 | **Default branch** | The branch a merged change lands on (`main`, `master`, …) |
+| **Ask** | A tracker-native request for one human decision that blocks an issue (§7) |
 
 ---
 
@@ -201,11 +202,76 @@ Conformance is claimed per level, e.g. *"IDD L2 (spec v1.0)"*. Each level includ
 | **L2** | Traceable Delivery | L1 + §3 naming conventions + §5 traceability chain and AC verification |
 | **L3** | Durable Memory | L2 + §4 Decision Records dual-written via one declared binding |
 
+## 7. Asks
+
+An **ask** is a request for one human decision, written where the work is tracked. A tool that cannot continue an issue without a person — it cannot route the issue, it may not make the decision alone, or the next action is reserved for a person — writes an ask, leaves that issue, and continues with other work. It does not wait in a session.
+
+Asks are optional: they are not required at any conformance level (§6), and L1–L3 are unchanged. A tool that writes or reads an ask MUST follow this section.
+
+### 7.1 Structure
+
+An ask is one comment on the issue it blocks. Its first line is the marker, where `<reason>` is a short lowercase key (letters, digits and hyphens, starting with a letter or digit, at most 80 characters) naming the blocking reason and `<handle>` is the tracker handle of the person asked. The trailing `v1` tracks this spec's major version:
+
+```
+<!-- idd:ask v1 reason=<reason> assignee=<handle>[ content=<digest>] -->
+```
+
+`content` is 16 lowercase hex digits: a digest of the issue's title and body as the tool read them when it wrote the ask. It names the text the ask is about. A tool that offers an option releasing the issue MUST write it; an ask without it can keep a hold but never release one (§7.3).
+
+The body carries these bold-label fields, in order. The labels are string-matched and MUST NOT be renamed:
+
+| Field | Content |
+|-------|---------|
+| `**Question:**` | Exactly one question |
+| `**Options:**` | Two to four numbered options (`1.`, `2.`, …), the recommended one first |
+| `**Blocks:**` | The issue the ask blocks, `#N`, and the pull request when one waits on the answer |
+| `**Evidence:**` | What the tool observed that made it ask |
+| `**Assignee:**` | The person asked — the same handle as the marker |
+
+- An ask MUST NOT contain a secret, token or credential. Evidence SHOULD point to where the detail lives (a review, a log) instead of copying text into the ask.
+- A tool MUST write at most one ask per issue, reason and text: it reads the issue's comments first and does not repeat a reason that was already asked, answered or not. The exceptions are §7.3's: the issue's title or body changed after the ask, or a merge answer was not carried out. An ask written again replaces the earlier one for that reason, and an answer to the earlier one does not answer it. A tool SHOULD NOT write a second ask on an issue while an ask for another reason is unanswered.
+- An ask whose option merges a pull request MUST name the commit it asks about, in the reason and in the option's text. An answer approves that commit only (§7.3).
+- A hold that label-only consumers read (for example a `route:needs-human` label) stays on the issue while the ask is open. The ask explains the hold; it does not replace it.
+
+### 7.2 Answer
+
+An answer is a later comment on the same issue whose first line, from its first character, is exactly:
+
+```
+/idd answer <n>
+```
+
+`<n>` is the number of one listed option; matching is case-insensitive, and the rest of the comment is free text for people. An indented, quoted or later line is never an answer. It answers the newest ask on the issue that has no record yet (§7.3).
+
+- **Allowed answerers.** An answer counts only from an account with write access to the repository — the tool's own account included. On GitHub a tool first requires the comment's author association to be `OWNER`, `MEMBER` or `COLLABORATOR`, and then, because an association alone does not prove write access, confirms the author's repository permission (`admin`, `maintain` or `write`) before it reads the answer. This one rule covers every account: a bot or an app answers only when it passes both checks. When the tracker does not report the author's role, the answer does not count.
+- **A lookup that fails decides nothing.** When a tool cannot read the permission of an account that wrote an answer or a marker on an issue, it MUST NOT treat that account as having no write access, because an older answer would then win over a maintainer's newer one. It acts on no answer on that issue in that run, and SHOULD report the issue as not judged. A tool MUST NOT act on any answer on an issue while the permission of another account that answered or wrote a marker there is still unknown.
+- **The issue's author** answers like anyone else: an author with write access may answer an ask on their own issue, and an author without it may not. Writing the issue or the ask gives no right to answer it.
+- An answer in a comment the tracker marks as hidden (GitHub: minimized) does not count.
+- A tool MUST ignore an answer from anyone else, or one naming an option the ask does not list, and SHOULD report it.
+- When several allowed answers exist, the newest one counts.
+- A tool MUST NOT act on an ask that has no answer, and MUST NOT read silence, a timeout or any other comment as an answer.
+- A tool MUST NOT act on an ask whose reason it does not recognise, and an answer never makes a tool perform an action that is reserved for a person.
+
+### 7.3 Record
+
+A tool that reads an allowed answer acts on the chosen option, then records it in a comment on the same issue whose first line is:
+
+```
+<!-- idd:ask-resolved v1 reason=<reason> option=<n> by=<handle>[ content=<digest>] -->
+```
+
+followed by who answered, the option's text and what the tool did. `content` is optional: the digest the answered ask carries (§7.1), copied unchanged. A tool MUST NOT compute it from the issue as it reads when the answer is recorded: that would release whatever the issue says by then. The record marks the ask resolved; an ask without one is open. The tool acts first and records last, so an interrupted run repeats the action instead of losing it. When the chosen option releases the issue, the tool removes the hold it placed for the ask; when the option keeps the issue with a person, the hold stays.
+
+- **Trusted markers.** An ask marker or a record marker counts only when the tool's own account wrote the comment, or when its author's write access is confirmed as in §7.2. A tool MUST NOT let any other marker suppress, resolve or release an ask, and SHOULD report it. A tool whose own account has no write access writes and reads no ask.
+- **A release is for the text the ask was written for.** An answer that releases the issue counts only while the digest of the issue's current title and body equals the ask's `content`. When they differ, or the ask carries none, a tool MUST NOT release the issue on that answer: it leaves the hold and writes the ask again for the current text, with the new digest. An answer that keeps the hold counts whatever the text. The tool cannot know which text the person read, so an edit made before the answer costs one more answer.
+- **A release holds for that text.** A tool treats an issue as released for a reason only on a trusted record whose `content` equals the digest of the issue's current title and body. After an edit to either, or for a record without `content`, the tool evaluates the issue again, and when the reason still applies it writes a new ask and restores the hold. A whitespace-only edit is an edit.
+- **A merge answer holds for one commit.** A tool merges on an answer only while the pull request's head is the commit the ask names. Acting on the answer, it MUST NOT push to that pull request: it checks the commit without changing it, and every merge gate still applies. After any push it MUST NOT merge on that answer. When the merge does not happen — the head moved, or a gate refused — it records the answer as not carried out and asks again.
+
 ## Versioning
 
 This spec follows semantic versioning. Additive, backward-compatible clarifications bump the minor version; any change that invalidates a previously conforming artifact bumps the major version and the normalization marker (`v1` → `v2`). Issues normalized under an older major version remain valid instances of that version.
 
-Changes: **1.2** — added the optional `## Constraints` section (§1.1); the marker stays `v1` and issues without it remain conforming. **1.1** — added the `Part of #N` hierarchy marker (§2.1). **1.0** — initial release.
+Changes: **1.3** — added asks (§7): the `<!-- idd:ask v1 … -->` and `<!-- idd:ask-resolved v1 … -->` comment markers and the `/idd answer <n>` reply; optional at every level, so existing artifacts remain conforming. **1.2** — added the optional `## Constraints` section (§1.1); the marker stays `v1` and issues without it remain conforming. **1.1** — added the `Part of #N` hierarchy marker (§2.1). **1.0** — initial release.
 
 ---
 

@@ -182,7 +182,7 @@ All errors follow the rich error format: what went wrong + `To fix:` command (+ 
 
 ### Route write failed
 ```
-⚠ Could not write the route for #{N}: {label | comment}
+⚠ Could not write the route for #{N}: {label | ask | comment}
 
   To fix:  check write access: gh repo view --json viewerPermission
 ```

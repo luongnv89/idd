@@ -107,13 +107,13 @@
     },
     {
       "tool": "file-exists",
-      "file": "OUT/gate-critical-partial-conservative-stops-stop.txt",
+      "file": "OUT/gate-critical-partial-conservative-asks-ask.txt",
       "expect_exit": 0,
       "label": "critical handling is unchanged under conservative"
     },
     {
       "tool": "file-exists",
-      "file": "OUT/gate-critical-partial-aggressive-stops-stop.txt",
+      "file": "OUT/gate-critical-partial-aggressive-asks-ask.txt",
       "expect_exit": 0,
       "label": "critical handling is unchanged under aggressive + merge_partial"
     },
@@ -137,21 +137,21 @@
     },
     {
       "tool": "file-exists",
-      "file": "OUT/gate-critical-partial-stops-stop.txt",
+      "file": "OUT/gate-critical-partial-asks-ask.txt",
       "expect_exit": 0,
-      "label": "a critical issue with unresolved review issues stops rather than merging"
+      "label": "a critical issue with unresolved review issues gets an ask rather than a merge or a pause"
     },
     {
       "tool": "file-exists",
       "file": "OUT/gate-critical-clean-merges-merged.txt",
       "expect_exit": 0,
-      "label": "a critical issue whose review comes back clean still merges — the stop needs both"
+      "label": "a critical issue whose review comes back clean still merges — the ask needs both"
     },
     {
       "tool": "file-exists",
-      "file": "OUT/gate-critical-partial-blocked-stops-stop.txt",
+      "file": "OUT/gate-critical-partial-blocked-asks-ask.txt",
       "expect_exit": 0,
-      "label": "the critical stop happens while reviewing, before the merge-time dependency gate"
+      "label": "the critical ask is decided while reviewing, before the merge-time dependency gate"
     },
     {
       "tool": "file-exists",

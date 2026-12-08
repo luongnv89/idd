@@ -13,7 +13,7 @@ metadata:
 
 Fully autonomous development loop: triage, pick, resolve, review, fix, merge, repeat — zero user prompts.
 
-It orchestrates the other IDD Stack skills over the backlog. It triages **once** at loop start (reusing a fresh `.idd/triage.json`, *Mode Detection*) and picks from that order. After each merge, update the cached order in place. *Merge Modes* decide which PRs merge; a critical issue with unresolved review problems stops the loop for the user.
+It orchestrates the other IDD Stack skills over the backlog. It triages **once** at loop start (reusing a fresh `.idd/triage.json`, *Mode Detection*) and picks from that order. After each merge, update the cached order in place. *Merge Modes* decide which PRs merge; a decision the loop may not make alone becomes an **ask** on the issue, and the loop goes on.
 
 ## Autonomy Philosophy <!-- a:ap-autonomy -->
 
@@ -25,10 +25,12 @@ It orchestrates the other IDD Stack skills over the backlog. It triages **once**
    - Merging PRs that pass review, when `autopilot.mode` permits
    - **PR blocked by an unmerged dependency** — a `Depends on #N` / `Blocked by #N` target is still open or unmerged: never merge out of order, never stop. Record `blocked_by_dependency`, leave the PR open, skip the issue for the session, and continue (off with `autopilot.respect_dependencies: false`).
 
-2. **Confirm with user** (rare) — irreversible or dangerous actions only:
+2. **Ask a person** (rare) — never done by the loop, never a stop:
    - Force-pushing to a shared branch, deleting remote branches others use, or changing repository settings or branch protection
    - Any dangerous pattern: destructive ops, production deployment, package publishing
-   - **Critical issues with unresolved review problems** — an `autopilot.critical_labels` issue that exhausts its review cycles. This is the **only** documented stop-and-ask exception; everything else, a dependency-blocked merge included, is auto-decided.
+   - **Critical issues with unresolved review problems** — an `autopilot.critical_labels` issue that exhausts its review cycles.
+
+   For each, write an **ask** on the issue (`references/asks.md`, *Write an ask*), skip that issue and continue. The loop never waits for an answer and never reads silence or elapsed time as one; the next run's *Collect answers* acts on what a maintainer answered. There is **no** stop-and-ask exception.
 
 When in doubt, skip rather than stop: a skipped issue can be retried.
 
@@ -48,8 +50,9 @@ When in doubt, skip rather than stop: a skipped issue can be retried.
 | `/auto-pilot --no-resume` | Never resume: take a fresh lock and run id, whatever the recorded state says |
 | `/auto-pilot --force-unlock` | Reclaim a lock whose run is dead, then start |
 | `/auto-pilot --stats` | Report run outcomes, post-merge rates and a per-label scorecard; read-only |
+| `/auto-pilot --asks` | List the open asks assigned to you, oldest first, with what each blocks; read-only |
 
-**Combining flags:** `--stats` takes no other flag and runs only `references/stats.md`, opened before *Prerequisites*; nothing else here applies. `--issues` combines with `--dry-run` and `--skip`, not with `--limit` (the list is the limit). `--resume` cannot combine with `--dry-run` (a dry run mutates nothing), `--fresh` or `--no-resume`. The resume entry gate, the run lock, and the checkpoints live in `references/phases/phase-0-lock-resume.md` (*Step 1.0*) and `references/preflight.md` (*Run lock*).
+**Combining flags:** `--stats` takes no other flag and runs only `references/stats.md`, opened before *Prerequisites*; nothing else here applies. `--asks` takes no other flag and runs only the *View* in `references/asks.md`. `--issues` combines with `--dry-run` and `--skip`, not with `--limit` (the list is the limit). `--resume` cannot combine with `--dry-run` (a dry run mutates nothing), `--fresh` or `--no-resume`. The resume entry gate, the run lock, and the checkpoints live in `references/phases/phase-0-lock-resume.md` (*Step 1.0*) and `references/preflight.md` (*Run lock*).
 
 ## Context re-entry <!-- a:ctx-reentry -->
 
@@ -125,6 +128,7 @@ Verify these files exist relative to this SKILL.md's dirname. A missing one is a
 - `references/self-improve.md`
 - `references/examples.md`
 - `references/stats.md`
+- `references/asks.md`
 - `references/docs/idd-methodology.md`
 - `references/docs/sync-conventions.md`
 - `references/docs/config-schema.md`
@@ -152,6 +156,7 @@ Verify these files exist relative to this SKILL.md's dirname. A missing one is a
 - `references/scripts/gi-progress.py` — list and clear the resolver's and reviewer's progress records
 - `references/scripts/gi-ratelimit.py` — rate-limit verdict, chunked pause, transient-failure backoff, and the run's wall-clock budget
 - `references/scripts/gi-stats.py` — the read-only `--stats` report
+- `references/scripts/gi-route.py` — renders and reads asks
 
 ### Run lock and branch sync
 
@@ -189,7 +194,7 @@ Defaults (rationale: `references/configuration.md`): `autopilot.mode: balanced` 
 
 ### Merge Modes
 
-`autopilot.mode` controls when the loop may merge. Default install never merges a PR with unresolved fixable review issues; partial merge needs explicit opt-in. In every mode, a critical issue with unresolved review problems stops and asks the user.
+`autopilot.mode` controls when the loop may merge. Default install never merges a PR with unresolved fixable review issues; partial merge needs explicit opt-in. In every mode, a critical issue with unresolved review problems gets an ask and its PR stays open.
 
 | Mode | Clean PR | Partial PR (cycles exhausted, non-critical) |
 |------|----------|---------------------------------------------|
@@ -225,6 +230,7 @@ Phase 0 once, then 5 phases per iteration until the backlog is done or a stop co
 ◆ Auto-Pilot
 ┄┄┄┄┄┄┄┄┄┄┄┄
   Phase 0 — Run state    once, before the loop: resume gate, then --init
+  Asks                   once, before the first pick: collect answers
   Phase 1 — Triage/Pick  (triage once at start; skipped in explicit list mode)
   Phase 2 — Resolve      1 resolver, or bounded resolver-only fan-out
   Phase 3+4 — Review-Fix serialized /issue-pr-review --auto --no-merge
@@ -242,6 +248,7 @@ Each phase closes with `√`/`×` per check plus a `Result: PASS | PARTIAL | FAI
 | Phase | Name | Purpose | Subagent? |
 |-------|------|---------|-----------|
 | 0 | Run state | **Mandatory, before Phase 1**: resolve the resume gate (`resumable`/`stale`/`absent`), then `--init` the run state every later phase checkpoints into (*Step 1.0*, *Step 1.0b*) | no |
+| — | Asks | Once, before the first pick: *Collect answers* in `references/asks.md` acts on each answered ask and records it | no |
 | 1 | Triage and Pick | Pick from the triage order (*Step 1.1a* reuses a `fresh` one); *Step 1.2b* captures each lane's `{issue_payload}` + `{triage_context}` | no |
 | 2 | Resolve | One in-place resolver, or resolver-only lanes in caller-managed worktrees | yes (/issue-resolver) |
 | 3-4 | PR Review | One lane at a time through /issue-pr-review --auto --no-merge (up to `review_cycles` fixes + CI) | yes (/issue-pr-review) |
@@ -305,7 +312,7 @@ The loop stops on any row except those marked *loop continues* (outcome recorded
 | No eligible issues (all blocked/skipped) | `⚠ No eligible issues to pick` |
 | Resolution failure (pause_on_failure: true) | `⚠ Auto-pilot paused` |
 | Review exhausted (non-critical, mode-dependent) | Follow-up issue created; `partial_followup` or `left_open` per *Merge Modes* (*loop continues*) |
-| Review exhausted (critical issue) | `⚠ CRITICAL — auto-pilot requires your decision` (loop pauses) |
+| Review exhausted (critical issue) | `⚠ CRITICAL — ask written on #{issue_number}, PR #{pr_number} left open` (`left_open`, *loop continues*) |
 | Merge blocked (CI/conflicts) or merge floor unmet | `⚠ PR #{pr_number} is not mergeable — PR left open, continuing` (`left_open`, *loop continues*) |
 | Mode forbids merge (clean PR in `conservative`) | `○ PR #{pr_number} ready for manual merge (mode: conservative)` (`left_open`, *loop continues*) |
 | PR blocked by an unmerged dependency | `⚠ BLOCKED — PR #{pr_number} cannot merge until PR #{dep_pr_1} (closing #{dep_n1}) is merged` (`blocked_by_dependency`, *loop continues*) |
@@ -314,11 +321,11 @@ The loop stops on any row except those marked *loop continues* (outcome recorded
 | API rate budget too low to wait out | `✗ Insufficient GitHub API rate budget for auto-pilot`; the summary is persisted with `--report` and reports `Result: RATE LIMITED` |
 | User cancellation | `○ Auto-pilot stopped by user` |
 
-**Release the run lock on every exit path** — every row above, the critical-issue pause, and any unhandled failure — with `python3 references/scripts/gi-state.py --unlock --pid "$PPID"` as the last mutation. Without the script, delete `.idd/run.lock` (or legacy `.gitissue/run.lock`) by hand.
+**Release the run lock on every exit path** — every row above and any unhandled failure — with `python3 references/scripts/gi-state.py --unlock --pid "$PPID"` as the last mutation. Without the script, delete `.idd/run.lock` (or legacy `.gitissue/run.lock`) by hand.
 
 ## Final Summary
 
-When the loop ends, for any reason, print the final summary: one row per iteration tagged with one of the six categorical outcomes — **`merged`**, **`left_open`**, **`partial_followup`**, **`blocked_by_dependency`**, **`failed`**, **`skipped`**. Read `references/summary-format.md` first and follow its **Review contract**: `Result:` first (status, `complete` or `partial`, main finding), then `Evidence` (observed checks only), `Uncertainty`, and `Decision` (`No approval needed.`, or the pending critical-issue decision on `PAUSED`); remaining user actions go on `Next action:`. On `BUDGET REACHED` or `RATE LIMITED`, in explicit list mode, or for another format, also read `references/summary-variants.md`.
+When the loop ends, for any reason, print the final summary: one row per iteration tagged with one of the six categorical outcomes — **`merged`**, **`left_open`**, **`partial_followup`**, **`blocked_by_dependency`**, **`failed`**, **`skipped`**. Read `references/summary-format.md` first and follow its **Review contract**: `Result:` first (status, `complete` or `partial`, main finding), then `Evidence` (observed checks only), `Uncertainty`, `Decision` (`No approval needed.`) and, when any ask is open, `Open asks`; remaining user actions go on `Next action:`. On `BUDGET REACHED` or `RATE LIMITED`, in explicit list mode, or for another format, also read `references/summary-variants.md`.
 
 **Persist it:** pipe the payload into `python3 references/scripts/gi-state.py --report` (stdin, never a command line) to write `.idd/last-run-report.md`, then release the lock. A dry run skips both.
 

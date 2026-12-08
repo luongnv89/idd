@@ -102,8 +102,8 @@ r="$(lint "$TMP/legacy.md")"
   || fail "T1.1: a v1 body without Constraints still passes (${r%%|*})"
 case "$r" in *I10*) fail "T1.2: an absent section reports nothing" ;;
   *) pass "T1.2: an absent section reports nothing" ;; esac
-case "$r" in *"spec v1.2"*) pass "T1.3: idd-lint reports spec v1.2" ;;
-  *) fail "T1.3: idd-lint reports spec v1.2" ;; esac
+case "$r" in *"spec v1.3"*) pass "T1.3: idd-lint reports spec v1.3" ;;
+  *) fail "T1.3: idd-lint reports spec v1.3" ;; esac
 
 r="$(lint "$TMP/constraints.md")"
 [ "${r%%|*}" = 0 ] && pass "T1.4: a body with Constraints after the criteria passes" \
@@ -150,13 +150,14 @@ print(str(d["ready"]).lower() + "|" + ",".join(d["reasons"]))')"
   || fail "T2.2: a constraint marked (needs review) is not a criterion (got: $got)"
 
 # ── T3: prose pins ────────────────────────────────────────────────────────
-has "$SPEC" "- **Spec version:** 1.2" "T3.1: SPEC is version 1.2"
+# 1.3 since issue #723 added asks (§7); the linter's version moves with the spec.
+has "$SPEC" "- **Spec version:** 1.3" "T3.1: SPEC is version 1.3"
 has "$SPEC" "- **Marker version:** \`v1\`" "T3.2: the normalization marker stays v1"
 has "$SPEC" "7. **\`## Constraints\`** — optional; omit when the reporter stated none." "T3.3: SPEC §1.1 defines the optional section"
 has "$SPEC" "A tool MUST NOT add a constraint the reporter did not state." "T3.4: SPEC §1.2 bars an invented constraint"
 has "$SPEC" "issues without it remain conforming" "T3.5: the changelog line keeps old issues valid"
-grep -q '^SPEC_VERSION = "1.2"$' "$LINT" && pass "T3.6: idd-lint SPEC_VERSION is 1.2" \
-  || fail "T3.6: idd-lint SPEC_VERSION is 1.2"
+grep -q '^SPEC_VERSION = "1.3"$' "$LINT" && pass "T3.6: idd-lint SPEC_VERSION is 1.3" \
+  || fail "T3.6: idd-lint SPEC_VERSION is 1.3"
 for t in bug feature improvement; do
   order="$(grep -n '^## ' "$IC/templates/$t.md" | cut -d: -f2- | tr '\n' ',')"
   case "$order" in

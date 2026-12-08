@@ -237,11 +237,13 @@ else
   pass "T10.3: 'second documented exception' framing removed (#243)"
 fi
 
-# Critical-issue review failure is the remaining stop-and-ask case.
-if grep -qE 'only\*\* documented stop-and-ask exception' "$SKILL"; then
-  pass "T10.4: SKILL.md names critical-issue review failure as the only stop-and-ask case"
+# Critical-issue review failure writes an ask and continues (#723): no
+# stop-and-ask case is left, and the old "only exception" wording is gone.
+if grep -qF 'There is **no** stop-and-ask exception.' "$SKILL" \
+  && ! grep -qE 'only\*\* documented stop-and-ask exception' "$SKILL"; then
+  pass "T10.4: SKILL.md has no stop-and-ask exception — a critical review failure writes an ask"
 else
-  fail "T10.4: SKILL.md does not name a single remaining stop-and-ask exception"
+  fail "T10.4: SKILL.md still names a stop-and-ask exception"
 fi
 
 # ───────────────────────────────────────────────────────────

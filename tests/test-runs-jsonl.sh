@@ -761,7 +761,7 @@ for t16 in "$REPO_ROOT/src/skills/auto-pilot" "$REPO_ROOT/skills/auto-pilot"; do
     && pass "T16b: $t16l Step 3.2 extracts fix_scopes, missing reads []" \
     || fail "T16b: $t16l Step 3.2 does not extract fix_scopes"
   if grep -A2 -F '  Uncertainty:             {' "$sf" | sed -n 2p | grep -qxF '  Rule candidates:         {review-fix:{scope} (PRs #{a}, #{b}); …}' \
-     && grep -qxF '  Decision:                {No approval needed. | the pending critical decision}' "$sf"; then
+     && grep -qxF '  Decision:                No approval needed.' "$sf"; then
     pass "T16c: $t16l template has the Rule candidates row after Uncertainty; Decision row unchanged"
   else
     fail "T16c: $t16l Rule candidates row missing or misplaced, or Decision row changed"

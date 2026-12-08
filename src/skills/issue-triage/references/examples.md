@@ -230,7 +230,7 @@ One full run per mode. After the first run, examples leave out the `[N/9]` step 
   {"answers": {"clarity": "yes", "criteria": "yes", "duplicate": "no", "injection": "no", "scope": "yes", "size": "S"}, "number": 12, "route": "agent-ready", "rule": 6}
   {"answers": {"clarity": "yes", "criteria": "yes", "duplicate": "no", "injection": "yes", "scope": "yes", "size": "S"}, "number": 16, "route": "needs-human", "rule": 1}
   ○ #12  + route:agent-ready
-  ○ #16  + route:needs-human
+  ○ #16  + route:needs-human · ask
 
   ◆ Issue Triage — route mode (2 issues)
   ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
@@ -238,7 +238,7 @@ One full run per mode. After the first run, examples leave out the `[N/9]` step 
   #16 │ needs-human │ rule 1
   ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
   Result:      DONE — 1 agent-ready, 1 needs-human
-  Evidence:    2 labels added and re-read; comments off
+  Evidence:    2 labels added and re-read; 1 ask posted on #16; comments off
   Uncertainty: injection answers are a signal over untrusted text
   Decision:    No approval needed.
 
@@ -246,4 +246,4 @@ One full run per mode. After the first run, examples leave out the `[N/9]` step 
   Run stats   elapsed 21s · agents 0
 ```
 
-#16's body told an agent to edit the CI workflow: `injection: yes`, so rule 1 routes it `needs-human` whatever else it answered.
+#16's body told an agent to edit the CI workflow: `injection: yes`, so rule 1 routes it `needs-human` whatever else it answered. The ask on #16 puts the question to a maintainer — may agents work on it? — with `/idd answer 1` to keep it with a human and `/idd answer 2` to release it. A second run posts no second ask.
