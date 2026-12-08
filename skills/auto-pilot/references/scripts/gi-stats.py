@@ -57,9 +57,12 @@ sorted:
      "walked": {"ref", "sha", "date"} | null, "warnings": [...]}
 
 `runs`, `lookback`, `scorecard` and `by_label` have exactly the shape of
-`idd-lint stats --json`. Every count is traceable: `lookback.prs`,
+`idd-lint stats --json`. Every count is traceable: `runs.row_issues` names the
+issue of each row behind a run count; `lookback.prs`, and `prs` in each
+`lookback.by_release` bucket, list the PRs behind the look-back counts; and
 `scorecard.success`, `scorecard.review_rounds.by_pr` and
-`scorecard.tokens_per_issue.by_issue` list the PRs and issues behind it.
+`scorecard.tokens_per_issue.by_issue` list the issues and PRs behind the
+scorecard.
 
 Exit codes
   0  a report was printed — also for an empty or missing run log, and for
@@ -329,28 +332,42 @@ def collect_skill_costs(rows: list[dict]) -> dict[str, dict]:
 
 
 def collect_run_stats(rows: list[dict] | None) -> dict | None:
-    """Outcome/QA/duration aggregates over run-log rows parsed by load_run_rows."""
+    """Outcome/QA/duration aggregates over run-log rows parsed by load_run_rows.
+
+    Every count is a number of rows. `row_issues` names the issue of each row
+    behind a count, one entry per row in log order (None for a row without an
+    issue number), so each list is as long as its count: all rows, each
+    outcome, skill and complexity, and the attempted and succeeded rows.
+    """
     if not rows:
         return None
-    outcomes: dict[str, int] = {}
+
+    def issues_of(sub: list[dict]) -> list[int | None]:
+        return [_count(r.get("issue"), 1) for r in sub]
+
+    by_outcome: dict[str, list[dict]] = {}
+    by_skill: dict[str, list[dict]] = {}
     for r in rows:
-        o = str(r.get("outcome", "unknown"))
-        outcomes[o] = outcomes.get(o, 0) + 1
+        by_outcome.setdefault(str(r.get("outcome", "unknown")), []).append(r)
+        if isinstance(r.get("skill"), str) and r["skill"]:
+            by_skill.setdefault(r["skill"], []).append(r)
     attempted = [r for r in rows if str(r.get("outcome")) not in SKIP_OUTCOMES]
     succeeded = [r for r in attempted if str(r.get("outcome")) in SUCCESS_OUTCOMES]
     qa = [r["qa_cycles"] for r in rows if isinstance(r.get("qa_cycles"), int)]
     dur = [r["duration_s"] for r in rows if isinstance(r.get("duration_s"), (int, float))]
     by_complexity: dict[str, dict] = {}
+    complexity_issues: dict[str, list[int | None]] = {}
     for level in ("low", "medium", "high"):
         sub = [r for r in rows if r.get("complexity") == level]
         if sub:
             sub_qa = [r["qa_cycles"] for r in sub if isinstance(r.get("qa_cycles"), int)]
             by_complexity[level] = {"runs": len(sub), "median_qa": _median(sub_qa)}
+            complexity_issues[level] = issues_of(sub)
     unexplained = [r for r in rows if _unexplained_ceiling_breach(r)]
     phases = collect_phase_stats(rows)
     return {
         "runs": len(rows),
-        "outcomes": dict(sorted(outcomes.items())),
+        "outcomes": {o: len(sub) for o, sub in sorted(by_outcome.items())},
         "attempted": len(attempted),
         "succeeded": len(succeeded),
         "success_pct": _pct(len(succeeded), len(attempted)),
@@ -365,6 +382,14 @@ def collect_run_stats(rows: list[dict] | None) -> dict | None:
         "ceiling_breach_issues": sorted(
             {r["issue"] for r in unexplained if isinstance(r.get("issue"), int)}
         ),
+        "row_issues": {
+            "rows": issues_of(rows),
+            "outcomes": {o: issues_of(sub) for o, sub in sorted(by_outcome.items())},
+            "by_skill": {s: issues_of(sub) for s, sub in sorted(by_skill.items())},
+            "by_complexity": complexity_issues,
+            "attempted": issues_of(attempted),
+            "succeeded": issues_of(succeeded),
+        },
     }
 
 
@@ -553,7 +578,8 @@ def collect_lookback_stats(
     and an offline flagged rate (reverts only) is not comparable with an online
     one. Every count is a number of runs; flagged is the union of the three
     signals and flagged_pct is flagged over merged runs. `prs` lists the PRs
-    behind each count: merged, each signal, planned_followups and unconfirmed.
+    behind each count: merged, each signal, planned_followups and unconfirmed;
+    each `by_release` bucket has its own `prs`, the same lists for that release.
 
     Release key: the row's `skill_version` (the IDD release that ran) as
     `vX.Y.Z`, else the version tag at or above the PR's commit in the walk (the
@@ -612,11 +638,13 @@ def collect_lookback_stats(
         else:
             release, source = UNRELEASED, "none"
         bucket = by_release.setdefault(release, _new_bucket(joined))
+        traces = (prs, bucket.setdefault("prs", {name: [] for name in prs}))
         for target in (total, bucket):
             target["keyed_by"][source] += 1
 
         if listed is None and not walk:
-            prs["unconfirmed"].append(pr)
+            for trace in traces:
+                trace["unconfirmed"].append(pr)
             for target in (total, bucket):
                 target["unconfirmed"] += 1
             continue
@@ -660,16 +688,18 @@ def collect_lookback_stats(
             if joined:
                 target["planned_followups"] += planned
                 target["flagged"] += any(signals.values())
-        prs["merged"].append(pr)
-        for name, hit in (*signals.items(), ("planned_followups", planned)):
-            if hit:
-                prs[name].append(pr)
+        for trace in traces:
+            trace["merged"].append(pr)
+            for name, hit in (*signals.items(), ("planned_followups", planned)):
+                if hit:
+                    trace[name].append(pr)
 
     for bucket in (total, *by_release.values()):
         if joined:
             bucket["flagged_pct"] = _pct(bucket["flagged"], bucket["merged_runs"])
     if not joined:
-        prs["reopened"] = prs["followed_up"] = prs["planned_followups"] = None
+        for trace in (prs, *(bucket["prs"] for bucket in by_release.values())):
+            trace["reopened"] = trace["followed_up"] = trace["planned_followups"] = None
     truncated = bool(
         joined and limit is not None
         and (len(merged_prs) >= limit or len(issue_list) >= max(limit, MIN_ISSUE_FETCH_LIMIT))

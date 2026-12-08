@@ -48,7 +48,8 @@ gh issue list --state closed --limit 300 \
   --json number,title,labels,stateReason,body > "$work/closed.json"
 gh pr list --state merged --limit 300 \
   --json number,body,mergeCommit > "$work/merged.json"
-python3 src/shared/scripts/gi-stats.py --json --limit 300 > "$work/stats.json"
+stats="$(python3 src/shared/scripts/gi-stats.py --json --limit 300)"
+printf '%s\n' "$stats" > "$work/stats.json"
 git log --format=%B origin/main > "$work/history.txt"
 cd "$work"
 ```

@@ -10,7 +10,8 @@
 #   S3  per label: every metric, old and new, again per label; the reverted
 #       merge and the reopened issue of the look-back fixture land under their
 #       labels; offline the breakdown is null and the text says why
-#   S4  traceability: --json lists the issues/PRs behind each number
+#   S4  traceability: --json lists the issues/PRs behind each number, per
+#       release, per outcome and skill, per label, and for the success rate
 #   S5  read-only: the repo is byte-identical, and gh sees only the two pages
 #   S6  one source: the new collectors are byte-identical in scripts/idd-lint.py,
 #       and both reports agree on `scorecard` and `by_label`
@@ -210,7 +211,7 @@ git init -q -b main "$E"
 git -C "$E" -c user.email=t@t.co -c user.name=t commit -q --allow-empty -m "chore: init"
 mkdir -p "$E/.idd"
 printf '%s\n' \
-  '{"ts":"2026-03-01T12:00:00Z","issue":1,"mode":"auto","skill":"issue-resolver","outcome":"success","pr":2}' \
+  '{"ts":"2026-03-01T12:00:00Z","issue":1,"mode":"auto","skill":"issue-resolver","outcome":"success","pr":2,"complexity":"low"}' \
   '{"ts":"2026-03-02T12:00:00Z","issue":3,"mode":"auto","skill":"issue-resolver","outcome":"failed","pr":null}' \
   > "$E/.idd/runs.jsonl"
 run_gs "$E" bare --no-github --json
@@ -290,6 +291,86 @@ then
   pass "S4: --json lists the PRs and issues behind every count"
 else
   fail "S4: a count has no list of the PRs or issues behind it"
+fi
+
+# Each release's numbers map to PRs, and each run count to the rows' issues.
+if python3 - "$TMP/online.out" "$TMP/offline.out" "$TMP/bare.out" <<'PY'
+import json, sys
+online, offline, bare = (json.load(open(p)) for p in sys.argv[1:])
+COUNTS = {"merged": "merged_runs", "unconfirmed": "unconfirmed", "reverted": "reverted",
+          "reopened": "reopened", "followed_up": "followed_up",
+          "planned_followups": "planned_followups"}
+
+def check_lookback(lb, where):
+    union = {name: [] for name in COUNTS}
+    for release, bucket in lb["by_release"].items():
+        listed = bucket["prs"]
+        assert set(listed) == set(COUNTS), (where, release, listed)
+        for name, count in COUNTS.items():
+            if bucket[count] is None:
+                assert listed[name] is None, (where, release, name, listed)
+                union[name] = None
+                continue
+            assert len(listed[name]) == bucket[count], (where, release, name, bucket)
+            union[name] += listed[name]
+        if bucket["flagged"] is not None:
+            flagged = set(listed["reverted"]) | set(listed["reopened"]) | set(listed["followed_up"])
+            assert len(flagged) == bucket["flagged"], (where, release, bucket)
+    for name, prs in union.items():
+        assert (prs if prs is None else sorted(prs)) == lb["prs"][name], (where, name, union, lb["prs"])
+
+def check_runs(runs, success, where):
+    traced = runs["row_issues"]
+    assert len(traced["rows"]) == runs["runs"], (where, traced)
+    assert set(traced["outcomes"]) == set(runs["outcomes"]), (where, traced)
+    for outcome, count in runs["outcomes"].items():
+        assert len(traced["outcomes"][outcome]) == count, (where, outcome, traced)
+    assert set(traced["by_skill"]) == set(runs["by_skill"]), (where, traced)
+    for skill, entry in runs["by_skill"].items():
+        assert len(traced["by_skill"][skill]) == entry["runs"], (where, skill, traced)
+    assert set(traced["by_complexity"]) == set(runs["by_complexity"]), (where, traced)
+    for level, entry in runs["by_complexity"].items():
+        assert len(traced["by_complexity"][level]) == entry["runs"], (where, level, traced)
+    assert len(traced["attempted"]) == runs["attempted"], (where, traced)
+    assert len(traced["succeeded"]) == runs["succeeded"], (where, traced)
+    for name in ("attempted", "succeeded"):
+        assert sorted({i for i in traced[name] if i is not None}) == success[name], (where, name)
+
+rel = online["lookback"]["by_release"]
+assert rel["v0.1.0"]["prs"] == {"merged": [11], "reverted": [], "reopened": [], "followed_up": [],
+                                "planned_followups": [], "unconfirmed": []}, rel["v0.1.0"]
+assert rel["v0.2.0"]["prs"] == {"merged": [13, 15], "reverted": [13], "reopened": [13],
+                                "followed_up": [], "planned_followups": [], "unconfirmed": []}, rel["v0.2.0"]
+assert rel["unreleased"]["prs"] == {"merged": [17, 19], "reverted": [], "reopened": [],
+                                    "followed_up": [17], "planned_followups": [19],
+                                    "unconfirmed": [99]}, rel["unreleased"]
+off = offline["lookback"]["by_release"]
+assert off["v0.2.0"]["prs"]["reverted"] == [13] and off["v0.2.0"]["prs"]["reopened"] is None, off["v0.2.0"]
+
+traced = online["runs"]["row_issues"]
+assert traced["rows"] == [10, 10, 12, 14, 16, 18, 98, 50], traced
+assert traced["outcomes"] == {"failed": [98], "merged": [10, 14, 16, 18], "skipped": [50],
+                              "success": [10, 12]}, traced
+assert traced["by_skill"] == {"auto-pilot": [10, 14, 16, 18, 98, 50], "issue-resolver": [10, 12]}, traced
+# 7 attempted and 6 succeeded rows: issue 10 was logged by two rows.
+assert traced["attempted"] == [10, 10, 12, 14, 16, 18, 98], traced
+assert traced["succeeded"] == [10, 10, 12, 14, 16, 18], traced
+assert (online["runs"]["attempted"], online["runs"]["succeeded"]) == (7, 6), online["runs"]
+
+assert bare["runs"]["by_complexity"] == {"low": {"runs": 1, "median_qa": None}}, bare["runs"]
+assert bare["runs"]["row_issues"]["by_complexity"] == {"low": [1]}, bare["runs"]["row_issues"]
+for report, name in ((online, "online"), (offline, "offline"), (bare, "bare")):
+    check_lookback(report["lookback"], name)
+    check_runs(report["runs"], report["scorecard"]["success"], name)
+for label, entry in online["by_label"].items():
+    if entry["lookback"] is not None:
+        check_lookback(entry["lookback"], label)
+    check_runs(entry["runs"], entry["scorecard"]["success"], label)
+PY
+then
+  pass "S4: each release's counts list their PRs and each run count its rows' issues, per label too"
+else
+  fail "S4: a per-release or run count cannot be traced to its PRs or issues"
 fi
 
 # ── S5: read-only, bounded gh ──
@@ -423,6 +504,9 @@ assert tok["by_issue"] == {"8": 123456789012345}, tok
 assert tok["incomplete"] == [5, 6, 12], tok
 assert rounds["by_pr"] == {"7": 2, "9": 12345678} and rounds["missing"] == [13], rounds
 assert sc["success"] == {"attempted": [5, 6, 8, 12], "succeeded": [5, 6, 8]}, sc["success"]
+# A row without an issue number still counts, as null: the list stays as long as the count.
+assert report["runs"]["row_issues"]["rows"] == [5, 6, 8, 12, None, None, None], report["runs"]["row_issues"]
+assert report["runs"]["runs"] == 7, report["runs"]
 assert sorted(report["by_label"]) == ["(none)", "(unknown)", "area:🚀-launch-really-long", "批量处理标签很长的名字"], sorted(report["by_label"])
 PY
 then
