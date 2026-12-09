@@ -367,7 +367,7 @@ def ask_spec(reason: str, number: int) -> dict | None:
 
 
 def _count(obj: dict, key: str, least: int, default: int | None = None) -> int:
-    value = obj.get(key, default)
+    value = default if obj.get(key) is None else obj[key]
     if not isinstance(value, int) or isinstance(value, bool) or not least <= value <= 9999999999:
         raise InvalidInput(f"`{key}` must be an integer of at least {least}")
     return value
@@ -415,7 +415,7 @@ def kind_reason(number: int, ask: object) -> tuple[str, str]:
         raise InvalidInput("`ask.head` must be the PR's head commit: 40 lower-case hex digits")
     if why is not None and why not in REFUSED:
         raise InvalidInput(f"`ask.refused` must be one of: {' | '.join(REFUSED)}")
-    reason, failures = f"review-exhausted-pr-{pr}-{head}", _plural(_count(ask, "failures", 0), FAILURES[1:])
+    reason, failures = f"review-exhausted-pr-{pr}-{head}", _plural(_count(ask, "failures", 0, why and 0), FAILURES[1:])
     if why:
         return f"{reason}-{why}", f"PR #{pr} at commit {head}: the last merge answer was not carried out (`{why}`); {failures}"
     return reason, (f"PR #{pr} at commit {head}: {_plural(_count(ask, 'cycles', 1), 'review cycle')} used, "

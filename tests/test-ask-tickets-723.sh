@@ -536,6 +536,10 @@ rc2, out2, err2 = run(["--asks", "--login", "octocat", *PERM], open(posted).read
 check("A3.13p an ask that names none carries null, and so does an ask of another kind",
       rc == 0 and [r.get("failures", "absent") for r in out["asks"]] == [None]
       and [r.get("failures", "absent") for r in (out2 or {}).get("asks", [])] == [None], f"{out} {out2}")
+rc, out, err = kind_ask({"kind": "review-exhausted", "pr": 7, "head": HEAD, "failures": None, "refused": "base-conflict"})
+rc2, out2, err2 = kind_ask({"kind": "review-exhausted", "pr": 7, "head": HEAD, "failures": None, "cycles": 1, "findings": 0})
+check("A3.13p2 a refusal ask from a row that names no count reads null as 0; any other ask still needs the count",
+      rc == 0 and "0 safety or acceptance-criteria failures" in (out or {}).get("ask", "") and rc2 == 3, f"{rc} {out} {err} {rc2} {err2}")
 forged = thread(CRIT.replace("1 safety", "0 safety"))
 forged[0]["author"]["login"], forged[0]["authorAssociation"] = "mallory", "NONE"
 rc, out, err = run(["--asks", "--login", "octocat", *PERM], open(issue_file("forged-count.json", forged, number=42)).read())
