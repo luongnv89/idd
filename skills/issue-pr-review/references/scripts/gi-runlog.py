@@ -26,6 +26,10 @@ per-release median toward a number nobody measured.
 that row's `pr` is the reverted PR, and it needs both as integers; no other
 row may carry `revert_pr`.
 
+`first_review` is the PR review's first verdict, `pass` or `fail`, which
+`/auto-pilot` records for `--stats`' first-pass rate. Only an auto-pilot row
+that names its PR may carry it.
+
 `--failure-streak N` is the one **read** mode. It scans the log backwards and
 counts the issue's leading run of `failed` outcomes — the consecutive
 most-recent records for that issue — stopping at the first record for that
@@ -132,6 +136,7 @@ KEY_ORDER = (
     "outcome",
     "pr",
     "revert_pr",
+    "first_review",
     "verification",
     "rules_hit",
     "duration_s",
@@ -154,6 +159,7 @@ OPTIONAL_KEYS = (
     "ceiling",
     "breach_reason",
     "revert_pr",
+    "first_review",
     "verification",
     "rules_hit",
     "duration_s",
@@ -206,6 +212,10 @@ AGENT_OVERRIDES = frozenset({"applied", "partial", "fallback"})
 # What the run verified (#551): full, partial, or disabled by config.
 VERIFICATION = frozenset({"full", "partial", "disabled"})
 
+# The PR review's first verdict on the PR's first head (#724): an auto-pilot
+# row only. Absent means no verdict was recorded — never written as a value.
+FIRST_REVIEW = frozenset({"pass", "fail"})
+
 # Review rule IDs that produced findings: a sorted, unique list of at most
 # MAX_RULES_HIT letter-led tokens; `[]` means a review ran and no rule fired,
 # so it is kept.
@@ -248,6 +258,7 @@ STR_KEYS = (
     "complexity",
     "skipped_reason",
     "breach_reason",
+    "first_review",
     "verification",
     "model",
     "effort",
@@ -340,6 +351,10 @@ def normalize_record(record: object, *, now: str | None = None) -> dict[str, obj
         raise RecordError("revert_pr is only allowed on a revert_opened row")
     if revert_pr is not None and revert_pr < 1:
         raise RecordError("revert_pr must be a positive integer")
+    if record.get("first_review") is not None and not (
+        skill == "auto-pilot" and _is_int(record["pr"])
+    ):
+        raise RecordError("first_review is only allowed on an auto-pilot row with a pr")
 
     out: dict[str, object] = dict(record)
 
@@ -376,6 +391,7 @@ def normalize_record(record: object, *, now: str | None = None) -> dict[str, obj
         ("profile", PROFILES),
         ("agent_overrides", AGENT_OVERRIDES),
         ("verification", VERIFICATION),
+        ("first_review", FIRST_REVIEW),
     ):
         value = out.get(key)
         if value is not None and value not in allowed:

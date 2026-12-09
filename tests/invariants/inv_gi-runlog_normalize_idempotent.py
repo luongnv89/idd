@@ -83,6 +83,8 @@ def pick(rng, key):
         return rng.choice(INTS)
     if key == "phases":
         return rng.choice([{}, {"build": 3}, {"build": -1}, {"Build": 1}, {"a": 1, "b": 2}, [], None])
+    if key == "first_review":
+        return rng.choice(["pass", "fail", "PASS", "", None])
     if key == "rules_hit":
         return rng.choice([[], ["B2", "A1", "A1"], ["a1"], "A1", None, ["D11"]])
     return rng.choice(STRINGS + [None])

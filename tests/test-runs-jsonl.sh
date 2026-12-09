@@ -858,6 +858,51 @@ else
 fi
 has "$AUTOPILOT" "merges the resolver's \`rules_hit\` with the review's" "T17m: auto-pilot run-log entry names rules_hit"
 
+# --- T18: the first review verdict (issue #724) ------------------------------
+# `first_review` is `pass` or `fail`, on an auto-pilot row that names its PR.
+# Absent means no verdict was recorded; it is never written as null.
+fr_rec() { # $1 = raw JSON value for first_review, $2 = skill, $3 = outcome, $4 = raw pr
+  printf '{"ts":"2026-01-01T00:00:00Z","issue":724,"mode":"balanced","skill":"%s","outcome":"%s","pr":%s,"verification":"full","first_review":%s}' \
+    "${2:-auto-pilot}" "${3:-merged}" "${4:-9}" "$1"
+}
+for good in pass fail; do
+  rc=0; out="$(fr_rec "\"$good\"" | python3 "$HELPER" --echo 2>/dev/null)" || rc=$?
+  if [ "$rc" = 0 ] && printf '%s' "$out" | grep -qF "\"pr\":9,\"first_review\":\"$good\",\"verification\":\"full\""; then
+    pass "T18a: first_review=$good is kept, between pr and verification"
+  else
+    fail "T18a: first_review=$good dropped or out of canonical order (exit $rc): $out"
+  fi
+done
+for bad in '"PASS"' '"passed"' '""' 'true' '1' '["pass"]'; do
+  rc=0; fr_rec "$bad" | python3 "$HELPER" --echo >/dev/null 2>&1 || rc=$?
+  if [ "$rc" = 3 ]; then
+    pass "T18b: gi-runlog rejects first_review=$bad with exit 3"
+  else
+    fail "T18b: first_review=$bad returned exit $rc, expected 3"
+  fi
+done
+rc=0; fr_rec '"pass"' issue-resolver success | python3 "$HELPER" --echo >/dev/null 2>&1 || rc=$?
+[ "$rc" = 3 ] && pass "T18c: a resolver row may not carry first_review" \
+  || fail "T18c: first_review on a resolver row returned exit $rc, expected 3"
+rc=0; fr_rec '"pass"' auto-pilot failed null | python3 "$HELPER" --echo >/dev/null 2>&1 || rc=$?
+[ "$rc" = 3 ] && pass "T18c: a row without a pr may not carry first_review" \
+  || fail "T18c: first_review with pr null returned exit $rc, expected 3"
+rc=0; out="$(fr_rec null issue-resolver success | python3 "$HELPER" --echo 2>/dev/null)" || rc=$?
+if [ "$rc" = 0 ] && ! printf '%s' "$out" | grep -qF first_review; then
+  pass "T18d: a null first_review stays absent, on any row"
+else
+  fail "T18d: a null first_review was written or rejected (exit $rc): $out"
+fi
+has "$RUNLOG" '| `first_review` | string | no | Auto-pilot rows only: the PR review'"'"'s first verdict on the PR'"'"'s first head.' \
+  "T18e: run-log schema documents first_review"
+has "$RUNLOG" '`pass` when the review returned `PASS` after one cycle with `issues_fixed` and `pre_pass_fixes` both 0, else `fail`.' \
+  "T18e: the schema states the one meaning of pass"
+for t18 in "$REPO_ROOT/src/skills/auto-pilot" "$REPO_ROOT/skills/auto-pilot"; do
+  flat "$t18/references/phases/phase-3-4-review.md" | grep -qF 'Derive `first_review` by ' \
+    && pass "T18f: ${t18#$REPO_ROOT/} Step 3.2 derives first_review for the run-log line" \
+    || fail "T18f: ${t18#$REPO_ROOT/} Step 3.2 does not derive first_review"
+done
+
 echo ""
 echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
 echo "  Results: $PASS passed, $FAIL failed"

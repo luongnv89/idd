@@ -943,28 +943,49 @@ def collect_skill_costs(rows: list[dict]) -> dict[str, dict]:
 
 
 def collect_run_stats(rows: list[dict] | None) -> dict | None:
-    """Outcome/QA/duration aggregates over run-log rows parsed by load_run_rows."""
+    """Outcome/QA/duration aggregates over run-log rows parsed by load_run_rows.
+
+    Every count is a number of rows. `row_issues` names the issue of each row
+    behind a count, one entry per row in log order (None for a row without an
+    issue number), so each list is as long as its count: all rows, each
+    outcome, skill and complexity, the attempted and succeeded rows, each
+    skill's token samples, each phase's runs and the unexplained ceiling
+    breaches.
+    """
     if not rows:
         return None
-    outcomes: dict[str, int] = {}
+
+    def issues_of(sub: list[dict]) -> list[int | None]:
+        return [_count(r.get("issue"), 1) for r in sub]
+
+    by_outcome: dict[str, list[dict]] = {}
+    by_skill: dict[str, list[dict]] = {}
     for r in rows:
-        o = str(r.get("outcome", "unknown"))
-        outcomes[o] = outcomes.get(o, 0) + 1
+        by_outcome.setdefault(str(r.get("outcome", "unknown")), []).append(r)
+        if isinstance(r.get("skill"), str) and r["skill"]:
+            by_skill.setdefault(r["skill"], []).append(r)
     attempted = [r for r in rows if str(r.get("outcome")) not in SKIP_OUTCOMES]
     succeeded = [r for r in attempted if str(r.get("outcome")) in SUCCESS_OUTCOMES]
     qa = [r["qa_cycles"] for r in rows if isinstance(r.get("qa_cycles"), int)]
     dur = [r["duration_s"] for r in rows if isinstance(r.get("duration_s"), (int, float))]
     by_complexity: dict[str, dict] = {}
+    complexity_issues: dict[str, list[int | None]] = {}
     for level in ("low", "medium", "high"):
         sub = [r for r in rows if r.get("complexity") == level]
         if sub:
             sub_qa = [r["qa_cycles"] for r in sub if isinstance(r.get("qa_cycles"), int)]
             by_complexity[level] = {"runs": len(sub), "median_qa": _median(sub_qa)}
+            complexity_issues[level] = issues_of(sub)
     unexplained = [r for r in rows if _unexplained_ceiling_breach(r)]
     phases = collect_phase_stats(rows)
+    phase_issues: dict[str, list[int | None]] = {}
+    for r in rows:
+        for name, value in (r["phases"] if isinstance(r.get("phases"), dict) else {}).items():
+            if isinstance(name, str) and _count(value, 0) is not None:
+                phase_issues.setdefault(name, []).extend(issues_of([r]))
     return {
         "runs": len(rows),
-        "outcomes": dict(sorted(outcomes.items())),
+        "outcomes": {o: len(sub) for o, sub in sorted(by_outcome.items())},
         "attempted": len(attempted),
         "succeeded": len(succeeded),
         "success_pct": _pct(len(succeeded), len(attempted)),
@@ -979,6 +1000,20 @@ def collect_run_stats(rows: list[dict] | None) -> dict | None:
         "ceiling_breach_issues": sorted(
             {r["issue"] for r in unexplained if isinstance(r.get("issue"), int)}
         ),
+        "row_issues": {
+            "rows": issues_of(rows),
+            "outcomes": {o: issues_of(sub) for o, sub in sorted(by_outcome.items())},
+            "by_skill": {s: issues_of(sub) for s, sub in sorted(by_skill.items())},
+            "by_complexity": complexity_issues,
+            "attempted": issues_of(attempted),
+            "succeeded": issues_of(succeeded),
+            "token_samples": {
+                s: issues_of([r for r in sub if _count(r.get("tokens"), 1) is not None])
+                for s, sub in sorted(by_skill.items())
+            },
+            "phases": phase_issues,
+            "unexplained_ceiling_breaches": issues_of(unexplained),
+        },
     }
 
 
@@ -1505,7 +1540,10 @@ def collect_lookback_stats(
     either gh page is missing: a count nobody measured must not read as clean,
     and an offline flagged rate (reverts only) is not comparable with an online
     one. Every count is a number of runs; flagged is the union of the three
-    signals and flagged_pct is flagged over merged runs.
+    signals and flagged_pct is flagged over merged runs. `prs` lists the PRs
+    behind each count: merged, each signal, flagged, planned_followups,
+    unconfirmed and one `keyed_by_<source>` list per `keyed_by` count; each
+    `by_release` bucket has its own `prs`, the same lists for that release.
 
     Release key: the row's `skill_version` (the IDD release that ran) as
     `vX.Y.Z`, else the version tag at or above the PR's commit in the walk (the
@@ -1545,7 +1583,9 @@ def collect_lookback_stats(
     total = _new_bucket(joined)
     by_release: dict[str, dict] = {}
     prs: dict[str, list[int]] = {
-        "reverted": [], "reopened": [], "followed_up": [], "unconfirmed": [],
+        "merged": [], "reverted": [], "reopened": [], "followed_up": [], "flagged": [],
+        "planned_followups": [], "unconfirmed": [],
+        "keyed_by_skill_version": [], "keyed_by_history": [], "keyed_by_none": [],
     }
     for pr, run in sorted(runs.items()):
         listed = page.get(pr)
@@ -1563,11 +1603,15 @@ def collect_lookback_stats(
         else:
             release, source = UNRELEASED, "none"
         bucket = by_release.setdefault(release, _new_bucket(joined))
+        traces = (prs, bucket.setdefault("prs", {name: [] for name in prs}))
         for target in (total, bucket):
             target["keyed_by"][source] += 1
+        for trace in traces:
+            trace[f"keyed_by_{source}"].append(pr)
 
         if listed is None and not walk:
-            prs["unconfirmed"].append(pr)
+            for trace in traces:
+                trace["unconfirmed"].append(pr)
             for target in (total, bucket):
                 target["unconfirmed"] += 1
             continue
@@ -1611,15 +1655,22 @@ def collect_lookback_stats(
             if joined:
                 target["planned_followups"] += planned
                 target["flagged"] += any(signals.values())
-        for name, hit in signals.items():
-            if hit:
-                prs[name].append(pr)
+        for trace in traces:
+            trace["merged"].append(pr)
+            for name, hit in (
+                *signals.items(), ("planned_followups", planned),
+                ("flagged", joined and any(signals.values())),
+            ):
+                if hit:
+                    trace[name].append(pr)
 
     for bucket in (total, *by_release.values()):
         if joined:
             bucket["flagged_pct"] = _pct(bucket["flagged"], bucket["merged_runs"])
     if not joined:
-        prs["reopened"] = prs["followed_up"] = None
+        for trace in (prs, *(bucket["prs"] for bucket in by_release.values())):
+            trace["reopened"] = trace["followed_up"] = trace["planned_followups"] = None
+            trace["flagged"] = None
     truncated = bool(
         joined and limit is not None
         and (len(merged_prs) >= limit or len(issue_list) >= max(limit, MIN_ISSUE_FETCH_LIMIT))
@@ -1631,6 +1682,181 @@ def collect_lookback_stats(
         "total": total,
         "by_release": dict(sorted(by_release.items(), key=lambda kv: _release_sort_key(kv[0]))),
         "prs": prs,
+    }
+
+
+FIRST_PASS_UNRECORDED = "no run-log row with a PR records first_review"
+NO_LABEL = "(none)"
+UNKNOWN_LABEL = "(unknown)"
+
+
+def _count(value: object, minimum: int) -> int | None:
+    """A run-log integer at or above `minimum`; None for a bool, junk or less."""
+    if isinstance(value, int) and not isinstance(value, bool) and value >= minimum:
+        return value
+    return None
+
+
+def collect_scorecard(
+    rows: list[dict] | None, *, incomplete_issues: list[int] | None = None
+) -> dict | None:
+    """The review loop and the cost per issue, from run-log rows alone (#724).
+
+    No I/O. A metric with no data has a null value and a `reason`, never 0: a
+    zero would read as measured.
+
+    first_pass: the first /issue-pr-review verdict on a PR's first head, from
+    `first_review` (`pass` or `fail`), which /auto-pilot writes on its row. One
+    PR counts once, at its earliest row that carries the field: a later review
+    of the same PR is not its first. A row without a PR, or with any other
+    value, is not counted, and neither is a PR whose rows all lack the field
+    (older rows, resolver rows, standalone reviews). `prs` lists the PRs
+    behind `passed` and `reviewed`. With no recorded verdict the metric is
+    null with FIRST_PASS_UNRECORDED as the reason; it is never inferred from a
+    merge or from the absence of fix commits.
+
+    review_rounds: per PR, the review/fix rounds its QA loop ran, from
+    `qa_cycles` (an integer >= 0). One loop logged twice, by a resolver row and
+    an auto-pilot row, counts once at its largest value. /issue-pr-review's own
+    cycles are not in the run log. `missing` lists the PRs that did work but
+    have no row carrying the field.
+
+    tokens_per_issue: per issue, the sum of `tokens` over its runs, where the
+    rows of one PR are one run at their largest value (the look-back's rule:
+    an auto-pilot row copies the resolver's count) and each row without a PR
+    is its own run. An issue is `incomplete`, and not counted, when a row that
+    did work carries no tokens (a skip outcome did none) or when its PR also
+    closed another issue: a batch records its tokens on one line only, so no
+    issue's share is known. A partial sum would read as the whole cost.
+    `incomplete_issues` names issues a wider set of rows already found
+    incomplete; those with a row here are incomplete here too. The per-label
+    breakdown passes the whole log's list, because the other issue of a batch
+    PR can sit under another label.
+
+    success: the issues behind collect_run_stats' attempted and succeeded rows.
+    """
+    if not rows:
+        return None
+    first: dict[int, str] = {}
+    rounds: dict[int, int] = {}
+    worked_prs: set[int] = set()
+    tokens: dict[int, int] = {}
+    pr_tokens: dict[tuple[int, int], int] = {}
+    issues_by_pr: dict[int, set[int]] = {}
+    incomplete: set[int] = set()
+    attempted: set[int] = set()
+    succeeded: set[int] = set()
+    for row in rows:
+        outcome = str(row.get("outcome"))
+        worked = outcome not in SKIP_OUTCOMES
+        pr, issue = _count(row.get("pr"), 1), _count(row.get("issue"), 1)
+        qa = _count(row.get("qa_cycles"), 0)
+        verdict = row.get("first_review")
+        if pr is not None and isinstance(verdict, str) and verdict in ("pass", "fail"):
+            first.setdefault(pr, verdict)
+        if worked and pr is not None:
+            worked_prs.add(pr)
+            if qa is not None:
+                rounds[pr] = max(rounds.get(pr, qa), qa)
+        if issue is None:
+            continue
+        if worked:
+            attempted.add(issue)
+            if outcome in SUCCESS_OUTCOMES:
+                succeeded.add(issue)
+            if pr is not None:
+                issues_by_pr.setdefault(pr, set()).add(issue)
+        spent = _count(row.get("tokens"), 1)
+        if spent is None:
+            if worked:
+                incomplete.add(issue)
+        elif pr is None:
+            tokens[issue] = tokens.get(issue, 0) + spent
+        else:
+            pr_tokens[issue, pr] = max(pr_tokens.get((issue, pr), spent), spent)
+    for (issue, _pr), spent in pr_tokens.items():
+        tokens[issue] = tokens.get(issue, 0) + spent
+    for shared in issues_by_pr.values():
+        if len(shared) > 1:
+            incomplete |= shared
+    incomplete |= set(incomplete_issues or ()) & (attempted | set(tokens))
+    complete = {i: n for i, n in sorted(tokens.items()) if i not in incomplete}
+    if complete:
+        tokens_reason = None
+    elif tokens:
+        tokens_reason = "no issue has tokens on every run-log row"
+    else:
+        tokens_reason = "no run-log row records tokens"
+    passed = sorted(pr for pr, verdict in first.items() if verdict == "pass")
+    return {
+        "first_pass": {
+            "source": "first_review",
+            "pct": _pct(len(passed), len(first)),
+            "passed": len(passed) if first else None,
+            "reviewed": len(first) or None,
+            "prs": {"passed": passed, "reviewed": sorted(first)},
+            "reason": None if first else FIRST_PASS_UNRECORDED,
+        },
+        "review_rounds": {
+            "source": "qa_cycles",
+            "by_pr": {str(pr): n for pr, n in sorted(rounds.items())},
+            "median": _median(list(rounds.values())),
+            "max": max(rounds.values(), default=None),
+            "missing": sorted(worked_prs - set(rounds)),
+            "reason": None if rounds else "no run-log row with a PR records qa_cycles",
+        },
+        "tokens_per_issue": {
+            "by_issue": {str(i): n for i, n in complete.items()},
+            "median": _median(list(complete.values())),
+            "total": sum(complete.values()) if complete else None,
+            "incomplete": sorted(incomplete),
+            "reason": tokens_reason,
+        },
+        "success": {"attempted": sorted(attempted), "succeeded": sorted(succeeded)},
+    }
+
+
+def collect_label_breakdown(
+    run_rows: list[dict] | None,
+    merged_prs: list | None,
+    issues: list | None,
+    history: list[dict] | None,
+    window: SinceWindow | None,
+    *,
+    limit: int | None = None,
+) -> dict | None:
+    """Every metric again, per label of each run's issue (#724). No I/O.
+
+    Labels come from the issue page, lower-cased as the look-back reads them.
+    A run counts under every label its issue carries, under NO_LABEL when it
+    carries none, and under UNKNOWN_LABEL when its issue is not on the page.
+    Each label gets collect_run_stats, collect_lookback_stats and
+    collect_scorecard over its own rows, so every metric, old and new, has a
+    per-label figure. An issue the whole log finds incomplete for tokens (its
+    batch PR's other issue may carry another label) is incomplete under each
+    of its labels. None without rows or without the issue page.
+    """
+    if not run_rows or issues is None:
+        return None
+    labels: dict[int, list[str]] = {}
+    for issue in issues:
+        number = _count(issue.get("number"), 1) if isinstance(issue, dict) else None
+        if number is not None:
+            labels[number] = sorted(_label_names(issue)) or [NO_LABEL]
+    groups: dict[str, list[dict]] = {}
+    for row in run_rows:
+        for name in labels.get(_count(row.get("issue"), 1), [UNKNOWN_LABEL]):
+            groups.setdefault(name, []).append(row)
+    incomplete = collect_scorecard(run_rows)["tokens_per_issue"]["incomplete"]
+    return {
+        name: {
+            "runs": collect_run_stats(rows),
+            "lookback": collect_lookback_stats(
+                rows, merged_prs, issues, history, window, limit=limit
+            ),
+            "scorecard": collect_scorecard(rows, incomplete_issues=incomplete),
+        }
+        for name, rows in sorted(groups.items())
     }
 
 
@@ -2007,6 +2233,64 @@ def _render_lookback_stats(lb: dict | None, gh_skipped: str | None = None) -> li
     return lines
 
 
+def _na(reason: str) -> str:
+    return _c(f"n/a — {reason}", "dim")
+
+
+def _scorecard_cells(sc: dict) -> tuple[str, str]:
+    """(review/fix rounds, tokens per issue) as text; `n/a — reason` when unmeasured."""
+    rounds, tokens = sc["review_rounds"], sc["tokens_per_issue"]
+    round_text = _na(rounds["reason"]) if rounds["median"] is None else (
+        f"median {rounds['median']:g} · max {rounds['max']}"
+        f" · {len(rounds['by_pr'])} PR{'s' if len(rounds['by_pr']) != 1 else ''}"
+    )
+    token_text = _na(tokens["reason"]) if tokens["median"] is None else (
+        f"median {round(tokens['median']):,} · {len(tokens['by_issue'])}"
+        f" issue{'s' if len(tokens['by_issue']) != 1 else ''}"
+        + (f" · {len(tokens['incomplete'])} incomplete" if tokens["incomplete"] else "")
+    )
+    return round_text, token_text
+
+
+def _render_scorecard(sc: dict | None, by_label: dict | None, gh_skipped: str | None) -> list[str]:
+    """`Scorecard` and `Per label` (#724): the review loop and cost, then each label."""
+    if sc is None:
+        return []
+    round_text, token_text = _scorecard_cells(sc)
+    lines = ["", _section("Scorecard", "first-pass PASS, review/fix rounds, tokens per issue")]
+    first = sc["first_pass"]
+    lines.append(_info_row("first-pass PASS rate", _na(first["reason"]) if first["pct"] is None else (
+        f"{first['pct']}% · {first['passed']} of {first['reviewed']}"
+        f" PR{'s' if first['reviewed'] != 1 else ''}"
+    )))
+    lines.append(_info_row("review/fix rounds per PR", round_text))
+    lines.append(_info_row("tokens per issue", token_text))
+    if by_label is None:
+        why = gh_skipped or "gh unavailable, unauthenticated, or offline"
+        lines.append(_c(f"      per label needs the issue page from GitHub — {why}", "dim"))
+        return lines
+    lines.extend(("", _section("Per label", "every metric per label is in --json")))
+    for name, entry in by_label.items():
+        runs, lookback = entry["runs"], entry["lookback"]
+        success = runs["success_pct"]
+        total = lookback["total"] if lookback else None
+        flagged = "n/a" if not total or total["flagged"] is None or not total["merged_runs"] else (
+            f"{total['flagged']} of {total['merged_runs']}"
+        )
+        first_pct = entry["scorecard"]["first_pass"]["pct"]
+        rounds = entry["scorecard"]["review_rounds"]["median"]
+        tokens = entry["scorecard"]["tokens_per_issue"]["median"]
+        lines.append(_info_row(name, " · ".join((
+            f"{runs['runs']} run{'s' if runs['runs'] != 1 else ''}",
+            f"success {'n/a' if success is None else f'{success}%'}",
+            f"flagged {flagged}",
+            f"first-pass {'n/a' if first_pct is None else f'{first_pct}%'}",
+            f"rounds {'n/a' if rounds is None else f'{rounds:g}'}",
+            f"tokens {'n/a' if tokens is None else f'{round(tokens):,}'}",
+        ))))
+    return lines
+
+
 def render_stats(
     commit_s: dict | None,
     run_s: dict | None,
@@ -2016,6 +2300,8 @@ def render_stats(
     window: SinceWindow | None = None,
     lookback: dict | None = None,
     rule_hits: dict | None = None,
+    scorecard: dict | None = None,
+    by_label: dict | None = None,
 ) -> None:
     out = _render_stats_header(project)
     out.extend(_render_window_warning(window))
@@ -2027,6 +2313,7 @@ def render_stats(
     out.append("")
     out.extend(_render_github_stats(gh_s, gh_skipped))
     out.extend(_render_lookback_stats(lookback, gh_skipped))
+    out.extend(_render_scorecard(scorecard, by_label, gh_skipped))
     out.extend(("", _c("┄" * 59, "dim")))
     print("\n".join(out))
 
@@ -2067,11 +2354,16 @@ def cmd_stats(args: argparse.Namespace) -> int:
             gh_skipped = "gh unavailable, unauthenticated, or offline"
     # Informational: the look-back section never changes the exit code.
     lookback = None
+    history = collect_merge_history(branch) if run_rows else None
     if run_rows:
         lookback = collect_lookback_stats(
             run_rows, pages.get("prs"), pages.get("issues"),
-            collect_merge_history(branch), window, limit=args.limit,
+            history, window, limit=args.limit,
         )
+    scorecard = collect_scorecard(run_rows)
+    by_label = collect_label_breakdown(
+        run_rows, pages.get("prs"), pages.get("issues"), history, window, limit=args.limit,
+    )
 
     unexplained = 0
     if run_s:
@@ -2082,13 +2374,16 @@ def cmd_stats(args: argparse.Namespace) -> int:
             {
                 "spec_version": SPEC_VERSION, "project": project, "git": commit_s,
                 "runs": run_s, "github": gh_s, "lookback": lookback,
-                "rule_hits": rule_hits,
+                "rule_hits": rule_hits, "scorecard": scorecard, "by_label": by_label,
             },
             indent=2, sort_keys=True,
         ))
         return 1 if unexplained else 0
 
-    render_stats(commit_s, run_s, gh_s, gh_skipped, project, window, lookback, rule_hits)
+    render_stats(
+        commit_s, run_s, gh_s, gh_skipped, project, window, lookback, rule_hits,
+        scorecard, by_label,
+    )
     return 1 if unexplained else 0
 
 

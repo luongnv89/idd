@@ -23,10 +23,13 @@ python3 references/scripts/gi-stats.py
 Add `--no-github` to stay offline, `--json` for a machine-readable object.
 
 - **Exit 0** — print its output as is. It covers run outcomes (rows, outcome
-  counts, success rate, unexplained QA ceiling breaches, slowest phase) and the
+  counts, success rate, unexplained QA ceiling breaches, slowest phase), the
   look-back after merge per release (merged runs, reverts, reopened issues,
-  follow-up bugs, flagged rate), names the walked ref, and prints any `⚠`
-  freshness warning. A ceiling breach is data, never a failure.
+  follow-up bugs, flagged rate), the scorecard (first-pass review PASS rate,
+  review/fix rounds per PR, tokens per issue) and every metric per label; it
+  names the walked ref and prints any `⚠` freshness warning. A metric with no
+  data reads `n/a` with its reason, never 0. A ceiling breach is data, never a
+  failure.
 - **Any other exit (1 included), no `python3`, or unparsable output** — print
   `⚠ gi-stats unavailable — counting the run log by hand` and use the fallback.
 
@@ -35,7 +38,7 @@ Add `--no-github` to stay offline, `--json` for a machine-readable object.
 1. Read the newest rotated `.idd/runs-*.jsonl` segments (up to 10), oldest to
    newest, then `.idd/runs.jsonl`. Skip blank and malformed lines.
 2. Count each `outcome` value and print the counts, then the total rows.
-3. Say that the look-back rates (reverts, reopened issues, follow-up bugs)
+3. Say that the look-back rates, the scorecard and the per-label breakdown
    need the script.
 
 No log anywhere → print `○ No runs recorded in .idd/runs.jsonl`.

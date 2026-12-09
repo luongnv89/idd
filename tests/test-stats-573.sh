@@ -223,7 +223,8 @@ fi
 if python3 - "$TMP/online.out" "$TMP/offline.out" <<'PY'
 import json, sys
 online, offline = (json.load(open(p)) for p in sys.argv[1:])
-assert set(online) == {"github_skipped", "lookback", "runs", "walked", "warnings"}, online.keys()
+assert set(online) == {"by_label", "github_skipped", "lookback", "runs", "scorecard",
+                       "walked", "warnings"}, online.keys()
 runs = online["runs"]
 assert runs["runs"] == 8, runs
 assert runs["outcomes"] == {"failed": 1, "merged": 4, "skipped": 1, "success": 2}, runs["outcomes"]
@@ -300,7 +301,8 @@ _unexplained_ceiling_breach load_run_rows collect_phase_stats slowest_phase coll
 collect_run_stats REVERT_FOOTER_RE REVERT_PR_RE SUBJECT_PR_RE RELEASE_TAG_RE SHA_RE
 PLANNED_FOLLOWUP_LABEL UNRELEASED HISTORY_FIELDS parse_merge_history collect_merge_history
 _release_name _release_sort_key _HistoryIndex _index_history _label_names _is_bug_issue
-_new_bucket collect_lookback_stats""".split()
+_new_bucket collect_lookback_stats FIRST_PASS_UNRECORDED NO_LABEL UNKNOWN_LABEL _count
+collect_scorecard collect_label_breakdown""".split()
 
 def definitions(path):
     src = open(path, encoding="utf-8").read()
@@ -322,7 +324,7 @@ bad = [n for n in NAMES if n not in lint or n not in stats
 assert not bad, f"mirror drift: {bad}"
 PY
 then
-  pass "T3: all 45 mirrored definitions are byte-identical to scripts/idd-lint.py"
+  pass "T3: all 51 mirrored definitions are byte-identical to scripts/idd-lint.py"
 else
   fail "T3: gi-stats.py's mirror drifted from scripts/idd-lint.py"
 fi
@@ -338,9 +340,11 @@ lint, stats = (json.load(open(p)) for p in sys.argv[1:])
 assert lint["lookback"]["github"] is True, "idd-lint never reached the gh pages"
 assert lint["runs"] == stats["runs"], "runs differ"
 assert lint["lookback"] == stats["lookback"], "lookback differs"
+assert lint["scorecard"] == stats["scorecard"], "scorecard differs"
+assert lint["by_label"] == stats["by_label"], "by_label differs"
 PY
 then
-  pass "T3: idd-lint stats and gi-stats agree on runs and lookback (one fixture, same branch)"
+  pass "T3: idd-lint stats and gi-stats agree on runs, lookback, scorecard and by_label"
 else
   fail "T3: idd-lint stats (exit $LINT_RC) and gi-stats disagree"
 fi

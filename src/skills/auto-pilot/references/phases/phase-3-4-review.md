@@ -44,6 +44,7 @@ verdict, the merge decision or the critical-label path.
 `disabled_dimensions` by `docs/run-log-schema.md` (*`verification`*); a missing
 field is `partial` (`null` `criteria` under a disabled check is not missing). The
 iteration report, summary row and run-log line all carry it and the counts.
+Derive `first_review` by `docs/run-log-schema.md`, for the run-log line only.
 
 **Retain `ci_status` verbatim** — the string exactly as returned (`passed@<sha40>`,
 `failed@<sha40>`, `no_ci`, or a bare value), never re-derived or summarised to a
