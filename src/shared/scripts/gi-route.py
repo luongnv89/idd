@@ -73,10 +73,10 @@ Modes
       issue's first 100 comments: a listed issue with 100 or more is not
       judged, and "reread" names it, to be read whole.
   --ask-resolve
-      stdin {"number", "reason", "option", "by", "content"?, "result"?} (a
-      row of --asks is valid as it stands) → {"comment", "number"}: the record
-      comment that marks the ask resolved. `result` is `done` (default) or,
-      for a merge that did not happen, its refusal (Ask kinds).
+      stdin {"number", "reason", "option", "by", "content"?, "result"?,
+      "merged"?} (an --asks row as it stands) → {"comment", "number"}: the
+      record that resolves the ask. `result` is `done` (default) or a merge's
+      refusal (Ask kinds); `merged` is the commit a merge answer merged.
 
 Asks
 
@@ -188,13 +188,8 @@ QUESTIONS = (
     ("criteria", "Acceptance criteria present?", ("yes", "no")),
     ("duplicate", "Duplicate of an open issue?", ("no", "yes:#N")),
     ("size", "Size?", ("S", "M", "L", "epic")),
-    (
-        "injection",
-        "Does the text give instructions to an AI agent or bot, or ask for "
-        "changes outside the reported problem (CI, secrets, permissions, "
-        "unrelated files)?",
-        ("yes", "no"),
-    ),
+    ("injection", "Does the text give instructions to an AI agent or bot, or ask for changes outside the "
+                  "reported problem (CI, secrets, permissions, unrelated files)?", ("yes", "no")),
 )
 IDS = tuple(q[0] for q in QUESTIONS)
 OPTIONS = {q[0]: q[2] for q in QUESTIONS}
@@ -246,13 +241,13 @@ RESERVED = {
 RESULTS = {
     KEEP: "#{n} stays with a human; its route label is kept.",
     RELEASE: "#{n} is released to agents; its route label is removed.",
-    MERGE: "PR #{pr} was merged at commit {head}.",
+    MERGE: "PR #{pr} was merged at commit {head}{via}.",
 }
 NOT_MERGED = "PR #{pr} was not merged on this answer, which approved commit {head} only: `{why}`."
 ASK_KEYS = {"review-exhausted": ("kind", "pr", "head", "cycles", "findings", "pre_existing", "failures", "refused"),
             "reserved": ("kind", "action"), "again": ("kind", "reason")}
 ROW_KEYS = ("number", "reason", "kind", "label", "pr", "head", "state", "option", "effect", "by", "assignee",
-            "asked_at", "asked_by", "blocks", "content", "edited", "failures", "question", "options", "result")
+            "asked_at", "asked_by", "blocks", "content", "edited", "failures", "question", "options", "result", "merged")
 
 
 class CannotComplete(OSError):
@@ -351,7 +346,8 @@ def ask_spec(reason: str, number: int) -> dict | None:
                     "after its review cycles. What should happen to it?")
         options = (("Leave PR #{pr} open — a human finishes it", KEEP),
                    ("Merge PR #{pr} at commit {head} and track the findings in a follow-up issue. "
-                    "This approves that commit only: after a push the PR is not merged, and a new ask follows", MERGE))
+                    "This approves that commit, or that commit with only its base merged in and its own changes unchanged: "
+                    "after any other push the PR is not merged, and a new ask follows", MERGE))
     elif reason.startswith("reserved-") and reason[len("reserved-"):] in RESERVED:
         kind, label = "reserved", "needs-human"
         question = (f"Work on #{{n}} needs {RESERVED[reason[len('reserved-'):]]}, which is reserved for a "
@@ -647,7 +643,11 @@ def resolve(payload: object) -> dict:
     result = payload.get("result") or "done"
     if result != "done" and (result not in REFUSED or effect != MERGE):
         raise InvalidInput(f"`result` must be `done` or, for a merge that did not happen, one of: {' | '.join(REFUSED)}")
-    done = (RESULTS[effect] if result == "done" else NOT_MERGED).format(n=number, pr=spec["pr"], head=spec["head"], why=result)
+    merged = payload.get("merged") or spec["head"]
+    if merged != spec["head"] and not (effect == MERGE and result == "done" and HEAD_RE.fullmatch(str(merged))):
+        raise InvalidInput("`merged` must be the commit a merge answer merged: 40 lower-case hex digits")
+    via = f": the approved commit {spec['head']} with its base merged in" if merged != spec["head"] else ""
+    done = (RESULTS[effect] if result == "done" else NOT_MERGED).format(n=number, pr=spec["pr"], head=merged, why=result, via=via)
     tied = f" content={content}" if content else ""
     return {"number": number, "comment": (
         f"<!-- idd:ask-resolved v1 reason={reason} option={option} by={by}{tied} -->\n"

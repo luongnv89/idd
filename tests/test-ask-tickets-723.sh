@@ -1094,6 +1094,23 @@ check("A6.5b the answer to an ask that carries a refusal is recorded under that 
 rc, out, err = resolve({"number": 42, "reason": CRIT_REASON, "option": 2, "by": "octocat"})
 check("A6.6 a merge that went through is recorded as merged at the approved head",
       rc == 0 and f"was merged at commit {HEAD}" in out["comment"], str(out))
+rc, out, err = resolve({"number": 42, "reason": CRIT_REASON, "option": 2, "by": "octocat", "merged": HEAD})
+check("A6.6a a merge of the approved head itself reads as before",
+      rc == 0 and f"was merged at commit {HEAD}." in out["comment"], str(out))
+UPDATED = "ffffffffffffffffffffffffffffffffffffffff"
+rc, out, err = resolve({"number": 42, "reason": CRIT_REASON, "option": 2, "by": "octocat", "merged": UPDATED})
+check("A6.6b a merge after update-then-merge names the commit merged, then the approved one with its base merged in",
+      rc == 0 and f"was merged at commit {UPDATED}: the approved commit {HEAD} with its base merged in." in out["comment"], str(out))
+rec66b = (out or {}).get("comment") or ""
+for bad, why in ((dict(merged=UPDATED, result="base-conflict"), "with a refusal"),
+                 (dict(merged=UPDATED[:39]), "not 40 hex digits"), (dict(merged=UPDATED.upper()), "upper case"),
+                 (dict(merged=[UPDATED]), "not a string"), (dict(merged=UPDATED, option=1), "on a keep answer")):
+    rc, out, err = resolve({"number": 42, "reason": CRIT_REASON, "option": 2, "by": "octocat", **bad})
+    check(f"A6.6c `merged` is refused {why}", rc == 3, f"rc={rc} {out}")
+check("A6.6e the merge option says which pushes it survives: its own base merged in, its changes unchanged",
+      "or that commit with only its base merged in and its own changes unchanged: after any other push the PR is not merged" in rec66b, rec66b)
+rc, out, err = resolve({"number": 12, "reason": "route-needs-human-injection", "option": 2, "by": "octocat", "merged": UPDATED})
+check("A6.6d `merged` is refused on an ask that merges nothing", rc == 3, f"rc={rc} {out}")
 row = dict(only(state([ASK, comment("octocat", "/idd answer 2", at="2026-12-02T10:00:00Z")])[1]))
 rc, out, err = resolve(row)
 check("A6.7 a row of --asks is a valid record payload as it stands: the record carries the ask's digest",
@@ -1185,7 +1202,8 @@ if [ -f "$ASKS" ]; then
   hasflat "$ASKS" 'the issue'"'"'s author included when they have it' "A7.16c8 the issue's author answers with write access, and only then"
   [ "$(grep -c -- '--json number,title,body,labels,comments' "$ASKS")" -eq 3 ] \
     && pass "A7.16c9 every read of an issue for asks carries its title and body" || fail "A7.16c9 a read for asks lacks title,body"
-  hasflat "$PHASE34" 'Step 2b'"'"'s shell merges `{approved_head}` only; then record the answer.' "A7.16c10 a merge answer merges only the commit it approved"
+  hasflat "$PHASE34" 'Step 2b'"'"'s shell merges `{approved_head}` only; then record the answer with `"merged": "{approved_head}"`.' \
+    "A7.16c10 a merge answer merges only the commit it approved, and its record names that commit"
   has "$PHASE34" '[ "{approved_head}" = "$verified_head" ] || verified_head=""' "A7.16c10b the merge shell itself compares the verified head with the approved one"
   hasflat "$PHASE34" '`{approved_head}` is `{verified_head}`, or for an answered `merge` (below) the commit its entry check printed' \
     "A7.16c10c the approved head is bound for every Step 2b merge"
