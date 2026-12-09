@@ -1359,6 +1359,8 @@ esac
 GH
 chmod +x "$STUB/gh"
 g() { git -C "$REPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
+# subst SCRIPT — edit a.txt in place; sed -i.bak works with both GNU and BSD sed.
+subst() { sed -i.bak "$1" "$REPO/a.txt" && rm -f "$REPO/a.txt.bak"; }
 # new_repo BASE_CHANGE — main and a PR branch off it; then main moves by BASE_CHANGE.
 new_repo() {
   REPO="$TMP/repo-$1"; rm -rf "$REPO"; mkdir -p "$REPO"
@@ -1367,14 +1369,14 @@ new_repo() {
   seq 1 40 > "$REPO/a.txt"; echo "make" > "$REPO/build.sh"; echo other > "$REPO/b.txt"
   g add -A; g commit -qm base
   g checkout -q -b pr
-  sed -i 's/^20$/twenty/' "$REPO/a.txt"; g commit -qam "the PR's change"
+  subst 's/^20$/twenty/'; g commit -qam "the PR's change"
   APPROVED="$(g rev-parse pr)"
   g checkout -q main
   case "$1" in
     none) ;;
-    elsewhere) echo more >> "$REPO/b.txt"; sed -i '1i zero\nzero-b' "$REPO/a.txt"; g commit -qam "base moves: another file, and lines above" ;;
-    conflict) sed -i 's/^20$/XX/' "$REPO/a.txt"; g commit -qam "base moves: the same line" ;;
-    nearby) sed -i 's/^18$/eighteen/' "$REPO/a.txt"; g commit -qam "base moves: inside the PR's diff context" ;;
+    elsewhere) echo more >> "$REPO/b.txt"; { printf 'zero\nzero-b\n'; cat "$REPO/a.txt"; } > "$REPO/a.tmp" && mv "$REPO/a.tmp" "$REPO/a.txt"; g commit -qam "base moves: another file, and lines above" ;;
+    conflict) subst 's/^20$/XX/'; g commit -qam "base moves: the same line" ;;
+    nearby) subst 's/^18$/eighteen/'; g commit -qam "base moves: inside the PR's diff context" ;;
   esac
 }
 # entry [VAR=value ...] — run the shipped entry check for PR 87 and $APPROVED; prints its stdout, sets ENTRY_RC.
