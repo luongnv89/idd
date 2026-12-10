@@ -1195,8 +1195,8 @@ if [ -f "$ASKS" ]; then
     pass "A7.16c5 no line that reads asks deletes its input"
   fi
   hasflat "$ASKS" '**Asks need this account'"'"'s write access.**' "A7.16c6 an account without write access writes and reads no ask"
-  hasflat "$ASKS" '"head": "{head}", "cycles": {review_cycles}, "findings": {remaining issue count}, "failures": {those that are safety or acceptance-criteria failures}, "pre_existing": {pre-existing count}}` — `{head}` is what `gh pr view {pr_number} --json headRefOid --jq .headRefOid` prints after the review' \
-    "A7.16c7 the critical ask names the PR head it asks about, and its safety and acceptance-criteria failures"
+  hasflat "$ASKS" '"head": "{head}", "cycles": {review_cycles}, "findings": {remaining issue count}, "failures": {failures}, "pre_existing": {pre-existing count}}` — `{head}` is what `gh pr view {pr_number} --json headRefOid --jq .headRefOid` prints after the review' \
+    "A7.16c7 the critical ask names the PR head it asks about, and the count of failures the review reported"
   hasflat "$ASKS" '| a `merge` answer was refused | `{"kind": "review-exhausted", "pr": {pr}, "head": "{head}", "failures": {the last review'"'"'s count, else the row'"'"'s}, "refused": "{refusal}"}` |' \
     "A7.16c7b a refused merge answer has its own ask object, with the refusal"
   hasflat "$ASKS" 'the issue'"'"'s author included when they have it' "A7.16c8 the issue's author answers with write access, and only then"
@@ -1237,8 +1237,19 @@ PY
   # A merge answer is carried out by a review that cannot move the head.
   hasflat "$PHASE34" 'spawn *Step 3.1*'"'"'s reviewer with `{review_only}` `yes`: one pass that fixes and pushes nothing' \
     "A7.16c13 the answered merge is reviewed once, with no fix and no push"
-  hasflat "$PHASE34" 'More safety or acceptance-criteria failures than the row'"'"'s `failures` (`null` is 0) is the refusal `new-findings`; any other unresolved finding writes no ask: the answer is the decision.' \
-    "A7.16c14 the findings the maintainer approved do not stop the merge; a new safety or acceptance-criteria failure does"
+  COUNT_RULE="$(cat <<'EOF'
+Run `f='{found}'; [ -n "${f##*[!0-9]*}" ] && [ '{failures}' -ge "$f" ] || echo new-findings` with `{failures}` the row's (`null` is 0) and `{found}` the `failures` the pass reported: its output is the refusal; any other unresolved finding writes no ask: the answer is the decision.
+EOF
+)"
+  hasflat "$PHASE34" "$COUNT_RULE" \
+    "A7.16c14 the findings the maintainer approved do not stop the merge; more safety or acceptance-criteria failures than the ask named do, by a shipped command (run in A9.8)"
+  hasflat "$PHASE34" '`remaining_issues`, `failures`, `criteria`' "A7.16c14c Step 3.2 takes that count from the review's report"
+  hasflat "$AP/references/prompts/reviewer.md" '- failures: how many of them are in the skill'"'"'s `safety` or `acceptance_criteria` dimension' \
+    "A7.16c14d the reviewer reports the count as a field of its own: the unfixed issues in two named dimensions"
+  PRR="$ROOT/src/skills/issue-pr-review"
+  hasflat "$PRR/SKILL.source.md" '**Dimensions:** `correctness`, `acceptance_criteria`, `traceability`, `maintainability`, `safety`' \
+    "A7.16c14e /issue-pr-review names both dimensions"
+  hasflat "$PRR/references/verification-checks.md" '`security` + `edge_cases` → `safety`' "A7.16c14f and says which findings are the safety dimension"
   hasflat "$PHASE34" 'Follow the non-critical flow above — Step 1'"'"'s follow-up issue when findings remain, the four Step 2a gates (Step 5.1c included), Step 2b'"'"'s guarded merge' \
     "A7.16c14b the answered merge files the follow-up issue and passes all four Step 2a gates, the identity gate included"
   hasflat "$PHASE34" '`{review_cycles}`, `{review_only}`, `{resume}`' "A7.16c15 Step 3.1 binds review_only"
@@ -1470,6 +1481,123 @@ is "$ENTRY_OUT/$ENTRY_RC" "/4" "A9.7b an updated head that cannot be read is no 
 new_repo elsewhere; g checkout -q pr; g commit -q --allow-empty -m "nothing"; g reset -q --hard HEAD~2; g commit -q --allow-empty -m "a PR with no changes"
 APPROVED="$(g rev-parse pr)"; g checkout -q main; entry
 is "$ENTRY_OUT/$ENTRY_RC/$(updated)" "/4/0" "A9.7c a PR whose diff is empty has no patch to compare: nothing is updated"
+
+# ── A9.8: the count check of an answered merge (executable) ────────────────
+# The `ok` bullet's command as shipped, filled with the count the review-only
+# pass reported (`{found}`) and the count the ask named (`{failures}`). It runs
+# under bash and, where it is installed, under zsh: an agent's shell may be
+# either, and zsh's `[` reads an empty operand as 0.
+COUNT="$(sed -n 's/.*Run `\(f=[^`]*|| echo new-findings\)`.*/\1/p' "$PHASE34")"
+[ -n "$COUNT" ] && pass "A9.8 the phase file ships the count check as one command" || fail "A9.8 no shipped command compares the pass's count with the ask's"
+SHELLS=bash; command -v zsh >/dev/null 2>&1 && SHELLS="bash zsh"
+# swap TEXT KEY VALUE — TEXT with every literal KEY replaced by VALUE (no pattern, no escape: awk's index).
+swap() {
+  printf '%s\n' "$1" | K="$2" V="$3" awk 'BEGIN { k = ENVIRON["K"]; v = ENVIRON["V"] }
+    { s = $0; out = ""; while ((i = index(s, k))) { out = out substr(s, 1, i - 1) v; s = substr(s, i + length(k)) } print out s }'
+}
+# counted SHELL FOUND FAILURES [COMMAND] — run the shipped check (or COMMAND) with both counts filled in; prints its stdout.
+counted() { "$1" -c "$(swap "$(swap "${4-$COUNT}" '{failures}' "$3")" '{found}' "$2")" 2>/dev/null || true; }
+# each SHELL FAILURES FOUND... — what the check prints for every FOUND against FAILURES, each followed by `/`.
+each() { local shx="$1" fails="$2" got="" found; shift 2; for found in "$@"; do got="$got$(counted "$shx" "$found" "$fails")/"; done; printf '%s' "$got"; }
+for shx in $SHELLS; do
+  is "$(each "$shx" 1 2 10 100)$(each "$shx" 0 1)$(each "$shx" 9 10)" "$(printf 'new-findings/%.0s' 1 2 3 4 5)" \
+    "A9.8a ($shx) more safety or acceptance-criteria failures than the ask named is the refusal new-findings, compared as numbers"
+  is "$(each "$shx" 1 1 0)$(each "$shx" 0 0)$(each "$shx" 10 9 2)" "/////" "A9.8b ($shx) as many or fewer is no refusal: the answer decided about those"
+  is "$(each "$shx" 5 "" null two -1 1.5 "1 -o 1" "0 " "{found}" '$(echo 0)' '`echo 0`')" "$(printf 'new-findings/%.0s' 1 2 3 4 5 6 7 8 9 10)" \
+    "A9.8c ($shx) a pass that reports no count, or anything but digits, is refused: nothing reads as 0 and nothing in it is run"
+  is "$(counted "$shx" 1 null)/$(counted "$shx" 1 "")/$(counted "$shx" 1 "{failures}")" "new-findings/new-findings/new-findings" \
+    "A9.8d ($shx) a row count that was not filled in never passes a pass that found a failure"
+done
+GUARD='[ -n "${f##*[!0-9]*}" ] && '
+BARE="$(swap "$COUNT" "$GUARD" "")"
+if [ "$BARE" = "$COUNT" ]; then fail "A9.8e the shipped command has no digit guard"
+elif command -v zsh >/dev/null 2>&1; then
+  is "$(counted zsh "" 5 "$BARE")/$(counted zsh "" 5)" "/new-findings" "A9.8e (red without the guard) zsh reads an empty count as 0 and lets it pass; the digit guard refuses it"
+else echo "  ○ A9.8e needs zsh to show the red case: not run on this host"
+fi
+# The chain from the shipped command to the ask, through the real gi-route.py: the answered row's
+# count goes into the command, and what the command prints is the `result` of the record and the
+# `refused` of the one new ask.
+python3 - "$ROUTE" "$TMP" "$COUNT" > "$TMP/chain.txt" <<'PY' || true
+import json, os, subprocess, sys
+
+script, tmp, command = sys.argv[1:4]
+HEAD = "1f2e3d4c5b6a79880123456789abcdef01234567"
+PERM = ["--perm", "octocat=admin"]
+
+
+def run(args, payload):
+    proc = subprocess.run([sys.executable, script, *args], input=json.dumps(payload), capture_output=True, text=True)
+    try:
+        return json.loads(proc.stdout) if proc.returncode == 0 else {"rc": proc.returncode, "err": proc.stderr}
+    except ValueError:
+        return {"rc": proc.returncode, "err": proc.stdout}
+
+
+def check(label, cond, why=""):
+    print(("ok " if cond else "FAIL ") + label + ("" if cond else f" — {why}"))
+
+
+def issue(name, bodies):
+    """Issue #42 with one comment per body, all by the tool's own account, one a day."""
+    comments = [{"author": {"login": "octocat"}, "authorAssociation": "OWNER", "body": body,
+                 "createdAt": f"2026-12-{day:02d}T10:00:00Z"} for day, body in enumerate(bodies, 1)]
+    data = {"number": 42, "title": "Crash on save", "body": "Steps: open, save.",
+            "labels": [{"name": "route:needs-human"}], "comments": comments}
+    path = os.path.join(tmp, name)
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(data, fh)
+    return path, data
+
+
+def ask(path, obj):
+    return run(["--ask", "--login", "octocat", "--issue", path], {"number": 42, "ask": obj})
+
+
+def shipped(found, failures):
+    """The phase file's command, filled as the `ok` bullet says: the row's `null` is 0."""
+    filled = command.replace("{failures}", "0" if failures is None else str(failures)).replace("{found}", str(found))
+    return subprocess.run(["bash", "-c", filled], capture_output=True, text=True).stdout.strip()
+
+
+first = ask(issue("count-0.json", [])[0],
+            {"kind": "review-exhausted", "pr": 87, "head": HEAD, "cycles": 3, "findings": 2, "failures": 1}).get("ask") or ""
+rows = run(["--asks", "--login", "octocat", *PERM], issue("count-1.json", [first, "/idd answer 2"])[1])
+row = (rows.get("asks") or [{}])[0]
+check("A9.8f (fixture) a maintainer answered merge on an ask that named 1 failure: the row carries that count",
+      (row.get("state"), row.get("effect"), row.get("head"), row.get("failures")) == ("answered", "merge", HEAD, 1), str(rows))
+token = shipped(2, row.get("failures"))
+record = run(["--ask-resolve"], {**row, "result": token}).get("comment") or ""
+check("A9.8g the review-only pass reports 2: the shipped command prints the refusal, and the answer is recorded as not merged for it",
+      token == "new-findings"
+      and f"PR #87 was not merged on this answer, which approved commit {HEAD} only: `new-findings`." in record, f"{token!r} {record}")
+thread = [first, "/idd answer 2", record]
+refused = {"kind": "review-exhausted", "pr": 87, "head": HEAD, "failures": 2, "refused": token}
+again = ask(issue("count-2.json", thread)[0], refused)
+check("A9.8h one new ask follows instead of a merge: the refusal in its reason, the new count in its evidence",
+      again.get("ask_reason") == f"review-exhausted-pr-87-{HEAD}-new-findings"
+      and "(`new-findings`); 2 safety or acceptance-criteria failures" in (again.get("ask") or ""), str(again))
+path, data = issue("count-3.json", thread + [again.get("ask") or ""])
+rows = run(["--asks", "--login", "octocat", *PERM], data)
+check("A9.8i no row is left answered, so no run merges that commit on the old answer; the new ask is open and names 2",
+      [(r["state"], r["effect"], r["failures"]) for r in rows.get("asks", [])] == [("resolved", "merge", 1), ("open", None, 2)], str(rows))
+twice = ask(path, refused)
+check("A9.8j and that refusal of that commit is asked about once", twice.get("ask") is None and twice.get("ask_skip") == "asked-before", str(twice))
+merged = run(["--ask-resolve"], dict(row)).get("comment") or ""
+check("A9.8k (control) a pass that reports 1, or 0, prints nothing: there is no refusal to record, and the record of that answer is the merge",
+      (shipped(1, row.get("failures")), shipped(0, row.get("failures"))) == ("", "") and f"PR #87 was merged at commit {HEAD}." in merged, merged)
+check("A9.8l an ask that named no count is compared as 0: any failure the pass reports is new",
+      (shipped(1, None), shipped(0, None)) == ("new-findings", ""), "")
+print("END")
+PY
+while IFS= read -r line; do
+  case "$line" in
+    "ok "*) pass "${line#ok }" ;;
+    "FAIL "*) fail "${line#FAIL }" ;;
+  esac
+done < "$TMP/chain.txt"
+[ "$(tail -n 1 "$TMP/chain.txt")" = "END" ] && [ "$(grep -c '^ok \|^FAIL ' "$TMP/chain.txt" || true)" = 7 ] \
+  && pass "A9.8m the chain ran to its end (7 checks)" || fail "A9.8m the chain stopped early — $(tail -n 3 "$TMP/chain.txt" | tr '\n' ' ')"
 
 # ── A8: built bundles and CI ──────────────────────────────────────────────
 for skill in auto-pilot issue-triage; do

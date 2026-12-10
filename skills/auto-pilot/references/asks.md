@@ -12,7 +12,7 @@ An **ask** is one comment on a blocked issue that puts one decision to a maintai
 
 | The loop needs a person because | `ask` object |
 |---|---|
-| a critical issue's review cycles ran out | `{"kind": "review-exhausted", "pr": {pr_number}, "head": "{head}", "cycles": {review_cycles}, "findings": {remaining issue count}, "failures": {those that are safety or acceptance-criteria failures}, "pre_existing": {pre-existing count}}` — `{head}` is what `gh pr view {pr_number} --json headRefOid --jq .headRefOid` prints after the review |
+| a critical issue's review cycles ran out | `{"kind": "review-exhausted", "pr": {pr_number}, "head": "{head}", "cycles": {review_cycles}, "findings": {remaining issue count}, "failures": {failures}, "pre_existing": {pre-existing count}}` — `{head}` is what `gh pr view {pr_number} --json headRefOid --jq .headRefOid` prints after the review |
 | a `merge` answer was refused | `{"kind": "review-exhausted", "pr": {pr}, "head": "{head}", "failures": {the last review's count, else the row's}, "refused": "{refusal}"}` |
 | the next step on #{N} is an action SKILL.md's *Autonomy Philosophy* reserves for a person | `{"kind": "reserved", "action": "…"}` — `force-push`, `delete-branch`, `repo-settings`, `deploy`, `publish` or `destructive` |
 
