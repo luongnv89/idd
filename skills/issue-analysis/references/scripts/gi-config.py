@@ -61,6 +61,11 @@ flag. `triage.route.questions` is passed to `gi-route.py --enabled` as separate
 words, so it must be a non-empty list of distinct strings that each fullmatch `[a-z]+`,
 else exit 3, in view or not; gi-route.py owns which ids exist and are required.
 
+`resolve.split_at` is an enum too: an accepted value outside XS, S, M, L, XL
+and never is exit 3, in view or not. The off switch is the word `never`
+because YAML 1.1 reads `off` as a boolean, which one loader would hand over as
+`false` and the other as a string.
+
 `resolver.plan_approval` is an enum the type check cannot see: an accepted
 value outside auto and human is exit 3, in view or not. `resolver.claim_label`
 is put on `gh issue edit --add-label/--remove-label` and passed to
@@ -226,6 +231,10 @@ _COMPACTION_MAX = 99
 # words or the config is invalid.
 _MERGE_METHOD = "review.merge_method"
 _MERGE_METHODS = ("squash", "merge", "rebase")
+
+# The size at which /issue-resolver splits an issue instead of resolving it.
+_SPLIT_AT = "resolve.split_at"
+_SPLIT_SIZES = ("XS", "S", "M", "L", "XL", "never")
 
 # The prefix is joined to a route word and substituted into `gh issue edit
 # --add-label` and `gh label create`, so it is shape-checked like an agents
@@ -941,6 +950,14 @@ def merge(
 
     if _MERGE_METHOD in accepted and accepted[_MERGE_METHOD] not in _MERGE_METHODS:
         errors.append(f"{_MERGE_METHOD} — must be one of: " + ", ".join(_MERGE_METHODS))
+
+    # Checked on the raw override, so a YAML boolean (`off`, `no`) gets this
+    # message, which names the off switch, and not the type check's.
+    if _SPLIT_AT in overrides and overrides[_SPLIT_AT] not in _SPLIT_SIZES:
+        errors = [error for error in errors if not error.startswith(f"{_SPLIT_AT} — ")]
+        errors.append(
+            f"{_SPLIT_AT} — must be one of: " + ", ".join(_SPLIT_SIZES) + " (never turns the split off)"
+        )
 
     if _ROUTE_PREFIX in accepted:
         prefix = accepted[_ROUTE_PREFIX]

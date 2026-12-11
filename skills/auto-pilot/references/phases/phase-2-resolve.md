@@ -283,7 +283,8 @@ skip list and continue: it never feeds the failure streak, quarantine or
 ```
 
 For `large_scope` or `max_commits_exceeded`, append
-`— split #{issue_number} into smaller issues`.
+`— split #{issue_number} into smaller issues`. The resolver's split check ends
+the same way: `split` (append `— sub-issues {children}`) or `blocked_by_dependency`.
 
 **On failure:**
 

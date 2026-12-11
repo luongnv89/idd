@@ -3,7 +3,7 @@
   "skills": {
     "auto-pilot": {
       "always_read": {
-        "budget": 49208,
+        "budget": 50200,
         "files": [
           "references/preflight.md",
           "references/run-log.md",
@@ -11,10 +11,10 @@
           "references/step-reports.md",
           "references/summary-format.md"
         ],
-        "measured": 49203
+        "measured": 49371
       },
       "budget": 467570,
-      "measured": 467558,
+      "measured": 467457,
       "skill_md": {
         "budget": 28644,
         "measured": 28628
@@ -26,8 +26,8 @@
         "files": [],
         "measured": 0
       },
-      "budget": 130455,
-      "measured": 129918,
+      "budget": 131416,
+      "measured": 130392,
       "skill_md": {
         "budget": 25315,
         "measured": 25168
@@ -71,7 +71,7 @@
     },
     "issue-pr-review": {
       "always_read": {
-        "budget": 128689,
+        "budget": 130115,
         "files": [
           "references/prepass-tests-ci-mechanics.md",
           "references/progress-record-mechanics.md",
@@ -79,13 +79,13 @@
           "references/review-loop-mechanics.md",
           "references/verification-checks.md"
         ],
-        "measured": 128689
+        "measured": 129091
       },
-      "budget": 351747,
-      "measured": 351265,
+      "budget": 356843,
+      "measured": 355819,
       "skill_md": {
-        "budget": 33956,
-        "measured": 33956
+        "budget": 35920,
+        "measured": 34896
       }
     },
     "issue-resolver": {
@@ -98,11 +98,11 @@
         ],
         "measured": 11634
       },
-      "budget": 484178,
-      "measured": 483920,
+      "budget": 493260,
+      "measured": 493008,
       "skill_md": {
-        "budget": 35393,
-        "measured": 35393
+        "budget": 37366,
+        "measured": 36342
       }
     },
     "issue-triage": {
