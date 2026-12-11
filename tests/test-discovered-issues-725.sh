@@ -240,6 +240,18 @@ check("D2.18 a title claims its issue before another finding's location can", rc
 rc, out, _, _ = run(["discovered", "--source", "87"], listed, {"findings": [BUG, dict(BUG, title="reject an empty header in the parser"), OTHER]})
 check("D2.19 a finding listed twice is still filed once on a re-run", rc == 0 and out["create"] == [] and len(out["existing"]) == 2
       and out["waived"][0]["reason"] == "listed twice in this run", str(out))
+ELSEWHERE = dict(BUG, location="src/router.py:7", observation="route() indexes header[0] without checking its length")
+rc, first_run, _, err = run(["discovered", "--source", "87"], EMPTY, {"findings": [ELSEWHERE]})
+routed = {"existing": {"fetched": True, "issues": [{"number": 301, "title": BUG["title"], "body": first_run["create"][0]["body"], "state": "open"}]}}
+for label, request in (("listed first", [BUG, ELSEWHERE]), ("listed second", [ELSEWHERE, BUG])):
+    rc, out, _, err = run(["discovered", "--source", "87"], routed, {"findings": request})
+    check(f"D2.20 one title at two locations, the unfiled one {label}: the filed one keeps its issue and only the other is created",
+          rc == 0 and len(out["create"]) == 1 and "> Location: `src/parser.py:42`" in out["create"][0]["body"]
+          and "src/router.py:7" not in out["create"][0]["body"] and [e["number"] for e in out["existing"]] == [301], f"rc={rc} {err} {out}")
+rc, out, _, err = run(["discovered", "--source", "87"], {"existing": {"fetched": True, "issues": both[:1]}}, {"findings": [OTHER]})
+check("D2.21 a lone new finding at a place that has an issue is reported as already filed, with that issue's number",
+      rc == 0 and out["create"] == [] and out["existing"][0]["number"] == 201
+      and out["existing"][0]["report"] == "○ already filed #201 — Log the header that was refused", f"rc={rc} {err} {out}")
 pages = [{"existing": {"fetched": True, "issues": filed[:1]}}, {"existing": {"fetched": True, "issues": filed[1:]}}]
 rc, out, _, _ = run(["discovered", "--source", "87"], *pages, {"findings": [BUG, NOTE]})
 check("D2.11 every page of the listing counts", rc == 0 and out["create"] == [] and len(out["existing"]) == 2, str(out))

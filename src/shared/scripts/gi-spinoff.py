@@ -41,14 +41,14 @@ discovered — request
                  "file": true | false, "reason": "<why not filed>"}]}
 
   A finding is already filed when an issue in the listing carries a
-  `Discovered in` marker, is open or names this same N, and has the finding's
-  exact title (case and spacing aside) or, failing that, its location in its
-  Reporter Context. One issue answers for one finding of a request, titles
-  first: a re-run creates nothing, reworded or not, while a second finding at
-  a place that already has an issue is a finding of its own and is filed.
-  Two findings of one request are the same finding only with the same title
-  and the same location (or none): that one is filed once, and two titles at
-  one location are two issues.
+  `Discovered in` marker, is open or names this same N, and has its exact
+  title (case and spacing aside) or its location in its Reporter Context. One
+  issue answers for one finding of a request, matched by title and location,
+  then by title, then by location: a re-run creates nothing, reworded or not,
+  and two findings at one place in a request get an issue each. A lone new
+  finding at a place that has an issue cannot be told from a reworded re-run:
+  it is reported `already filed #N`, naming the issue it was folded into. In
+  a request, the same title at the same location (or none) is one finding.
   A confidence that is absent or not `high` / `medium` renders `(needs review)`:
   no Type, criterion or Metadata value is ever rendered unmarked.
   `description`, the type fields and the criteria state intent (SPEC §1.2): a
@@ -440,16 +440,16 @@ def discovered(request: dict, listing: list[dict] | None, source: int) -> dict:
             filed.append((row, title_key(row["title"]), locations))
 
     # One finding per (title, location); the first of each asks the listing. A filed issue answers for one
-    # finding only, and every title is matched before any location, so two findings at one place never
-    # share an issue and a reworded re-run still finds the issue of each.
+    # finding only. Title and location together are matched first, then titles, then locations, so one
+    # title at two places finds the issue of each and a reworded re-run still finds an issue per finding.
     keys = [(title_key(f["title"]), f["location"]) for f in findings]
     asking = [i for i, f in enumerate(findings) if "reason" not in f and keys.index(keys[i]) == i]
     matched: dict[int, dict] = {}
     answered: set[int] = set()
-    for by_title in (True, False):
+    for by_title, by_place in ((True, True), (True, False), (False, True)):
         for i in asking:
             for j, (row, key, locations) in enumerate(filed):
-                same = key == keys[i][0] if by_title else keys[i][1] is not None and keys[i][1] in locations
+                same = (not by_title or key == keys[i][0]) and (not by_place or keys[i][1] in locations)
                 if same and i not in matched and j not in answered:
                     matched[i] = row
                     answered.add(j)
