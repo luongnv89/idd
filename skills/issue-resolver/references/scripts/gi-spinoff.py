@@ -50,14 +50,14 @@ discovered — request
 split gate — request
   {"body": "<body as first fetched>", "split_at": "S".."XL" | "never",
    "normalized_this_run": false,
-   "children": [{"number": 12, "state": "open"}]}        states of ## Children
+   "children": [{"number": 12, "state": "open"}]}        the children's states
 
-  `blocked`: the body lists children and one is not closed (a child with no
-  state given counts as open). `split`: the body was already normalized, its
-  `**Effort:**` band is at or above `split_at` and is not `(needs review)`, and
-  it is neither a sub-issue (`Part of #N`) nor already split. Otherwise `skip`,
-  with a `line` to print when the band alone met the size. `XS` is no split
-  size: every issue is at least that large and no sub-issue can be smaller.
+  `blocked`: the body lists children (`## Children` checkboxes, or the `- #N`
+  lines of a /plan-to-issues plan map) and one is not closed; no state given
+  counts as open. `split`: the body was already normalized, its `**Effort:**`
+  band is at or above `split_at` and not `(needs review)`, and it is neither a
+  sub-issue (`Part of #N`) nor already split: no children, no plan map.
+  Otherwise `skip`, with a `line` to print when the band alone met the size.
 
 split plan — a sub-issue title lands on the parent's `## Children` line, so a
   title the dependency parser (gi-deps.py) would read a dependency from, or one
@@ -90,6 +90,8 @@ NORMALIZED_RE = re.compile(r"<!--\s*(?:gitissue|idd):normalized\s+v\d+\s*-->")
 SECTION_RE = re.compile(r"^## +(.+?)\s*$")
 CHECKBOX_RE = re.compile(r"^\s*[-*] \[[ xX]\] \S")
 CHILD_ITEM_RE = re.compile(r"^\s*[-*] \[[ xX]\] #(\d{1,18})\b")
+PLAN_MAP_RE = re.compile(r"(?ms)^<!-- plan-dashboard:start -->\r?$(.*)")
+PLAN_CHILD_RE = re.compile(r"(?m)^- #(\d{1,18})\b")
 CONFIDENCE_RE = re.compile(r"\((?:high|medium) confidence\)|\(needs review\)")
 # The marker grammar of the dependency parser (gi-deps.py): a marker word, then
 # every bare local #N on that line; owner/repo#N is another repository's issue.
@@ -186,9 +188,8 @@ def _line(obj: dict, key: str, where: str) -> str:
 
 
 def _no_marker(value: str, key: str, where: str) -> None:
-    """Refuse text a marker reader would take a reference from: a Depends on /
-    Blocked by or Discovered in line with a local #N (the grammar of
-    gi-deps.py), or a Part of #N."""
+    """Refuse text a marker reader would take a reference from: a Depends on / Blocked by or
+    Discovered in line with a local #N (the grammar of gi-deps.py), or a Part of #N."""
     for line in value.splitlines():
         local = CROSS_REPO_TOKEN_RE.sub(" ", line)
         if PART_OF_RE.search(line) or (
@@ -214,8 +215,6 @@ def _prose(obj: dict, key: str, where: str) -> str:
 
 
 def _child_title(child: dict, where: str) -> str:
-    """A sub-issue title. It is written on the parent's `## Children` line, so
-    it must not read as a marker there."""
     title = _line(child, "title", where)
     _no_marker(title, "title", where)
     return title
@@ -257,8 +256,7 @@ def render_body(
 
 
 def read_request() -> tuple[dict, list[dict] | None]:
-    """Every JSON object on stdin, merged, and the `existing` listing (None when
-    no object carried one)."""
+    """Every JSON object on stdin, merged, and the `existing` listing (None when no object carried one)."""
     try:
         buffer = getattr(sys.stdin, "buffer", None)
         raw = buffer.read() if buffer is not None else sys.stdin.read().encode()
@@ -476,7 +474,9 @@ def split_gate(request: dict) -> dict:
 
     effort = EFFORT_RE.search(section(body, "Metadata") or "")
     band = effort.group(1) if effort else None
-    children = checklist_children(body)
+    plan = PLAN_MAP_RE.search(body)
+    mapped = PLAN_CHILD_RE.findall(plan.group(1).rsplit("<!-- plan-dashboard:end -->", 1)[0]) if plan else []
+    children = list(dict.fromkeys(checklist_children(body) + [int(n) for n in mapped]))
     open_children = [n for n in children if n not in closed]
     result = {"verdict": "skip", "band": band, "line": "", "children": children, "open_children": open_children}
     big = split_at != NEVER and band is not None and SIZES.index(band) >= SIZES.index(split_at)
@@ -490,7 +490,7 @@ def split_gate(request: dict) -> dict:
     if open_children:
         result.update(verdict="blocked", reason="children_open")
         return result
-    if children:
+    if children or plan:
         return skip("already_split", "already split")
     if not big:
         return skip("below_size" if band else "no_band")

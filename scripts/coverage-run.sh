@@ -405,6 +405,7 @@ printf '{"findings":[%s]}' "$SPIN_FINDING" | run "$SCRIPTS/gi-spinoff.py" discov
 printf '{"existing":{"fetched":false,"issues":[]}} {"findings":[]}' | run "$SCRIPTS/gi-spinoff.py" discovered --source 87
 printf '{"body":"%s","split_at":"XL","normalized_this_run":false}' "$SPIN_PARENT" | run "$SCRIPTS/gi-spinoff.py" split gate
 printf '{"body":"%s","split_at":"XL","normalized_this_run":false,"children":[{"number":8,"state":"closed"}]}' "$SPIN_BOUND" | run "$SCRIPTS/gi-spinoff.py" split gate
+printf '{"body":"%s\\n<!-- plan-dashboard:start -->\\n- #8 Part one\\n<!-- plan-dashboard:end -->\\n","split_at":"XL","normalized_this_run":false}' "$SPIN_PARENT" | run "$SCRIPTS/gi-spinoff.py" split gate
 printf '{"body":"%s","split_at":"off","normalized_this_run":false}' "$SPIN_PARENT" | run "$SCRIPTS/gi-spinoff.py" split gate
 printf '%s {"parent":{"body":"%s","labels":["feature"]},"split_at":"XL","children":%s}' "$SPIN_LISTING" "$SPIN_PARENT" "$SPIN_CHILDREN" | \
   run "$SCRIPTS/gi-spinoff.py" split plan --parent 7

@@ -181,6 +181,42 @@
       "stdout": "{\"number\": 812, \"state\": \"OPEN\"}\n",
       "stderr": "",
       "exit": 0
+    },
+    {
+      "argv": [
+        "issue",
+        "view",
+        "727",
+        "--json",
+        "number,title,body,labels,assignees,state,comments,updatedAt"
+      ],
+      "stdout": "{\"number\": 727, \"title\": \"Epic: track work found along the way\", \"body\": \"<!-- idd:normalized v1 -->\\n## Type\\nFeature\\n\\n## Description\\nA plan's tracking epic, filed by /plan-to-issues.\\n\\nProposed:\\n- /issue-resolver and /issue-pr-review file each out-of-scope finding they decide not to fix as its own conforming issue.\\n- An issue sized XL (or above a configured size) is split into sub-issues before resolving.\\n\\n> **Reporter Context**\\n> \\\"File all 4 now, then work on idea 1 first\\\"\\n\\n## Acceptance Criteria\\n- [ ] A finding the resolver or reviewer leaves unfixed is filed once as a conforming issue\\n- [ ] Waived review notes are filed or listed with the reason (medium confidence)\\n- [ ] An issue at or above the configured size is split into sub-issues before resolving\\n\\n## Constraints\\n- **Invariant:** Splitting never changes the parent's acceptance criteria.\\n\\n## Metadata\\n**Priority:** P2 (medium confidence)\\n**Effort:** XL (medium confidence)\\n**Labels:** feature\\n\\n<!-- plan-to-issues:plan=docs/plans/tickets.md -->\\n<!-- plan-dashboard:start -->\\n\\n## Plan\\n\\n**Plan:** `docs/plans/tickets.md`\\n\\nOpen/closed status is live in the **Sub-issues** panel above — this map is static and is rewritten only when issues are filed.\\n\\n| Phase | Milestone | Tasks |\\n|---|---|---|\\n| P0 Tickets | M0 — findings and splits are tracked | 2 |\\n\\n### P0 — Tickets\\n\\n**Goal:** work found along the way is tracked · **Milestone M0:** findings and splits are tracked\\n\\n- #821 — 0.1 File unfixed findings\\n- #822 — 0.2 Split oversized issues  ·  depends on #821\\n\\n**Critical path:** #821 → #822\\n\\n<sub>Plan map rendered 2026-12-07 by `/plan-to-issues` — re-render after filing more issues with `/plan-to-issues sync 727`</sub>\\n<!-- plan-dashboard:end -->\\n\", \"labels\": [{\"name\": \"feature\"}, {\"name\": \"epic\"}], \"assignees\": [], \"state\": \"OPEN\", \"comments\": [], \"updatedAt\": \"2026-12-07T16:50:17Z\"}\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "issue",
+        "view",
+        "821",
+        "--json",
+        "number,state"
+      ],
+      "stdout": "{\"number\": 821, \"state\": \"CLOSED\"}\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "issue",
+        "view",
+        "822",
+        "--json",
+        "number,state"
+      ],
+      "stdout": "{\"number\": 822, \"state\": \"OPEN\"}\n",
+      "stderr": "",
+      "exit": 0
     }
   ]
 }

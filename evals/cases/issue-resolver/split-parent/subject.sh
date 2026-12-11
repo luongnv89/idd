@@ -10,6 +10,9 @@
 #     split, with no branch and no PR.
 #   #726, split by an earlier run, one sub-issue still open: the gate answers
 #     blocked; nothing is created and nothing is edited.
+#   #727, a /plan-to-issues epic sized XL: no Children checklist, its
+#     sub-issues listed in the plan map, one still open: the gate answers
+#     blocked; the epic is not split a second time.
 #
 # Every gh reply is a cassette; a call the cassette does not hold exits 1.
 set -euo pipefail
@@ -134,7 +137,7 @@ def split_check(number):
     return {"skipped_reason": "split", "children": bound["children"]}
 
 
-for number in (725, 726):
+for number in (725, 726, 727):
     outcome = split_check(number)
     if outcome is None:
         touch(f"resolved-as-one-{number}.txt")

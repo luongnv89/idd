@@ -1,10 +1,8 @@
 # Split a large issue
 
-Read at *0d*'s split check.
-
 ## Check
 
-When 0a's body has a `## Children` checklist, read each child's state (`gh issue view {n} --json number,state`; leave out a failed read). Pipe `{"body": <0a's body, before 0d>, "split_at": <resolve.split_at>, "normalized_this_run": <true when 0d rewrote the body>, "children": [{"number", "state"}]}` to `python3 shared/scripts/gi-spinoff.py split gate` and read `verdict`:
+When 0a's body has a `## Children` checklist or a `/plan-to-issues` plan map, read each child's state (`gh issue view {n} --json number,state`; leave out a failed read). Pipe `{"body": <0a's body, before 0d>, "split_at": <resolve.split_at>, "normalized_this_run": <true when 0d rewrote the body>, "children": [{"number", "state"}]}` to `python3 shared/scripts/gi-spinoff.py split gate` and read `verdict`:
 
 - **`skip`** — print `line` unless empty; continue at *0e*.
 - **`blocked`** — `open_children` are not closed. Stop: `BLOCKED — #{N} waits for #{a}, #{b}`, `status: failure`, `skipped_reason: blocked_by_dependency`.

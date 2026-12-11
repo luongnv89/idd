@@ -14,7 +14,9 @@
 #       read is exit 4 with nothing rendered;
 #   D4  provenance, not order: gi-deps.py reads no dependency from a body;
 #   G   split gate: split, skip and blocked, from the body, resolve.split_at,
-#       the normalized-this-run flag and the children's states;
+#       the normalized-this-run flag and the children's states; a
+#       /plan-to-issues epic is never split again — its plan map's children
+#       block it while one is open, and it is already split with or without them;
 #   P   split plan / bind / verify: every parent criterion is claimed, child
 #       bodies end with Part of #N, the parent gains Children and Depends on
 #       with its acceptance criteria byte for byte, a re-run creates nothing,
@@ -290,6 +292,65 @@ check("G17 the XS refusal names the sizes that are accepted", rc == 3 and "`spli
 rc, out, _, err = gate(parent("S"), "S")
 check("G18 S is the smallest split size", rc == 0 and out["verdict"] == "split", f"rc={rc} {err} {out}")
 
+# A /plan-to-issues epic: no `## Children` checklist (the plan map replaces it),
+# its children bound by `Part of #epic` and listed between the map sentinels.
+# The body is the shape /plan-to-issues writes: binding marker, sentinel pair,
+# phase table, one `- #N — task` line per child, critical path, footer.
+START, END = "<!-- plan-dashboard:start -->", "<!-- plan-dashboard:end -->"
+PLAN_MAP = (
+    "\n## Plan\n\n**Plan:** `docs/plans/big.md`\n\n"
+    "Open/closed status is live in the **Sub-issues** panel above — this map is static.\n\n"
+    "| Phase | Milestone | Tasks |\n|---|---|---|\n| P0 First | M0 — #900 lands | 2 |\n| P1 Second | M1 — done | 1 |\n\n"
+    "### P0 — First\n\n**Goal:** the base · **Milestone M0:** it holds\n\n"
+    "- #301 — 0.1 Lay the base\n- #302 — 0.2 Build on it  ·  depends on #301\n\n"
+    "### P1 — Second\n\n- #303 — 1.1 Finish  ·  ⚠ unknown dep 0.9\n\n**Critical path:** #301 → #302 → #303\n\n"
+    "<sub>Plan map rendered 2026-11-21 by `/plan-to-issues` — re-render with `/plan-to-issues sync 300`</sub>\n"
+)
+
+
+def epic(plan_map=PLAN_MAP, end=END, effort="XL (medium confidence)"):
+    return parent(effort, f"\n<!-- plan-to-issues:plan=docs/plans/big.md -->\n{START}\n{plan_map}{end}\n", labels="feature, epic")
+
+
+def states(**by_number):
+    return [{"number": int(n[1:]), "state": s} for n, s in by_number.items()]
+
+
+rc, out, _, err = gate(parent("XL (medium confidence)", labels="feature, epic"))
+check("G19 the same body without a plan map is split — the map alone decides the cases below", rc == 0 and out["verdict"] == "split", f"rc={rc} {err} {out}")
+rc, out, _, err = gate(epic())
+check("G20 an XL epic whose children's states were not read is blocked, never split",
+      rc == 0 and out["verdict"] == "blocked" and out["reason"] == "children_open" and out["children"] == out["open_children"] == [301, 302, 303],
+      f"rc={rc} {err} {out}")
+rc, out, _, err = gate(epic(), children=states(n301="CLOSED", n302="OPEN", n303="CLOSED"))
+check("G21 an epic with one open child is blocked and names it", rc == 0 and out["verdict"] == "blocked" and out["open_children"] == [302], f"rc={rc} {err} {out}")
+rc, out, _, err = gate(epic(), children=states(n301="CLOSED", n302="closed", n303="CLOSED"))
+check("G22 an epic whose children are all closed is already split",
+      rc == 0 and out["verdict"] == "skip" and out["reason"] == "already_split" and out["line"] == "○ Split: skipped (already split)"
+      and out["children"] == [301, 302, 303], f"rc={rc} {err} {out}")
+rc, out, _, err = gate(epic(plan_map=""))
+check("G23 an epic whose map is still empty is already split, never split again",
+      rc == 0 and out["verdict"] == "skip" and out["reason"] == "already_split" and out["children"] == [], f"rc={rc} {err} {out}")
+rc, out, _, err = gate(epic(end=""))
+check("G24 a map with no closing sentinel still lists its children", rc == 0 and out["verdict"] == "blocked" and out["children"] == [301, 302, 303], f"rc={rc} {err} {out}")
+rc, out, _, err = gate(epic().replace("\n", "\r\n"), children=states(n301="CLOSED", n302="CLOSED", n303="CLOSED"))
+check("G25 an epic body with CRLF line endings is read the same", rc == 0 and out["reason"] == "already_split" and out["children"] == [301, 302, 303], f"rc={rc} {err} {out}")
+rc, out, _, err = gate(epic() + "\n- #999 — a later note\n", children=states(n301="CLOSED", n302="CLOSED", n303="CLOSED"))
+check("G26 a list line after the closing sentinel is no child", rc == 0 and out["verdict"] == "skip" and out["children"] == [301, 302, 303], f"rc={rc} {err} {out}")
+rc, out, _, err = gate(epic(effort="M"))
+check("G27 an epic below the split size waits for its children too", rc == 0 and out["verdict"] == "blocked", f"rc={rc} {err} {out}")
+rc, out, _, err = gate(epic(), "never")
+check("G28 never turns the check off for an epic", rc == 0 and out["verdict"] == "skip" and out["reason"] == "never", f"rc={rc} {err} {out}")
+both = epic().replace("\n<!-- plan-to-issues:plan=", CHILDREN + "\n<!-- plan-to-issues:plan=")
+rc, out, _, err = gate(both, children=states(n201="CLOSED", n202="CLOSED", n301="CLOSED", n302="CLOSED"))
+check("G29 a checklist and a plan map are one list of children", rc == 0 and out["verdict"] == "blocked" and out["children"] == [201, 202, 301, 302, 303]
+      and out["open_children"] == [303], f"rc={rc} {err} {out}")
+for label, body in (
+        ("names the sentinel inside a sentence", parent("XL").replace("split what is too big.", f"split what is too big, see {START} for the map.\n- #301 — 0.1 Lay the base")),
+        ("lists issues outside any map", parent("XL").replace("split what is too big.", "split what is too big.\n\n- #301 — related\n- #302 — related"))):
+    rc, out, _, err = gate(body)
+    check(f"G30 a plain issue that {label} is no epic and is still split", rc == 0 and out["verdict"] == "split" and out["children"] == [], f"rc={rc} {err} {out}")
+
 # ── P: split plan, bind, verify ────────────────────────────────────────────
 PARENT = parent("XL")
 KIDS = [
@@ -364,6 +425,10 @@ rc, gated, _, _ = gate(after, children=[{"number": 801, "state": "open"}, {"numb
 check("P20 the bound parent is blocked while its children are open", rc == 0 and gated["verdict"] == "blocked" and gated["open_children"] == [801, 802], str(gated))
 rc, _, stdout, err = run(["split", "bind"], {"body": "no criteria", "children": numbered})
 check("P21 binding a body with no acceptance criteria is exit 3", rc == 3 and stdout == "", f"rc={rc} {err}")
+last = "## Children\n\n- [ ] #801 — File unfixed findings as issues\n\n## Acceptance Criteria\n- [ ] A finding left unfixed is filed once\n"
+rc, _, stdout, err = run(["split", "bind"], {"body": last, "children": numbered[:1]})
+check("P33 a binding whose Depends on line would land inside the acceptance criteria is exit 4 and renders no body",
+      rc == 4 and stdout == "" and "would change the parent's acceptance criteria" in err, f"rc={rc} {err}")
 for label, saved in (("an empty saved body", ""), ("a saved body that was not read", None)):
     rc, _, stdout, err = run(["split", "bind"], {"body": saved, "children": numbered})
     check(f"P26 binding {label} is exit 3 and renders no body to write", rc == 3 and stdout == "" and "Traceback" not in err, f"rc={rc} {err}")

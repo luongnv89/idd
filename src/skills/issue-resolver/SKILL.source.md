@@ -216,7 +216,7 @@ If `issue.auto_normalize` is true and the body lacks a `<!-- idd:normalized v1 -
    3. Run `gh issue edit`, then `python3 shared/scripts/gi-issue.py {N} --invalidate`, then re-fetch.
    4. On any failure, **warn** and continue with the original body (`references/error-messages.md` → *Auto-normalization failed*).
 
-**Split check (every run).** Unless `resolve.split_at` is `never`, run *Check* in `references/split.md` before *0e*. `shared/scripts/gi-spinoff.py split gate` answers `split` (an asserted `Effort` at or above that size: cut the issue into `Part of #N` sub-issues), `blocked` (its `## Children` are still open) or `skip`. `split` and `blocked` end the run `BLOCKED` before a branch, worktree or claim exists; no mode prompts.
+**Split check (every run).** Unless `resolve.split_at` is `never`, run *Check* in `references/split.md` before *0e*. `shared/scripts/gi-spinoff.py split gate` answers `split` (an asserted `Effort` at or above that size: cut the issue into `Part of #N` sub-issues), `blocked` (its sub-issues are still open) or `skip`. `split` and `blocked` end the run `BLOCKED` before a branch, worktree or claim exists; no mode prompts.
 
 ### 0e — Workspace (interactive only)
 

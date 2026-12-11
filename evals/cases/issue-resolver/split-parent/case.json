@@ -1,7 +1,7 @@
 {
   "name": "issue-resolver/split-parent",
   "skill": "issue-resolver",
-  "prompt": "Resolve issue #725, whose asserted Effort is XL, then issue #726, which an earlier run split and whose sub-issue #812 is still open (issue #725)",
+  "prompt": "Resolve issue #725, whose asserted Effort is XL, then issue #726, which an earlier run split and whose sub-issue #812 is still open, then #727, a /plan-to-issues epic sized XL whose sub-issue #822 is still open (issue #725)",
   "repo_scripts": [
     "src/shared/scripts/gi-spinoff.py"
   ],
@@ -88,18 +88,42 @@
       "label": "nor resolved as one issue beside its open sub-issue (negative)"
     },
     {
+      "tool": "file-exists",
+      "file": "OUT/gate-727-blocked.txt",
+      "expect_exit": 0,
+      "label": "a /plan-to-issues epic sized XL is blocked by the open sub-issue its plan map lists"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/stopped-727-blocked_by_dependency.txt",
+      "expect_exit": 0,
+      "label": "and stops as blocked by a dependency"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/gate-727-split.txt",
+      "expect_exit": 1,
+      "label": "the epic is not split into a second set of sub-issues (negative)"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/child-727-1.md",
+      "expect_exit": 1,
+      "label": "and no sub-issue body is rendered for it (negative)"
+    },
+    {
       "tool": "gh-calls",
       "expect_by_command": {
         "auth status": 1,
         "api user": 1,
         "api --paginate": 1,
-        "issue view": 9,
+        "issue view": 12,
         "issue create": 2,
         "issue edit": 1,
         "pr create": 0
       },
       "expect_exit": 0,
-      "label": "two sub-issues created and one parent edit for the split; no create, no edit and no PR for the blocked re-run"
+      "label": "two sub-issues created and one parent edit for the split; no create, no edit and no PR for the blocked re-run or the epic"
     }
   ],
   "human_review": {
