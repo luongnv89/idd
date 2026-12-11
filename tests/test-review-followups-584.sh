@@ -15,8 +15,8 @@
 #   T6  issue-analysis hands its synthesizer the numbered criteria;
 #   T7  the built skills carry the changes, and the CI step exists;
 #   T8  a real problem on untouched lines is reported as pre-existing, capped,
-#       listed and routed to a follow-up, and never blocks or takes a fix
-#       cycle, nor files a duplicate follow-up (issue #666).
+#       listed and filed by the reviewer as a discovered issue, and never
+#       blocks or takes a fix cycle, nor is filed twice (issues #666, #725).
 #
 # Usage: bash tests/test-review-followups-584.sh
 # Returns: exit 0 if all checks pass, exit 1 on failure
@@ -167,16 +167,17 @@ strict="$(awk '/^### Summary — Strict-pass blockers/{on=1;next} on&&/^##/{exit
 remaining="$(awk '/^  Remaining \(grouped by axis\):/{on=1;next} on&&/^  ┄/{exit} on' "$RT")"
 [ -n "$remaining" ] && ! grep -qiF 'pre-existing' <<<"$remaining" \
   && pass "T8.17: Remaining never lists pre-existing findings" || fail "T8.17: Remaining is missing or lists pre-existing findings"
-hasflat "$RT" 'It is never part of Remaining or the strict blockers, and this skill writes nothing to GitHub for it.' \
-  "T8.18: standalone review reports pre_existing and writes nothing to GitHub for it"
+hasflat "$RT" 'It is never part of Remaining or the strict blockers. Print the `Discovered issues:` block only when Step 7 listed a finding (`references/discovered-issues.md`, *Report*). Every finding it listed appears there once: filed, already filed, or not filed with its reason.' \
+  "T8.18: a review reports pre_existing outside Remaining and lists what it filed for it"
+lacks "$RT" 'writes nothing to GitHub for it' "T8.18: the review no longer claims to write nothing for a pre-existing finding"
 has "$AP/prompts/reviewer.md" "- pre_existing: the final review cycle's pre-existing findings, one" "T8.19: the auto-pilot reviewer reports pre_existing"
-hasflat "$AP/phases/phase-3-4-review.md" '`pre_existing` (missing reads `[]`). `pre_existing` feeds only the follow-up issue and the critical-issue ask: it never changes the verdict, the merge decision or the critical-label path.' \
-  "T8.20: Step 3.2 extracts pre_existing and it never changes the verdict or merge"
-has "$AP/phases/phase-3-4-review.md" '`### Pre-existing (not caused by this PR)` heading over one bullet per entry' "T8.21: the follow-up body gains a Pre-existing section"
-[ "$(grep -cxF '{pre_existing_section}' "$AP/phases/phase-3-4-review.md")" = 1 ] \
-  && pass "T8.22: the NEEDS_FIX follow-up body carries {pre_existing_section}" || fail "T8.22: the NEEDS_FIX follow-up body lacks {pre_existing_section}"
-hasflat "$AP/phases/phase-3-4-review.md" 'When `{pre_existing_section}` is non-empty, first create a follow-up issue with NEEDS_FIX Step 1'"'"'s command, label and body skeleton, titled `Follow-up: pre-existing issues found reviewing #{issue_number}`' \
-  "T8.23: a PASS with pre-existing findings creates the auto-pilot follow-up"
+hasflat "$AP/phases/phase-3-4-review.md" '`pre_existing` feeds only the critical-issue ask: it never changes the verdict, the merge decision or the critical-label path. The reviewer files its own findings (`discovered_issues`); this skill creates no issue for a review.' \
+  "T8.20: Step 3.2 extracts pre_existing, it never changes the verdict or merge, and auto-pilot files nothing for it"
+hasflat "$SRC/issue-pr-review/SKILL.source.md" 'file what the review saw and did not fix, by `references/discovered-issues.md` with `{N}` this PR: the final cycle'"'"'s `pre_existing` (`pre-existing`)' \
+  "T8.21: the review files each pre-existing finding as a discovered issue"
+lacks "$AP/phases/phase-3-4-review.md" '{pre_existing_section}' "T8.22: auto-pilot's follow-up carries no pre-existing section of its own"
+hasflat "$AP/phases/phase-3-4-review.md" 'Omit the `Discovered issues:` line when `discovered_issues` is `[]`.' \
+  "T8.23: a PASS lists the issues the reviewer filed and creates none"
 # Built copies: both review skills bundle the agent, auto-pilot the reviewer prompt.
 for b in issue-pr-review issue-resolver; do
   has "$DIST/$b/references/agents/code-reviewer.md" 'report at most 5 per review, highest confidence first' "T8.24: $b's built code-reviewer carries the pre_existing cap"
@@ -217,9 +218,11 @@ has "$RLM" 'Return the same JSON format as before, with your full current `pre_e
 # The code-reviewer drops an untouched-line problem its rule does not route.
 has "$CR" 'In challenge mode `pre_existing` stays `[]`. Drop any other problem on an untouched line.' \
   "T8.32: the code-reviewer drops an untouched-line problem outside its pre_existing categories"
-# Auto-pilot skips a pre-existing entry an open follow-up already lists, and a failed read keeps all.
-hasflat "$AP/phases/phase-3-4-review.md" '`{pre_existing_section}` drops each `pre_existing` entry whose `{file}:{line}` already appears in an open follow-up'"'"'s body, read once with `gh issue list --label auto-pilot-followup --state open --json number,body --limit 100` (a failed read drops nothing). It is empty when no entry is left;' \
-  "T8.33: the pre-existing section skips entries an open follow-up already lists"
+# A finding already filed is not filed again, and a failed read files nothing
+# (the verdict itself is behavioural: tests/test-discovered-issues-725.sh D2, D3).
+has "$ROOT/src/shared/references/discovered-issues.md" 'The read lists every issue already filed, so a re-run files nothing twice.' \
+  "T8.33: the filing procedure reads the issues already filed first"
+lacks "$AP/phases/phase-3-4-review.md" 'gh issue list --label auto-pilot-followup' "T8.33: auto-pilot keeps no duplicate check of its own"
 
 echo ""
 echo "  Passed: $PASS"

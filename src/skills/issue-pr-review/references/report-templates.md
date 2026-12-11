@@ -113,6 +113,10 @@ report-level finding, non-blocking, outside the soft-pass and strict note count:
   Issues noted:      ○ {note_count} (medium, not blocking)
   Pre-existing:      ○ {n} not caused by this PR (not blocking)
     ● [{category}] {description} ({file}:{line})
+  Discovered issues:
+    ✓ filed #{n} — {title}
+    ○ already filed #{n} — {title}
+    ○ not filed — {title} ({reason})
   ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
   Evidence:          settings origin/{base} @ {base_sha7}; tests {count} passed @ {sha7}; CI {ci_status}; {class} change ({paths})
   Uncertainty:       {inherited/skipped/model-judged items, or "none"}
@@ -128,8 +132,11 @@ summary below instead whenever a note or partial remains.
 
 Print the `Pre-existing:` row, one line per finding, only when the final review
 cycle's `pre_existing` is non-empty (`references/review-loop-mechanics.md`,
-*Pre-existing findings*). It is never part of Remaining or the strict blockers,
-and this skill writes nothing to GitHub for it.
+*Pre-existing findings*). It is never part of Remaining or the strict blockers.
+
+Print the `Discovered issues:` block only when Step 7 listed a finding
+(`references/discovered-issues.md`, *Report*). Every finding it listed appears
+there once: filed, already filed, or not filed with its reason.
 
 When Step 4 was skipped under `qa_handoff = trusted`, its `Result: PARTIAL` is
 carried here rather than dropped — the `Tests:` line reports the skip and the
@@ -160,6 +167,8 @@ commit it is inherited from, never `✓ pass`:
   Issues fixed:      ✓ {total_fixed} total across {max} cycles
   Pre-existing:      ○ {n} not caused by this PR (not blocking)
     ● [{category}] {description} ({file}:{line})
+  Discovered issues:
+    ✓ filed #{n} — {title}
 
   Remaining (grouped by axis):
     Spec axis:

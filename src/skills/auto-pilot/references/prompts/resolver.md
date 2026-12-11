@@ -86,6 +86,7 @@ When done, report back ONLY these fields:
 - rules_hit: your run-log rules_hit (see docs/run-log-schema.md): [] when QA ran with none; omit when QA never ran
 - failure_step: which step failed (if status is failure)
 - failure_reason: short error description (if status is failure)
-- skipped_reason: the gate whose default No stopped the run (if status is failure because an auto-mode gate declined, e.g. blocked_label, needs_clarification, empty_body, large_scope, max_commits_exceeded)
+- skipped_reason: the gate whose default No stopped the run (if status is failure because an auto-mode gate declined, e.g. blocked_label, needs_clarification, empty_body, large_scope, max_commits_exceeded), or split / blocked_by_dependency when the split check ended it
+- children: the sub-issue numbers (if skipped_reason is split)
 - resolution_details: explanation (if status is already_resolved)
 ```
