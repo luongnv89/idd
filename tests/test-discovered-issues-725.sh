@@ -1,0 +1,488 @@
+#!/usr/bin/env bash
+# test-discovered-issues-725.sh — findings a run leaves unfixed are filed as
+# Discovered-in issues, and an oversized issue is split into sub-issues before
+# it is resolved (issue #725).
+#
+#   D1  gi-spinoff.py discovered (behavioural): every finding gets one verdict —
+#       create, already filed or waived; a rendered body passes idd-lint, ends
+#       with the Discovered in #N marker, keeps file:line inside Reporter
+#       Context only and marks every Type, criterion and Metadata value;
+#   D2  de-duplication: the first run's issues fed back create nothing, a closed
+#       issue from another N does not suppress, one finding twice is filed once;
+#   D3  refusals: a waived note without a reason, a real problem left unfiled
+#       and a filed finding without criteria are exit 3; a listing that was not
+#       read is exit 4 with nothing rendered;
+#   D4  provenance, not order: gi-deps.py reads no dependency from a body;
+#   G   split gate: split, skip and blocked, from the body, resolve.split_at,
+#       the normalized-this-run flag and the children's states;
+#   P   split plan / bind / verify: every parent criterion is claimed, child
+#       bodies end with Part of #N, the parent gains Children and Depends on
+#       with its acceptance criteria byte for byte, a re-run creates nothing,
+#       and verify answers mismatch for a tampered body;
+#   C   resolve.split_at: never and XL load the same under both YAML loaders,
+#       off is exit 3 under both;
+#   W   prose pins: SPEC §2.2, the split check before 0e, both report blocks,
+#       /auto-pilot files nothing itself, and CI runs this test.
+#
+# Every tracker reply here is a fixture: nothing reads or writes a real tracker.
+#
+# Usage: bash tests/test-discovered-issues-725.sh
+# Returns: exit 0 if all checks pass, exit 1 on failure
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SPIN="$ROOT/src/shared/scripts/gi-spinoff.py"
+DEPS="$ROOT/src/shared/scripts/gi-deps.py"
+CONFIG="$ROOT/src/shared/scripts/gi-config.py"
+LINT="$ROOT/scripts/idd-lint.py"
+SCHEMA="$ROOT/docs/config-schema.md"
+SPEC="$ROOT/SPEC.md"
+RS="$ROOT/src/skills/issue-resolver"
+PR="$ROOT/src/skills/issue-pr-review"
+AP="$ROOT/src/skills/auto-pilot"
+SHARED="$ROOT/src/shared/references/discovered-issues.md"
+WORKFLOW="$ROOT/.github/workflows/dist-check.yml"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+PASS=0
+FAIL=0
+pass() { echo "  ✓ $1"; PASS=$((PASS + 1)); }
+fail() { echo "  ✗ $1"; FAIL=$((FAIL + 1)); }
+has() { grep -qF -- "$2" "$1" && pass "$3" || fail "$3"; }
+hasnt() { grep -qF -- "$2" "$1" && fail "$3" || pass "$3"; }
+# flat <file> — the file as one line, so a pin survives re-wrapping.
+flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
+hasflat() { flat "$1" | grep -F -- "$2" >/dev/null && pass "$3" || fail "$3"; }
+
+echo "◆ Discovered-in issues and issue splits (#725)"
+echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
+
+[ -f "$SPIN" ] || { echo "  ✗ missing $SPIN"; exit 1; }
+
+# The behavioural half runs in one Python process: each check prints
+# "ok <label>" or "FAIL <label> — <why>", and the shell counts them.
+python3 - "$SPIN" "$DEPS" "$LINT" "$TMP" > "$TMP/behaviour.txt" <<'PY' || true
+import json, os, re, subprocess, sys
+
+spin, deps, lint, tmp = sys.argv[1:5]
+
+
+def check(label, ok, why=""):
+    print(f"ok {label}" if ok else f"FAIL {label} — {why}")
+
+
+def run(args, *documents, raw=None):
+    """Run gi-spinoff.py with the JSON documents on stdin, one after another."""
+    stdin = raw if raw is not None else "\n".join(json.dumps(d) for d in documents)
+    proc = subprocess.run([sys.executable, spin, *args], input=stdin, capture_output=True, text=True)
+    out = json.loads(proc.stdout) if proc.returncode == 0 else None
+    return proc.returncode, out, proc.stdout, proc.stderr
+
+
+def lint_errors(body, name):
+    path = os.path.join(tmp, name)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(body)
+    proc = subprocess.run([sys.executable, lint, "issue", path], capture_output=True, text=True)
+    return proc.returncode, proc.stdout
+
+
+def unmarked(body):
+    """Type, criterion and Metadata lines that end without a confidence marker."""
+    marked = re.compile(r"\((?:high|medium) confidence\)$|\(needs review\)$")
+    lines = body.split("\n")
+    wanted = [lines[lines.index("## Type") + 2]]
+    wanted += [l for l in lines if l.startswith("- [ ] ") or l.startswith(("**Priority:**", "**Effort:**", "**Labels:**"))]
+    return [l for l in wanted if not marked.search(l)]
+
+
+EMPTY = {"existing": {"fetched": True, "issues": []}}
+BUG = {
+    "kind": "pre-existing", "title": "Reject an empty header in the parser", "type": "Bug",
+    "description": "The parser accepts a request with an empty header.",
+    "current": "A request with an empty header is parsed as valid.",
+    "expected": "A request with an empty header is refused with an error.",
+    "criteria": [{"text": "A request with an empty header is refused", "confidence": "high"},
+                 {"text": "The error names the header", "confidence": "medium"}],
+    "priority": "P1", "effort": "S", "confidence": {"type": "high", "priority": "medium", "effort": "medium"},
+    "observation": "parse() never checks len(header) before indexing it", "location": "src/parser.py:42", "file": True,
+}
+NOTE = {
+    "kind": "note", "title": "Name the retry limit", "type": "Improvement",
+    "description": "The retry limit is one named setting.",
+    "current": "The retry limit is a bare number in two modules.",
+    "proposed": "Both modules read one named setting.",
+    "criteria": ["Changing the setting changes the limit in both modules"],
+    "priority": "P3", "effort": "XS", "observation": "3 is repeated in client.py and worker.py", "file": True,
+}
+WAIVED = {"kind": "note", "title": "Rename tmp to scratch", "file": False, "reason": "naming preference, no behaviour to test",
+          "observation": "tmp is vague"}
+
+# ── D1: one verdict per finding, conforming bodies ─────────────────────────
+rc, first, _, err = run(["discovered", "--source", "87"], EMPTY, {"findings": [BUG, NOTE, WAIVED]})
+check("D1.1 two findings are created and one is waived", rc == 0 and len(first["create"]) == 2 and len(first["waived"]) == 1
+      and first["existing"] == [], f"rc={rc} {err}")
+bodies = {e["title"]: e["body"] for e in (first or {}).get("create", [])}
+bug, note = bodies.get(BUG["title"], ""), bodies.get(NOTE["title"], "")
+for name, body in (("bug", bug), ("note", note)):
+    code, report = lint_errors(body, f"discovered-{name}.md")
+    check(f"D1.2 the {name} body passes idd-lint with no error", code == 0 and "Errors: 0" in report, report[-300:])
+    check(f"D1.3 the {name} body's last line is the provenance marker", body.endswith("\n\nDiscovered in #87\n"), body[-60:])
+    check(f"D1.4 idd-lint reports the {name} body's marker as I11", "[I11] provenance marker: Discovered in #87 (§2.2)" in report, report[-300:])
+    check(f"D1.5 no Type, criterion or Metadata value of the {name} body is unmarked", unmarked(body) == [], str(unmarked(body)))
+outside = [l for l in bug.split("\n") if "src/parser.py:42" in l and not l.startswith(">")]
+inside = [l for l in bug.split("\n") if l.startswith(">")]
+check("D1.6 file:line appears only inside Reporter Context", outside == [] and "> Location: `src/parser.py:42`" in inside, str(outside))
+check("D1.7 the observation is kept verbatim in Reporter Context", "> parse() never checks len(header) before indexing it" in inside, str(inside))
+check("D1.8 the Bug body carries both type fields",
+      "**Current behavior:** A request with an empty header is parsed as valid." in bug
+      and "**Expected behavior:** A request with an empty header is refused with an error." in bug, bug)
+check("D1.9 a criterion keeps its stated confidence", "- [ ] The error names the header (medium confidence)" in bug, bug)
+check("D1.10 a finding with no confidence renders (needs review) on every value",
+      all(l in note for l in ("Improvement (needs review)", "- [ ] Changing the setting changes the limit in both modules (needs review)",
+                               "**Priority:** P3 (needs review)", "**Effort:** XS (needs review)")), note)
+check("D1.11 every created issue is labelled discovered", all(e["labels"] == ["discovered"] for e in first["create"]), str(first["create"]))
+check("D1.12 the report lines name each verdict",
+      first["create"][0]["report"] == "✓ filed #{number} — Reject an empty header in the parser"
+      and first["waived"][0]["report"] == "○ not filed — Rename tmp to scratch (naming preference, no behaviour to test)", str(first))
+remainder = dict(NOTE, kind="review-remainder", title="Follow-up: unresolved review issues from #42")
+rc, out, _, err = run(["discovered", "--source", "87"], EMPTY, {"findings": [remainder]})
+check("D1.13 an exhausted review's remainder keeps the auto-pilot-followup label",
+      rc == 0 and out["create"][0]["labels"] == ["discovered", "auto-pilot-followup"]
+      and "**Labels:** discovered, auto-pilot-followup (high confidence)" in out["create"][0]["body"], f"rc={rc} {err}")
+odd = dict(NOTE, title='Quote "x" & <b>café</b> — 日本語', observation="saw <script>alert('x')</script> & “quotes”\nsecond line")
+rc, out, _, err = run(["discovered", "--source", "87"], EMPTY, {"findings": [odd]})
+check("D1.14 markup, quotes and non-ASCII text come back exactly",
+      rc == 0 and out["create"][0]["title"] == odd["title"]
+      and "> saw <script>alert('x')</script> & “quotes”\n> second line\n" in out["create"][0]["body"], f"rc={rc} {err}")
+
+# ── D2: a re-run files nothing twice ───────────────────────────────────────
+filed = [{"number": 101 + i, "title": e["title"], "body": e["body"], "state": "open"} for i, e in enumerate(first["create"])]
+rc, again, _, err = run(["discovered", "--source", "87"], {"existing": {"fetched": True, "issues": filed}}, {"findings": [BUG, NOTE, WAIVED]})
+check("D2.1 the first run's issues fed back create nothing", rc == 0 and again["create"] == [] and
+      [e["number"] for e in again["existing"]] == [101, 102], f"rc={rc} {err} {again}")
+check("D2.2 an already-filed finding is reported with its number",
+      again["existing"][0]["report"] == "○ already filed #101 — Reject an empty header in the parser", str(again["existing"]))
+moved = dict(BUG, title="Refuse requests whose header is empty")
+rc, out, _, _ = run(["discovered", "--source", "87"], {"existing": {"fetched": True, "issues": filed}}, {"findings": [moved]})
+check("D2.3 a reworded finding at the same location is already filed", rc == 0 and out["create"] == [] and out["existing"][0]["number"] == 101, str(out))
+elsewhere = dict(BUG, location="src/other.py:7", title="Reject an empty header in the router")
+rc, out, _, _ = run(["discovered", "--source", "87"], {"existing": {"fetched": True, "issues": filed}}, {"findings": [elsewhere]})
+check("D2.4 a different finding is still created", rc == 0 and len(out["create"]) == 1 and out["existing"] == [], str(out))
+closed = [dict(filed[0], state="closed")]
+rc, out, _, _ = run(["discovered", "--source", "87"], {"existing": {"fetched": True, "issues": closed}}, {"findings": [BUG]})
+check("D2.5 a closed issue discovered in the same N still suppresses", rc == 0 and out["create"] == [] and out["existing"][0]["state"] == "closed", str(out))
+rc, out, _, _ = run(["discovered", "--source", "90"], {"existing": {"fetched": True, "issues": closed}}, {"findings": [BUG]})
+check("D2.6 a closed issue discovered in another N does not suppress", rc == 0 and len(out["create"]) == 1
+      and out["create"][0]["body"].endswith("Discovered in #90\n"), str(out))
+rc, out, _, _ = run(["discovered", "--source", "90"], {"existing": {"fetched": True, "issues": filed[:1]}}, {"findings": [BUG]})
+check("D2.7 an open issue discovered in another N suppresses", rc == 0 and out["create"] == [] and out["existing"][0]["number"] == 101, str(out))
+plain = [{"number": 7, "title": BUG["title"], "body": "No marker here.", "state": "open"}]
+rc, out, _, _ = run(["discovered", "--source", "87"], {"existing": {"fetched": True, "issues": plain}}, {"findings": [BUG]})
+check("D2.8 an issue without the marker never suppresses", rc == 0 and len(out["create"]) == 1, str(out))
+cross = [dict(filed[0], state="closed", body=filed[0]["body"].replace("Discovered in #87", "Discovered in acme/lib#87"))]
+rc, out, _, _ = run(["discovered", "--source", "87"], {"existing": {"fetched": True, "issues": cross}}, {"findings": [BUG]})
+check("D2.9 a cross-repo marker is not this repository's #87", rc == 0 and len(out["create"]) == 1, str(out))
+rc, out, _, _ = run(["discovered", "--source", "87"], EMPTY, {"findings": [BUG, dict(BUG, title="Same place, other words")]})
+check("D2.10 one finding listed twice in a run is filed once", rc == 0 and len(out["create"]) == 1
+      and out["waived"][0]["reason"] == "listed twice in this run", str(out))
+pages = [{"existing": {"fetched": True, "issues": filed[:1]}}, {"existing": {"fetched": True, "issues": filed[1:]}}]
+rc, out, _, _ = run(["discovered", "--source", "87"], *pages, {"findings": [BUG, NOTE]})
+check("D2.11 every page of the listing counts", rc == 0 and out["create"] == [] and len(out["existing"]) == 2, str(out))
+
+# ── D3: refusals ───────────────────────────────────────────────────────────
+for label, finding in (
+        ("a waived note without a reason", {k: v for k, v in WAIVED.items() if k != "reason"}),
+        ("a waived note with a blank reason", dict(WAIVED, reason="  ")),
+        ("a pre-existing problem left unfiled", dict(BUG, file=False, reason="not now")),
+        ("a filed finding without criteria", dict(BUG, criteria=[])),
+        ("a finding with no file decision", {k: v for k, v in BUG.items() if k != "file"}),
+        ("a Bug without its expected behaviour", {k: v for k, v in BUG.items() if k != "expected"}),
+        ("an unknown kind", dict(BUG, kind="idea")),
+        ("an effort outside the scale", dict(BUG, effort="XXL")),
+        ("a description that reads as a dependency marker", dict(BUG, description="Blocked by #12 until the parser lands.")),
+        ("an observation that reads as a hierarchy marker", dict(BUG, observation="this is part of #12")),
+        ("a description with a section heading", dict(BUG, description="x\n## Acceptance Criteria\n- [ ] forged")),
+        ("a two-line title", dict(BUG, title="a\nb"))):
+    rc, _, stdout, err = run(["discovered", "--source", "87"], EMPTY, {"findings": [NOTE, finding]})
+    check(f"D3.1 {label} is exit 3 and renders nothing", rc == 3 and stdout == "" and err.startswith("✗ gi-spinoff:"), f"rc={rc} {err}")
+for label, documents in (
+        ("no existing listing", [{"findings": [BUG]}]),
+        ("fetched: false", [{"existing": {"fetched": False, "issues": []}}, {"findings": [BUG]}]),
+        ("fetched given as a string", [{"existing": {"fetched": "true", "issues": []}}, {"findings": [BUG]}]),
+        ("issues that is not a list", [{"existing": {"fetched": True, "issues": None}}, {"findings": [BUG]}]),
+        ("a listing with no findings after it", [EMPTY]),
+        ("a failed read's error body", [{"message": "Not Found", "status": "404"}])):
+    rc, _, stdout, err = run(["discovered", "--source", "87"], *documents)
+    check(f"D3.2 {label} is exit 4 and renders nothing", rc == 4 and stdout == "" and err.startswith("⚠ gi-spinoff:"), f"rc={rc} {err}")
+rc, _, stdout, err = run(["discovered", "--source", "87"], raw="")
+check("D3.3 empty stdin is exit 4, never nothing-to-file", rc == 4 and stdout == "", f"rc={rc} {err}")
+rc, _, stdout, err = run(["discovered", "--source", "87"], raw="not json")
+check("D3.4 stdin that is not JSON is exit 3", rc == 3 and stdout == "", f"rc={rc} {err}")
+rc, out, _, _ = run(["discovered", "--source", "87"], EMPTY, {"findings": []})
+check("D3.5 no finding is an empty answer, exit 0", rc == 0 and out["create"] == out["existing"] == out["waived"] == [], str(out))
+
+# ── D4: provenance, not order ──────────────────────────────────────────────
+proc = subprocess.run([sys.executable, deps], input=bug, capture_output=True, text=True)
+check("D4.1 gi-deps.py reads no dependency from a discovered issue", proc.returncode == 0 and proc.stdout == "", proc.stdout)
+
+# ── G: split gate ──────────────────────────────────────────────────────────
+def parent(effort="XL", extra="", normalized=True, labels="feature"):
+    head = "<!-- idd:normalized v1 -->\n" if normalized else ""
+    return (head + "## Type\nFeature (high confidence)\n\n## Description\nAgents file what they find and split what is too big.\n\n"
+            "> **Reporter Context**\n> File findings; split XL issues.\n\n## Acceptance Criteria\n"
+            "- [ ] A finding left unfixed is filed once\n- [ ] Waived notes are listed with a reason (medium confidence)\n"
+            "- [ ] An oversized issue is split before resolving\n\n## Metadata\n**Priority:** P2 (medium confidence)\n"
+            f"**Effort:** {effort}\n**Labels:** {labels}\n{extra}")
+
+
+def gate(body, split_at="XL", normalized_this_run=False, children=None):
+    request = {"body": body, "split_at": split_at, "normalized_this_run": normalized_this_run}
+    if children is not None:
+        request["children"] = children
+    return run(["split", "gate"], request)
+
+
+CHILDREN = "\n## Children\n\n- [ ] #201 — Part one\n- [x] #202 — Part two\n\nDepends on #201, #202\n"
+cases = (
+    ("G1 an asserted XL at split_at XL", gate(parent("XL")), "split", "size", ""),
+    ("G2 an asserted L at split_at L", gate(parent("L (medium confidence)"), "L"), "split", "size", ""),
+    ("G3 XL (needs review)", gate(parent("XL (needs review)")), "skip", "low_confidence", "○ Split: skipped (Effort XL is low-confidence)"),
+    ("G4 a body normalized this run", gate(parent("XL"), normalized_this_run=True), "skip", "normalized_this_run", "○ Split: skipped (normalized this run)"),
+    ("G5 a body with no normalized marker", gate(parent("XL", normalized=False)), "skip", "normalized_this_run", "○ Split: skipped (normalized this run)"),
+    ("G6 a sub-issue", gate(parent("XL", "\nPart of #9\n")), "skip", "sub_issue", "○ Split: skipped (is a sub-issue)"),
+    ("G7 split_at never", gate(parent("XL"), "never"), "skip", "never", ""),
+    ("G8 a band below the size", gate(parent("L")), "skip", "below_size", ""),
+    ("G9 no Effort band", gate(parent("unknown")), "skip", "no_band", ""),
+    ("G10 children all closed", gate(parent("XL", CHILDREN), children=[{"number": 201, "state": "CLOSED"}, {"number": 202, "state": "closed"}]),
+     "skip", "already_split", "○ Split: skipped (already split)"),
+    ("G11 one child open", gate(parent("XL", CHILDREN), children=[{"number": 201, "state": "OPEN"}, {"number": 202, "state": "CLOSED"}]),
+     "blocked", "children_open", ""),
+    ("G12 a child whose state was not read", gate(parent("XL", CHILDREN), children=[{"number": 201, "state": "CLOSED"}]),
+     "blocked", "children_open", ""),
+    ("G13 children with no states given", gate(parent("M", CHILDREN)), "blocked", "children_open", ""),
+)
+for label, (rc, out, _, err), verdict, reason, line in cases:
+    check(f"{label} is {verdict} ({reason})", rc == 0 and out["verdict"] == verdict and out["reason"] == reason and out["line"] == line,
+          f"rc={rc} {err} {out}")
+rc, out, _, _ = gate(parent("XL", CHILDREN), children=[{"number": 201, "state": "CLOSED"}])
+check("G14 blocked names the children still open", rc == 0 and out["open_children"] == [202] and out["children"] == [201, 202], str(out))
+rc, out, _, _ = gate(parent("XL", CHILDREN), "never")
+check("G15 never turns the whole check off", rc == 0 and out["verdict"] == "skip" and out["reason"] == "never", str(out))
+for label, request in (
+        ("split_at off", {"body": parent(), "split_at": "off", "normalized_this_run": False}),
+        ("split_at false", {"body": parent(), "split_at": False, "normalized_this_run": False}),
+        ("no normalized_this_run flag", {"body": parent(), "split_at": "XL"}),
+        ("a body that is not text", {"body": None, "split_at": "XL", "normalized_this_run": False})):
+    rc, _, stdout, err = run(["split", "gate"], request)
+    check(f"G16 {label} is exit 3", rc == 3 and stdout == "", f"rc={rc} {err}")
+
+# ── P: split plan, bind, verify ────────────────────────────────────────────
+PARENT = parent("XL")
+KIDS = [
+    {"title": "File unfixed findings as issues", "description": "Findings a run leaves unfixed are filed.",
+     "source_text": "File findings", "criteria": [1, 2], "effort": "M", "confidence": {"effort": "medium"}},
+    {"title": "Split oversized issues", "description": "An oversized issue becomes sub-issues.",
+     "source_text": "split XL issues.", "criteria": [3], "added_criteria": [{"text": "A re-run creates no second sub-issue", "confidence": "high"}],
+     "effort": "L"},
+]
+plan = {"parent": {"body": PARENT, "labels": ["feature", "agent:working"]}, "split_at": "XL", "children": KIDS}
+rc, planned, _, err = run(["split", "plan", "--parent", "725"], EMPTY, plan)
+check("P1 a plan that claims every criterion renders both children", rc == 0 and planned["create"] == 2 and planned["existing"] == 0
+      and [c["verdict"] for c in planned["children"]] == ["create", "create"], f"rc={rc} {err}")
+kids = [c.get("body", "") for c in (planned or {}).get("children", [])]
+for i, body in enumerate(kids):
+    code, report = lint_errors(body, f"child-{i}.md")
+    check(f"P2 child {i + 1} passes idd-lint with no error", code == 0 and "Errors: 0" in report, report[-300:])
+    check(f"P3 child {i + 1} ends with Part of #725", body.endswith("\n\nPart of #725\n"), body[-40:])
+    own = [l for l in unmarked(body) if l not in PARENT.split("\n")]
+    check(f"P4 child {i + 1} leaves no value this script wrote unmarked", own == [], str(own))
+    check(f"P5 child {i + 1} carries the parent's Type line", "## Type\n\nFeature (high confidence)\n" in body, body[:120])
+check("P6 a claimed criterion is copied byte for byte, the parent's own marker included",
+      "- [ ] A finding left unfixed is filed once\n- [ ] Waived notes are listed with a reason (medium confidence)\n" in kids[0], kids[0])
+check("P7 the child Effort and an added criterion are marked like a finding's",
+      "**Effort:** M (medium confidence)" in kids[0] and "**Effort:** L (needs review)" in kids[1]
+      and "- [ ] A re-run creates no second sub-issue (high confidence)" in kids[1], kids[1])
+check("P8 a child takes only the labels the parent's Metadata names", planned["children"][0]["labels"] == ["feature"], str(planned["children"][0]["labels"]))
+check("P9 the parent's words land in the child's Reporter Context", "> From #725:\n> File findings\n" in kids[0], kids[0])
+for label, change in (
+        ("a parent criterion no child claims", lambda p: p["children"][1].update(criteria=[])),
+        ("a criterion number past the parent's list", lambda p: p["children"][1].update(criteria=[3, 4])),
+        ("a child sized at the split size", lambda p: p["children"][0].update(effort="XL")),
+        ("a single child", lambda p: p.update(children=p["children"][:1])),
+        ("two children with one title", lambda p: p["children"][1].update(title="file unfixed findings as  issues")),
+        ("a child with no source text", lambda p: p["children"][0].pop("source_text")),
+        ("split_at never", lambda p: p.update(split_at="never")),
+        ("a parent with no acceptance criteria", lambda p: p["parent"].update(body="## Type\nFeature\n\n## Metadata\n**Priority:** P2\n"))):
+    broken = json.loads(json.dumps(plan))
+    change(broken)
+    rc, _, stdout, err = run(["split", "plan", "--parent", "725"], EMPTY, broken)
+    check(f"P10 {label} is exit 3 and renders nothing", rc == 3 and stdout == "" and err.startswith("✗ gi-spinoff:"), f"rc={rc} {err}")
+broken = json.loads(json.dumps(plan))
+broken["children"][1]["criteria"] = []
+rc, _, _, err = run(["split", "plan", "--parent", "725"], EMPTY, broken)
+check("P11 the refusal names the unclaimed criterion", rc == 3 and "AC3" in err, err)
+rc, _, stdout, err = run(["split", "plan", "--parent", "725"], plan)
+check("P12 a plan without the listing is exit 4", rc == 4 and stdout == "", f"rc={rc} {err}")
+created = [{"number": 801 + i, "title": c["title"], "body": c["body"], "state": "open"} for i, c in enumerate(planned["children"])]
+rc, again, _, _ = run(["split", "plan", "--parent", "725"], {"existing": {"fetched": True, "issues": created}}, plan)
+check("P13 a second plan on a split parent creates nothing", rc == 0 and again["create"] == 0
+      and [(c["verdict"], c["number"]) for c in again["children"]] == [("existing", 801), ("existing", 802)], str(again))
+stranger = [dict(created[0], body=created[0]["body"].replace("Part of #725", "Part of #9"))]
+rc, out, _, _ = run(["split", "plan", "--parent", "725"], {"existing": {"fetched": True, "issues": stranger}}, plan)
+check("P14 a same-titled issue of another parent is not this parent's child", rc == 0 and out["create"] == 2, str(out))
+
+numbered = [{"number": 801, "title": KIDS[0]["title"]}, {"number": 802, "title": KIDS[1]["title"]}]
+rc, bound, _, err = run(["split", "bind"], {"body": PARENT, "children": numbered})
+after = (bound or {}).get("body", "")
+criteria = PARENT[PARENT.index("## Acceptance Criteria"):PARENT.index("## Metadata")]
+check("P15 bind leaves the acceptance criteria byte for byte", rc == 0 and criteria in after and after.startswith(PARENT.rstrip("\n")), f"rc={rc} {err}")
+check("P16 bind adds the Children checklist and one Depends on line",
+      after.endswith("\n## Children\n\n- [ ] #801 — File unfixed findings as issues\n- [ ] #802 — Split oversized issues\n\nDepends on #801, #802\n"), after[-200:])
+proc = subprocess.run([sys.executable, deps], input=after, capture_output=True, text=True)
+check("P17 the dependency parser reads both children from the bound parent", proc.stdout.split() == ["801", "802"], proc.stdout)
+rc, twice, _, _ = run(["split", "bind"], {"body": after, "children": numbered})
+check("P18 binding a bound parent changes nothing", rc == 0 and twice["body"] == after, twice["body"][-200:] if twice else "")
+rc, grown, _, _ = run(["split", "bind"], {"body": after, "children": numbered + [{"number": 803, "title": "Third part"}]})
+check("P19 a later child joins the checklist and gets its own Depends on",
+      rc == 0 and "- [ ] #802 — Split oversized issues\n- [ ] #803 — Third part\n" in grown["body"] and grown["body"].endswith("\nDepends on #803\n"),
+      grown["body"][-200:] if grown else "")
+rc, gated, _, _ = gate(after, children=[{"number": 801, "state": "open"}, {"number": 802, "state": "open"}])
+check("P20 the bound parent is blocked while its children are open", rc == 0 and gated["verdict"] == "blocked" and gated["open_children"] == [801, 802], str(gated))
+rc, _, stdout, err = run(["split", "bind"], {"body": "no criteria", "children": numbered})
+check("P21 binding a body with no acceptance criteria is exit 3", rc == 3 and stdout == "", f"rc={rc} {err}")
+
+rc, out, _, err = run(["split", "verify"], {"before": PARENT, "after": after, "children": [801, 802]})
+check("P22 verify answers bound for the body bind rendered", rc == 0 and out == {"verdict": "bound", "reasons": []}, f"rc={rc} {err} {out}")
+for label, body, why in (
+        ("a criterion with one word changed", after.replace("is filed once", "is filed twice"), "the ## Acceptance Criteria section changed"),
+        ("a criterion with one character changed", after.replace("filed once", "filed oncE"), "the ## Acceptance Criteria section changed"),
+        ("a criterion ticked", after.replace("- [ ] A finding left", "- [x] A finding left"), "the ## Acceptance Criteria section changed"),
+        ("a criterion appended", after.replace("\n\n## Metadata", "\n- [ ] One more\n\n## Metadata"), "the ## Acceptance Criteria section changed"),
+        ("a Depends on line that misses a child", after.replace("Depends on #801, #802", "Depends on #801"), "no Depends on line names #802"),
+        ("a checklist that misses a child", after.replace("- [ ] #802 — Split oversized issues\n", ""), "## Children does not list #802"),
+        ("the unedited body", PARENT, "## Children does not list #801"),
+        ("an empty re-read", "", "the ## Acceptance Criteria section changed")):
+    changed = body != after
+    rc, out, _, err = run(["split", "verify"], {"before": PARENT, "after": body, "children": [801, 802]})
+    check(f"P23 verify answers mismatch for {label}", changed and rc == 0 and out["verdict"] == "mismatch" and why in out["reasons"],
+          f"changed={changed} rc={rc} {err} {out}")
+crlf = PARENT.replace("\n", "\r\n")
+rc, out, _, _ = run(["split", "verify"], {"before": crlf, "after": after, "children": [801, 802]})
+check("P24 a changed line ending inside the criteria is a mismatch", rc == 0 and out["verdict"] == "mismatch", str(out))
+rc, _, stdout, err = run(["split", "verify"], {"before": "no criteria", "after": after, "children": [801]})
+check("P25 verify without a before-body's criteria is exit 3", rc == 3 and stdout == "", f"rc={rc} {err}")
+
+for args in (["--help"], ["discovered", "--help"], ["split", "--help"], ["split", "gate", "--help"], ["split", "plan", "--help"],
+             ["split", "bind", "--help"], ["split", "verify", "--help"]):
+    proc = subprocess.run([sys.executable, spin, *args], capture_output=True, text=True)
+    check(f"H1 {' '.join(args)} exits 0", proc.returncode == 0 and proc.stdout.startswith("usage:"), proc.stderr)
+proc = subprocess.run([sys.executable, spin, "discovered"], capture_output=True, text=True)
+check("H2 discovered without --source is a usage error", proc.returncode == 2, str(proc.returncode))
+for label, raw in (("200000-deep nesting", "[" * 200000), ("a 5000-digit number", '{"x":' + "9" * 5000 + "}")):
+    for args in (["discovered", "--source", "1"], ["split", "gate"], ["split", "verify"]):
+        rc, _, stdout, err = run(args, raw=raw)
+        check(f"H3 {label} to {' '.join(args)} is exit 3 with no traceback", rc == 3 and stdout == "" and "Traceback" not in err, f"rc={rc} {err[-200:]}")
+
+print("END")
+PY
+
+while IFS= read -r line; do
+  case "$line" in
+    "ok "*) pass "${line#ok }" ;;
+    "FAIL "*) fail "${line#FAIL }" ;;
+  esac
+done < "$TMP/behaviour.txt"
+n="$(grep -c '^ok \|^FAIL ' "$TMP/behaviour.txt" || true)"
+[ "$(tail -n 1 "$TMP/behaviour.txt")" = "END" ] && [ "$n" -ge 120 ] && pass "B0 the behavioural half ran to its end ($n checks)" \
+  || fail "B0 the behavioural half stopped early ($n checks) — $(tail -3 "$TMP/behaviour.txt" | tr '\n' ' ')"
+
+# ── C: resolve.split_at under both YAML loaders ───────────────────────────
+# A shim yaml module that raises ImportError forces the restricted parser.
+mkdir -p "$TMP/noyaml"
+echo 'raise ImportError("PyYAML hidden by test-discovered-issues-725.sh")' > "$TMP/noyaml/yaml.py"
+split_at() { # <loader-path> <value>: prints "<exit> <stdout>", stderr to $TMP/err
+  printf 'resolve:\n  split_at: %s\n' "$2" > "$TMP/idd.yml"
+  local out rc=0
+  out="$(PYTHONPATH="$1" python3 "$CONFIG" --schema "$SCHEMA" --config "$TMP/idd.yml" --key resolve.split_at 2>"$TMP/err")" || rc=$?
+  echo "$rc $out"
+}
+LOADERS="restricted:$TMP/noyaml"
+if python3 -c 'import yaml' 2>/dev/null; then
+  LOADERS="$LOADERS pyyaml:"
+else
+  echo "  ○ PyYAML not importable — its loader is not exercised here"
+fi
+for loader in $LOADERS; do
+  name="${loader%%:*}"; path="${loader#*:}"
+  for value in never XL; do
+    [ "$(split_at "$path" "$value")" = "0 \"$value\"" ] && pass "C1 [$name] split_at: $value loads as the string $value" \
+      || fail "C1 [$name] split_at: $value → $(split_at "$path" "$value") $(cat "$TMP/err")"
+  done
+  for value in off no false '"off"' XXL 3; do
+    got="$(split_at "$path" "$value")"
+    [ "$got" = "3 " ] && grep -qF 'resolve.split_at — must be one of: XS, S, M, L, XL, never' "$TMP/err" \
+      && pass "C2 [$name] split_at: $value is exit 3 and the message names never" \
+      || fail "C2 [$name] split_at: $value → $got $(cat "$TMP/err")"
+  done
+done
+: > "$TMP/empty.yml"
+[ "$(python3 "$CONFIG" --schema "$SCHEMA" --config "$TMP/empty.yml" --key resolve.split_at 2>/dev/null)" = '"XL"' ] \
+  && pass "C3 the default split size is XL" || fail "C3 resolve.split_at has no XL default"
+
+# ── W: prose pins ─────────────────────────────────────────────────────────
+has "$SPEC" '### 2.2 Provenance marker' "W1 SPEC.md has the provenance marker section"
+has "$SPEC" 'Semantics: **provenance, not order**.' "W2 SPEC §2.2 states provenance, not order"
+has "$SPEC" '- Same matching rules as the dependency markers: case-insensitive, any list or sentence shape, anywhere in the body; cross-repo references are out of scope and MUST be ignored.' \
+  "W3 SPEC §2.2 takes the matching rules of §2"
+has "$SPEC" 'tools MUST NOT read it as a dependency' "W4 SPEC §2.2 forbids reading the marker as a dependency"
+has "$SPEC" '- **Spec version:** 1.4' "W5 SPEC is version 1.4"
+has "$SPEC" '**1.4** — added the `Discovered in #N` provenance marker (§2.2)' "W6 SPEC's change list records 1.4"
+
+SK="$RS/SKILL.source.md"
+hasflat "$SK" '**Split check (every run).** Unless `resolve.split_at` is `never`, run *Check* in `references/split.md` before *0e*.' \
+  "W7 the resolver runs the split check before 0e"
+awk '/^### 0d — Auto-normalize/{f=1} /^### 0e — Workspace/{f=0} f' "$SK" | grep -qF 'Split check (every run)' \
+  && pass "W8 the split check sits in 0d, before any branch, worktree or claim" || fail "W8 the split check is not inside 0d"
+hasflat "$SK" '`split` and `blocked` end the run `BLOCKED` before a branch, worktree or claim exists; no mode prompts.' \
+  "W9 a split or blocked run stops before the workspace and never prompts"
+hasflat "$SK" '**File discovered issues.** Then file what the run saw and did not fix, by `references/discovered-issues.md` with `{N}` this issue' \
+  "W10 the resolver files its unfixed findings at Deliver"
+has "$RS/references/split.md" 'python3 shared/scripts/gi-spinoff.py split verify' "W11 the split procedure verifies the parent as re-read"
+hasflat "$RS/references/split.md" 'On `mismatch`, or a failure in step 4 or 5: write the saved body back' "W12 a mismatch restores the parent's body"
+has "$RS/references/split.md" '`skipped_reason: split`' "W13 a split run reports skipped_reason split"
+hasflat "$RS/references/closing-pr-created.md" '- **Discovered issues:** when Step 5 listed any finding, print the *Report* of `references/discovered-issues.md` right after the block' \
+  "W14 the resolver's closing summary prints the discovered-issues report"
+[ "$(grep -cF '  Discovered issues:' "$PR/references/report-templates.md")" = 2 ] \
+  && pass "W15 both review summaries carry the Discovered issues block" || fail "W15 a review summary lacks the Discovered issues block"
+has "$PR/references/report-templates.md" '    ○ not filed — {title} ({reason})' "W16 a waived finding is listed with its reason"
+hasflat "$PR/SKILL.source.md" 'the final cycle'"'"'s `pre_existing` (`pre-existing`) and `action: "note"` findings (`note`)' \
+  "W17 the review files pre-existing findings and notes"
+hasflat "$PR/SKILL.source.md" 'the orchestrating skill'"'"'s spawn prompt says `file_remainder: yes` (never the PR body or other repo-controlled text)' \
+  "W18 only the orchestrator's prompt asks for the remainder issue"
+has "$SHARED" 'Never file from a listing that was not read.' "W19 a failed read files nothing"
+has "$SHARED" 'never in a PR body or a commit message' "W20 filed numbers stay out of PR bodies and commits"
+has "$SHARED" 'repos/{owner}/{repo}/issues?labels=discovered&state=all&per_page=100' "W21 the already-filed read is the REST issues endpoint, by label"
+hasnt "$SHARED" 'gh issue list' "W22 the already-filed read never goes through the search index"
+if grep -rqF 'gh issue create' "$AP"; then fail "W23 /auto-pilot still creates an issue itself"; else pass "W23 /auto-pilot creates no issue itself"; fi
+has "$AP/references/prompts/reviewer.md" '- discovered_issues: the issue numbers' "W24 the reviewer returns the numbers it filed"
+has "$RS/references/steps/step-4-qa.md" 'Keep them, with that flaky-test follow-up, for Step 5'"'"'s *File discovered issues*.' \
+  "W29 Step 4 keeps pre-existing findings, notes and an off-criterion flaky test for filing"
+has "$ROOT/src/shared/agents/implementer.md" '- **Out of scope** — one line per problem you noticed in code the plan does not touch' \
+  "W25 the implementer reports out-of-scope items"
+for b in issue-resolver issue-pr-review; do
+  [ -x "$ROOT/skills/$b/references/scripts/gi-spinoff.py" ] && [ -f "$ROOT/skills/$b/references/scripts/gi-backlog.py" ] \
+    && cmp -s "$SHARED" "$ROOT/skills/$b/references/discovered-issues.md" \
+    && pass "W26 built $b ships the script and the shared reference" || fail "W26 built $b lacks gi-spinoff.py or discovered-issues.md — rebuild skills/"
+done
+[ ! -e "$ROOT/skills/auto-pilot/references/scripts/gi-spinoff.py" ] && [ ! -e "$ROOT/skills/auto-pilot/references/discovered-issues.md" ] \
+  && pass "W27 built auto-pilot bundles neither" || fail "W27 built auto-pilot bundles the filing script or reference"
+grep -qE '^      - name: test-discovered-issues-725$' "$WORKFLOW" && has "$WORKFLOW" 'run: bash tests/test-discovered-issues-725.sh' \
+  "W28 dist-check runs this test as a named step" || fail "W28 no named step for this test"
+
+echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
+echo "  Passed: $PASS"
+echo "  Failed: $FAIL"
+[ "$FAIL" -eq 0 ] || { echo "  ✗ Discovered-issue tests failed"; exit 1; }
+echo "  ✓ Discovered-issue tests passed"

@@ -791,6 +791,25 @@ else
 fi
 
 # ───────────────────────────────────────────────────────────
+# T27b: provenance marker Discovered in #N is reported as info (spec §2.2)
+# ───────────────────────────────────────────────────────────
+printf '%s\n\ndiscovered in #9\n' "$(cat "$TMP/issue-good.md")" > "$TMP/issue-found.md"
+found_rc=0
+found_out="$(python3 "$LINT" issue "$TMP/issue-found.md" 2>&1)" || found_rc=$?
+if [ "$found_rc" -eq 0 ] && grep -qF '○ [I11] provenance marker: Discovered in #9 (§2.2)' <<<"$found_out"; then
+  pass "T27b: 'Discovered in #N' is an info finding and the issue still passes (§2.2)"
+else
+  fail "T27b: 'Discovered in #N' not reported as I11, or it failed the issue (exit $found_rc)"
+fi
+printf '%s\n\nDiscovered in acme/lib#9\n' "$(cat "$TMP/issue-good.md")" > "$TMP/issue-found-elsewhere.md"
+if python3 "$LINT" issue "$TMP/issue-good.md" 2>&1 | grep -qF '[I11]' \
+  || python3 "$LINT" issue "$TMP/issue-found-elsewhere.md" 2>&1 | grep -qF '[I11]'; then
+  fail "T27b: I11 reported with no local 'Discovered in #N' marker"
+else
+  pass "T27b: no marker, or a cross-repo one, reports no provenance finding"
+fi
+
+# ───────────────────────────────────────────────────────────
 # T21: the repo's own sample issue passes L1 (docs/sample-normalized-issue.md)
 # ───────────────────────────────────────────────────────────
 # Strip the doc's explanatory header (everything before the marker line).

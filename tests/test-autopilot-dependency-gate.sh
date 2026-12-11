@@ -492,6 +492,23 @@ dependency|^\| PR blocked by an unmerged dependency
 ROWS
 
 # ───────────────────────────────────────────────────────────
+# T14: a provenance marker is not a dependency (issue #725, SPEC §2.2)
+# ───────────────────────────────────────────────────────────
+GI_DEPS="$REPO_ROOT/src/shared/scripts/gi-deps.py"
+found_rc=0
+found="$(printf '%s\n' '## Metadata' '**Labels:** discovered' '' 'Discovered in #12' | python3 "$GI_DEPS")" || found_rc=$?
+if [ "$found_rc" -eq 0 ] && [ -z "$found" ]; then
+  pass "T14.1: a body whose only marker is 'Discovered in #N' yields no dependency"
+else
+  fail "T14.1: gi-deps.py read a dependency from 'Discovered in #12' (exit $found_rc: $found)"
+fi
+if [ "$(printf '%s\n' 'Discovered in #12' '' 'Depends on #15' | python3 "$GI_DEPS")" = "15" ]; then
+  pass "T14.2: beside a provenance marker, only the dependency marker's issue gates"
+else
+  fail "T14.2: gi-deps.py did not report exactly #15 beside a provenance marker"
+fi
+
+# ───────────────────────────────────────────────────────────
 # Summary
 # ───────────────────────────────────────────────────────────
 echo ""

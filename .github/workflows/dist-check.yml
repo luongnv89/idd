@@ -540,6 +540,9 @@ jobs:
       - name: test-ask-tickets-723
         run: bash tests/test-ask-tickets-723.sh
 
+      - name: test-discovered-issues-725
+        run: bash tests/test-discovered-issues-725.sh
+
       - name: test-image-upload-branch-546
         run: bash tests/test-image-upload-branch-546.sh
 
