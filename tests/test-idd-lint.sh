@@ -802,8 +802,12 @@ else
   fail "T27b: 'Discovered in #N' not reported as I11, or it failed the issue (exit $found_rc)"
 fi
 printf '%s\n\nDiscovered in acme/lib#9\n' "$(cat "$TMP/issue-good.md")" > "$TMP/issue-found-elsewhere.md"
-if python3 "$LINT" issue "$TMP/issue-good.md" 2>&1 | grep -qF '[I11]' \
-  || python3 "$LINT" issue "$TMP/issue-found-elsewhere.md" 2>&1 | grep -qF '[I11]'; then
+# Capture each report first, then match it: under pipefail a `… | grep -q`
+# that matches can still come back false when the writer takes SIGPIPE, and
+# here a false pipeline reads as "no I11" — the failure this check exists for.
+good_out="$(python3 "$LINT" issue "$TMP/issue-good.md" 2>&1 || true)"
+elsewhere_out="$(python3 "$LINT" issue "$TMP/issue-found-elsewhere.md" 2>&1 || true)"
+if grep -qF '[I11]' <<<"$good_out" || grep -qF '[I11]' <<<"$elsewhere_out"; then
   fail "T27b: I11 reported with no local 'Discovered in #N' marker"
 else
   pass "T27b: no marker, or a cross-repo one, reports no provenance finding"

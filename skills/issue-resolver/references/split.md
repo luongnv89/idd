@@ -1,6 +1,6 @@
 # Split a large issue
 
-Read at *0d*'s split check. An issue too large for one PR is cut into sub-issues; a run that splits or is blocked ends here: no branch, claim or code.
+Read at *0d*'s split check.
 
 ## Check
 
@@ -19,11 +19,11 @@ When 0a's body has a `## Children` checklist, read each child's state (`gh issue
    ```bash
    { gh api --paginate "repos/{owner}/{repo}/issues?state=all&creator={login}&since={created}&per_page=100" \
        --jq '{existing: {fetched: true, issues: [.[] | select(.pull_request | not) | {number, title, body, state}]}}' \
-     && cat "$plan"; } | python3 references/scripts/gi-spinoff.py split plan --parent {N}
+     && cat "$plan"; } | python3 references/scripts/gi-spinoff.py split plan --parent {N} > "$out"
    ```
 
    **Exit 3:** correct what the error names and re-run. **Any other failure:** stop `BLOCKED`, create nothing.
-3. For each child with `verdict: create`, write `body` to a file and run `gh issue create --title "{title}" --body-file "{file}"`, with `--label "{labels, comma-joined}"` when `labels` is not empty. Re-read it (`gh issue view {n} --json number,body`): its last line must be `Part of #{N}`. An `existing` child is already filed.
+3. For each child `{i}` (from 0) with `verdict: create`, write `body` to a file and run `title="$(i={i} python3 -c 'import json,os;print(json.load(open(0))["children"][int(os.environ["i"])]["title"])' <"$out")" && [ -n "$title" ] && gh issue create --body-file "{file}" --title "$title"`, with `--label "{labels, comma-joined}"` when `labels` is not empty. Never type the title: its `$(…)` runs. Re-read it (`gh issue view {n} --json number,body`): its last line must be `Part of #{N}`.
 4. Save the parent's body (`gh issue view {N} --json body --jq .body`) and pipe `{"body": <it>, "children": [{"number", "title"}]}` to `python3 references/scripts/gi-spinoff.py split bind`. A failed or empty read, or a bind that exits non-zero: stop `BLOCKED` and write nothing to the parent.
    Else write bind's `body` with `gh issue edit {N} --body-file "{file}"`, then run `python3 references/scripts/gi-issue.py {N} --invalidate`.
 5. Re-read the parent and pipe `{"before": <saved body>, "after": <re-read body>, "children": [numbers]}` to `python3 references/scripts/gi-spinoff.py split verify`.

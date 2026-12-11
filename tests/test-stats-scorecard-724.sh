@@ -710,7 +710,11 @@ if [ -f "$REPLAY" ] \
 else
   fail "D: the replay-set procedure is missing or incomplete"
 fi
-if awk '/^## \[?Unreleased/{f=1; next} /^## /{f=0} f' "$REPO_ROOT/CHANGELOG.md" | grep -qF "scorecard"; then
+# Capture the section first, then match it — never `awk … | grep -q`: grep
+# exits at its first match, awk dies of SIGPIPE writing the rest of the section
+# into the closed pipe, and pipefail fails the check on a match that succeeded.
+UNRELEASED="$(awk '/^## \[?Unreleased/{f=1; next} /^## /{f=0} f' "$REPO_ROOT/CHANGELOG.md" || true)"
+if grep -qF "scorecard" <<< "$UNRELEASED"; then
   pass "D: CHANGELOG Unreleased records the scorecard"
 else
   fail "D: CHANGELOG Unreleased does not mention the scorecard"

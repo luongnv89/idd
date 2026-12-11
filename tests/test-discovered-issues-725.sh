@@ -25,7 +25,10 @@
 #       loaders, off and XS are exit 3 under both;
 #   W   prose pins: SPEC §2.2, the split check before 0e, a failed save or
 #       bind writes nothing to the parent, both report blocks, /auto-pilot
-#       files nothing itself, and CI runs this test.
+#       files nothing itself, and CI runs this test;
+#   T   a title is data: the create command of both procedures, run as
+#       written against a stub gh, hands over a title made of shell syntax
+#       unchanged and runs none of it, and creates nothing without a title.
 #
 # Every tracker reply here is a fixture: nothing reads or writes a real tracker.
 #
@@ -442,6 +445,22 @@ for label, raw in (("200000-deep nesting", "[" * 200000), ("a 5000-digit number"
         rc, _, stdout, err = run(args, raw=raw)
         check(f"H3 {label} to {' '.join(args)} is exit 3 with no traceback", rc == 3 and stdout == "" and "Traceback" not in err, f"rc={rc} {err[-200:]}")
 
+# ── T (first half): answers whose title is shell syntax ────────────────────
+# The shell half below runs each procedure's create command against these.
+HOSTILE = 'Fix $(touch PWNED-sub) `touch PWNED-tick` "; touch PWNED-quote; echo " \\ $HOME'
+rc, out, stdout, err = run(["discovered", "--source", "87"], EMPTY, {"findings": [NOTE, dict(BUG, title=HOSTILE)]})
+check("T1 discovered hands back a title of shell syntax unchanged", rc == 0 and out["create"][1]["title"] == HOSTILE, f"rc={rc} {err}")
+with open(os.path.join(tmp, "answer-discovered.json"), "w", encoding="utf-8") as fh:
+    fh.write(stdout)
+hostile_plan = json.loads(json.dumps(plan))
+hostile_plan["children"][1]["title"] = HOSTILE
+rc, out, stdout, err = run(["split", "plan", "--parent", "725"], EMPTY, hostile_plan)
+check("T1 split plan hands back a title of shell syntax unchanged", rc == 0 and out["children"][1]["title"] == HOSTILE, f"rc={rc} {err}")
+with open(os.path.join(tmp, "answer-split.json"), "w", encoding="utf-8") as fh:
+    fh.write(stdout)
+with open(os.path.join(tmp, "hostile-title.txt"), "w", encoding="utf-8") as fh:
+    fh.write(HOSTILE + "\n")
+
 print("END")
 PY
 
@@ -500,7 +519,11 @@ has "$SPEC" '**1.4** — added the `Discovered in #N` provenance marker (§2.2)'
 SK="$RS/SKILL.source.md"
 hasflat "$SK" '**Split check (every run).** Unless `resolve.split_at` is `never`, run *Check* in `references/split.md` before *0e*.' \
   "W7 the resolver runs the split check before 0e"
-awk '/^### 0d — Auto-normalize/{f=1} /^### 0e — Workspace/{f=0} f' "$SK" | grep -qF 'Split check (every run)' \
+# Capture the section first, then match it — never `awk … | grep -q`: grep
+# exits at its first match, awk dies of SIGPIPE writing the rest into the
+# closed pipe, and pipefail fails the check on a match that succeeded.
+STEP_0D="$(awk '/^### 0d — Auto-normalize/{f=1} /^### 0e — Workspace/{f=0} f' "$SK" || true)"
+grep -qF 'Split check (every run)' <<< "$STEP_0D" \
   && pass "W8 the split check sits in 0d, before any branch, worktree or claim" || fail "W8 the split check is not inside 0d"
 hasflat "$SK" '`split` and `blocked` end the run `BLOCKED` before a branch, worktree or claim exists; no mode prompts.' \
   "W9 a split or blocked run stops before the workspace and never prompts"
@@ -550,6 +573,67 @@ done
   && pass "W27 built auto-pilot bundles neither" || fail "W27 built auto-pilot bundles the filing script or reference"
 grep -qE '^      - name: test-discovered-issues-725$' "$WORKFLOW" && has "$WORKFLOW" 'run: bash tests/test-discovered-issues-725.sh' \
   "W28 dist-check runs this test as a named step" || fail "W28 no named step for this test"
+
+# ── T: an issue title reaches `gh issue create` as data ────────────────────
+# A sub-issue title is cut from issue text and a discovered title from code
+# under review, so neither may be typed into the command: inside double quotes
+# a `$(…)` or a backtick still runs and a `"` ends the word. Both procedures
+# bind the title from gi-spinoff's saved answer instead. Each create command is
+# run here exactly as its file writes it, against a stub gh that records its
+# arguments, with a title made of shell syntax.
+INJ="$TMP/inj"
+mkdir -p "$INJ/bin"
+printf '#!/bin/sh\nfor a in "$@"; do printf "%%s\\n" "$a"; done >> "$GH_LOG"\n' > "$INJ/bin/gh"
+chmod +x "$INJ/bin/gh"
+HOSTILE_TITLE="$(cat "$TMP/hostile-title.txt" 2>/dev/null || true)"
+# create_cmd <file>: the one backticked `title=… gh issue create …` command.
+create_cmd() { grep -oE '`title="[^`]*gh issue create [^`]*`' "$1" | tr -d '`' || true; }
+# run_create <file> <answer.json> <index>: fill the placeholders the way a run
+# does and execute the command; the stub's log is $INJ/gh.log.
+run_create() {
+  local cmd
+  cmd="$(create_cmd "$1" | sed -e "s/{i}/$3/" -e "s|{file}|$INJ/body.md|" -e 's/{labels, comma-joined}/discovered/')"
+  rm -f "$INJ"/PWNED-* "$INJ/gh.log"
+  : > "$INJ/gh.log"
+  [ -n "$cmd" ] || return 0
+  ( cd "$INJ" && out="$2" GH_LOG="$INJ/gh.log" PATH="$INJ/bin:$PATH" bash -c "$cmd" ) >/dev/null 2>&1 || true
+}
+# The fixture is live: the same title typed into a double-quoted word runs.
+rm -f "$INJ"/PWNED-*
+( cd "$INJ" && GH_LOG="$INJ/gh.log" PATH="$INJ/bin:$PATH" bash -c "gh issue create --title \"$HOSTILE_TITLE\"" ) >/dev/null 2>&1 || true
+[ -n "$HOSTILE_TITLE" ] && [ -e "$INJ/PWNED-sub" ] && [ -e "$INJ/PWNED-tick" ] && [ -e "$INJ/PWNED-quote" ] \
+  && pass "T2 the fixture title runs three commands when it is typed into a quoted word" \
+  || fail "T2 the fixture title is inert even when typed — the checks below prove nothing"
+for pair in "$SHARED:answer-discovered.json:--label" "$RS/references/split.md:answer-split.json:"; do
+  doc="${pair%%:*}"; rest="${pair#*:}"; answer="$TMP/${rest%%:*}"; label="${rest#*:}"; name="$(basename "$doc")"
+  [ "$(create_cmd "$doc" | wc -l | tr -d ' ')" = 1 ] && pass "T3 $name has one create command that binds the title" \
+    || fail "T3 $name has no create command (or several) that binds the title from the saved answer"
+  hasnt "$doc" '--title "{' "T4 $name types no placeholder into --title"
+  has "$doc" '<"$out")" && [ -n "$title" ] && gh issue create ' "T5 $name creates only with a non-empty title read from the answer"
+  [ "$(create_cmd "$doc" | grep -c -- '--title "\$title"$' || true)" = 1 ] && pass "T5 $name passes the bound title, as the command's last word" \
+    || fail "T5 $name does not end its create command with --title \"\$title\""
+  has "$doc" '> "$out"' "T6 $name saves gi-spinoff's answer for the title to be read from"
+  run_create "$doc" "$answer" 1
+  got="$(awk 'p { print; exit } $0 == "--title" { p = 1 }' "$INJ/gh.log")"
+  if [ -z "$(ls "$INJ" | grep '^PWNED-' || true)" ] && [ -n "$HOSTILE_TITLE" ] && [ "$got" = "$HOSTILE_TITLE" ]; then
+    pass "T7 $name: a title of shell syntax reaches gh unchanged and runs nothing"
+  else
+    fail "T7 $name: the title was executed or altered — gh got '$got', left $(ls "$INJ" | grep '^PWNED-' | tr '\n' ' ')"
+  fi
+  [ "$(head -n 2 "$INJ/gh.log" | tr '\n' ' ')" = "issue create " ] && grep -qxF -- "$INJ/body.md" "$INJ/gh.log" \
+    && { [ -z "$label" ] || grep -qxF -- "$label" "$INJ/gh.log"; } \
+    && pass "T8 $name: the command is gh issue create with the body file${label:+ and the label}" \
+    || fail "T8 $name: the stub did not record gh issue create with its body file — $(tr '\n' ' ' < "$INJ/gh.log")"
+  run_create "$doc" "$answer" 7
+  [ ! -s "$INJ/gh.log" ] && pass "T9 $name: an entry that is not in the answer creates nothing" \
+    || fail "T9 $name: gh ran for an entry the answer does not hold"
+  : > "$INJ/empty.json"
+  run_create "$doc" "$INJ/empty.json" 0
+  [ ! -s "$INJ/gh.log" ] && pass "T10 $name: an empty answer creates nothing" || fail "T10 $name: gh ran with no answer to read a title from"
+  printf '{"create": [{"title": ""}], "children": [{"title": ""}]}' > "$INJ/blank.json"
+  run_create "$doc" "$INJ/blank.json" 0
+  [ ! -s "$INJ/gh.log" ] && pass "T11 $name: a blank title creates nothing" || fail "T11 $name: gh ran with a blank title"
+done
 
 echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
 echo "  Passed: $PASS"

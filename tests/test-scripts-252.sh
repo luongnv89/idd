@@ -1551,6 +1551,10 @@ ALLOWED_VARS = {
     # gi-spinoff on stdin through cat, like $run_json — never as an argument.
     "$findings": "temp-file path the skill composed; its findings JSON reaches gi-spinoff on stdin",
     "$plan": "temp-file path the resolver composed; its split request reaches gi-spinoff on stdin",
+    # Issue #725 (review). gi-spinoff's stdout is redirected into this file so
+    # the issue title is read back out of it at run time instead of being
+    # typed into `gh issue create`; the path is no argument of the script.
+    "$out": "temp-file path the skill composed; receives gi-spinoff's answer by redirect, never an argument",
 }
 VAR = re.compile(r"\$\{?[A-Za-z_][A-Za-z0-9_]*\}?")
 # Command substitution pastes its output into the command line unquoted. Only
