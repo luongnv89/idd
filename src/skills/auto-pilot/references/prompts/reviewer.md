@@ -53,6 +53,8 @@ When done, report back ONLY these fields:
 - issues_fixed: total issues fixed (only "fix" action issues)
 - issues_noted: total issues noted but not fixed ("note" action issues)
 - remaining_issues: array of unfixed issue descriptions (empty if clean)
+- failures: how many of them are in the skill's `safety` or
+  `acceptance_criteria` dimension
 - criteria: {"pass": n, "fail": n, "unverified": n} — the final cycle's
   acceptance-criteria counts (deferred rows excluded only on a `Refs #N` PR);
   null when that check is disabled

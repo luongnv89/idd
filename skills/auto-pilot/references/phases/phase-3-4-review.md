@@ -32,7 +32,7 @@ Spawn the **PR Reviewer Subagent** (`references/prompts/reviewer.md`) per `refer
 ### Step 3.2 — Process Review Result <!-- a:ap-step32-review-result -->
 
 Parse the subagent's response. Extract: `result`, `review_cycles`, `issues_found`,
-`issues_fixed`, `issues_noted`, `remaining_issues`, `criteria`,
+`issues_fixed`, `issues_noted`, `remaining_issues`, `failures`, `criteria`,
 `partial_dimensions`, `disabled_dimensions`, `merge_floor`, `pre_pass_fixes`,
 `tests_passed`, `ci_status`, `fix_scopes` (missing reads `[]`; for the summary's
 `Rule candidates:`), `rules_hit` (missing reads `[]`; for the run-log line
@@ -80,11 +80,11 @@ Proceed to Phase 5 (Merge).
 
 **On NEEDS_FIX (review cycles exhausted with remaining issues):**
 
-The review-fix loop tried `review_cycles` times (default: 3) but could not resolve all issues. The behavior depends on (a) whether the original issue is critical and (b) the configured `autopilot.mode` (and `autopilot.merge_partial` for `aggressive`).
+The behavior depends on whether the issue is critical and on `autopilot.mode` (and `autopilot.merge_partial` for `aggressive`).
 
 #### Non-critical issues: mode-gated partial-merge decision
 
-For non-critical issues (no label in `autopilot.critical_labels`), the auto-pilot always captures the unresolved problems as a follow-up issue. Whether the original PR is then merged depends on the mode:
+For non-critical issues (no label in `autopilot.critical_labels`), the unresolved problems always go to a follow-up issue. The mode decides whether the PR is merged:
 
 | Mode (effective) | `merge_partial` | Behavior | Outcome label |
 |------------------|-----------------|----------|----------------|
@@ -149,7 +149,8 @@ Whenever Step 2 would merge a PR (aggressive + `merge_partial: true`), apply Ste
 
 Run it as **one** shell call (variables do not survive between calls),
 `{verified_head}` and `{merge_floor}` being what Step 5.1c bound and the method and body
-file as in *Step 5.2*. A non-zero exit is the
+file as in *Step 5.2*. `{approved_head}` is `{verified_head}`, or for an
+answered `merge` (below) the commit its entry check printed. A non-zero exit is the
 merge-failed path below, `left_open`, unless Step 5.2's *merge reconciliation*
 reads the PR as `MERGED`:
 
@@ -158,6 +159,7 @@ verified_head="{verified_head}"
 read -r head_now base_ref <<<"$(gh pr view {pr_number} --json headRefOid,baseRefName --jq '"\(.headRefOid) \(.baseRefName)"')"
 read -r behind_by base_tip <<<"$(gh api "repos/{owner}/{repo}/compare/${base_ref}...${verified_head}" --jq '"\(.behind_by) \(.base_commit.sha)"')"
 [ '{merge_floor}' = "met@$verified_head:$base_tip" ] || verified_head=""
+[ "{approved_head}" = "$verified_head" ] || verified_head=""
 body_file="$(mktemp)"; gh pr view {pr_number} --json body --jq .body >"$body_file" || verified_head=""
 trap 'rm -f "$body_file"' EXIT
 if [ -n "$verified_head" ] && [ "$head_now" = "$verified_head" ] && [ "$behind_by" = "0" ]; then
@@ -256,10 +258,27 @@ If the original issue has any label in `autopilot.critical_labels`, the auto-pil
 
 Omit the `Pre-existing:` lines when `pre_existing` is `[]`. When *Write an ask* posted nothing, print `○ No new ask on #{issue_number}` (an `ask_skip`) or its `⚠` line in place of the `✓ Ask written` line.
 
-**An iteration that *Collect answers* started for a `merge` answer** (`references/asks.md`) may merge one commit only, the row's `head`, and never changes it:
+**An iteration that *Collect answers* started for a `merge` answer** (`references/asks.md`) merges one commit only: the row's `head`, or that commit brought up to date with its base, the PR's own changes unchanged. Run this entry check first, as one shell call:
 
-- **At entry**, when `gh pr view {pr_number} --json headRefOid --jq .headRefOid` does not print `head`: record the answer as `not-done` first, then run this iteration as any other from *Step 3.1*.
-- **Still `head`**: run as `aggressive` with `merge_partial: true`, and spawn *Step 3.1*'s reviewer with `{review_only}` `yes`: one pass that fixes and pushes nothing. Whatever it returns, unresolved findings write no ask: the answer is the decision. Follow the non-critical flow above — Step 1's follow-up issue when findings remain, the four Step 2a gates (Step 5.1c included), Step 2b's guarded merge and the *Step 1.6* update and *Step 5.3* cleanup that merge owes. Step 2b merges only when its `{verified_head}` is `head`; then record the answer.
-- **A gate or the merge refused, or any other `{verified_head}`**: never merge, never fix. Record the answer as `not-done` first, then run the critical step above, which asks again.
+```bash
+set -o pipefail; head="{head}"
+pid() { gh api "repos/{owner}/{repo}/compare/$base...$1" -H "Accept: application/vnd.github.diff" | git patch-id --stable; }
+read -r now base <<<"$(gh pr view {pr_number} --json headRefOid,baseRefName --jq '"\(.headRefOid) \(.baseRefName)"')"
+behind="$(gh api "repos/{owner}/{repo}/compare/$base...$head" --jq .behind_by)" && [ -n "$base" ] || exit 4
+if [ "$now" != "$head" ]; then echo head-moved
+elif [ "$behind" = 0 ]; then echo "ok $head"
+else
+  was="$(pid "$head")" && [ -n "$was" ] || exit 4
+  gh pr update-branch {pr_number} >&2 || { echo base-conflict; exit; }
+  new="$(gh pr view {pr_number} --json headRefOid --jq .headRefOid)" && [ -n "$new" ] || exit 4
+  [ "$new" != "$head" ] && [ "$(pid "$new")" = "$was" ] && echo "ok $new" || echo changes-differ
+fi
+```
+
+No output or a non-zero exit: stop the iteration and leave the answer unrecorded, so the next run repeats it.
+
+- **`head-moved`**: record the answer with that `result` first, then run this iteration as any other from *Step 3.1*, fixer included.
+- **`ok {sha}`**: `{sha}` is `{approved_head}`. Run as `aggressive` with `merge_partial: true`, and spawn *Step 3.1*'s reviewer with `{review_only}` `yes`: one pass that fixes and pushes nothing. Run `f='{found}'; [ -n "${f##*[!0-9]*}" ] && [ '{failures}' -ge "$f" ] || echo new-findings` with `{failures}` the row's (`null` is 0) and `{found}` the `failures` the pass reported: its output is the refusal; any other unresolved finding writes no ask: the answer is the decision. Follow the non-critical flow above — Step 1's follow-up issue when findings remain, the four Step 2a gates (Step 5.1c included), Step 2b's guarded merge and the *Step 1.6* update and *Step 5.3* cleanup that merge owes. Step 2b's shell merges `{approved_head}` only; then record the answer with `"merged": "{approved_head}"`.
+- **A refusal** — `base-conflict`, `changes-differ`, `new-findings`, `floor-unmet`, `gate-dependency`, `ci-red` (Step 5.1a), `gate-identity` (Step 5.1c or Step 2b's shell), `merge-failed`: never merge, never fix. Record the answer with it as `result` first, then run the critical step above with `"refused": "{refusal}"` and the PR's live head in its ask object. `ask_skip` `asked-before` there: this refusal of that commit was asked about before, and nothing is asked twice.
 
 ---

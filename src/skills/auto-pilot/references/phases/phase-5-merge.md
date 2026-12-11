@@ -225,31 +225,11 @@ Collect the unsatisfied set.
 
 #### Record and continue when any dependency is unsatisfied
 
-If the unsatisfied set is non-empty, do **not** merge. Print the structured alert from `references/error-messages.md` (*PR blocked by unmerged dependency*), record the iteration outcome as `blocked_by_dependency`, and **continue to the next eligible issue**. The headline names the dependency's PR directly (when known) so the user's next action is one step:
+If the unsatisfied set is non-empty, do **not** merge. Print the structured alert from `references/error-messages.md` (*PR blocked by unmerged dependency*), record the iteration outcome as `blocked_by_dependency`, and **continue to the next eligible issue**. The headline names the first unsatisfied dependency's PR (when known); the bullets list them all.
 
-```
-⚠ BLOCKED — PR #{pr_number} cannot merge until PR #{dep_pr_1} (closing #{dep_n1}) is merged
+When a dependency issue has no linked PR (`closedByPullRequestsReferences` is empty and the issue is still open), the bullet shows `no linked PR` in place of the PR state. When the dependency is open with multiple linked PRs, list each one.
 
-  Issue:        #{issue_number} — {issue_title}
-  PR:           #{pr_number} ({pr_url})
-  Blocked by:
-    ● #{dep_n1} — {dep_title_1} ({dep_issue_state}; PR #{dep_pr_1} is {dep_pr_state})
-    ● #{dep_n2} — {dep_title_2} ({dep_issue_state}; no linked PR)
-
-  ⚠ Not merged — merging out of dependency order is irreversible.
-  ○ PR #{pr_number} left open — continuing to next issue.
-
-  To unblock PR #{pr_number}:
-    1. Review and merge the dependency PR(s) above
-    2. Re-run /auto-pilot — a later run re-evaluates the gate for
-       PR #{pr_number} and merges it once the dependency is in
-    3. To bypass entirely: set autopilot.respect_dependencies: false in
-       .idd.yml (not recommended unless the marker is wrong)
-```
-
-When a dependency issue has no linked PR (`closedByPullRequestsReferences` is empty and the issue is still open), the bullet shows `no linked PR` in place of the PR state — the user knows they need to drive that issue forward, not wait on a PR. When the dependency is open with multiple linked PRs, list each one. The headline picks the first unsatisfied dependency to keep the one-line summary actionable; the bullets enumerate the rest.
-
-Set the iteration outcome to `blocked_by_dependency`, leave the PR for the current issue **open and unchanged**, and **advance to the next eligible issue**. Not merging is already the safe outcome; the rest of the backlog rarely shares this dependency, and halting a 30-issue run at iteration 3 strands every remaining eligible issue.
+Set the iteration outcome to `blocked_by_dependency`, leave the PR for the current issue **open and unchanged**, and **advance to the next eligible issue**. Not merging is already the safe outcome, and halting would strand every remaining eligible issue.
 
 Before advancing, add `#{issue_number}` to the **session skip list** — the same in-memory list Phase 2.3 uses for failed issues. This is required, not cosmetic: when the dependency issue is `CLOSED` but its PR is still `OPEN` (the race case the gate treats as unsatisfied), Phase 1's triage graph sees the dependency as done and would re-pick `#{issue_number}` on the next iteration; the resolver would then report `pr_in_progress` for the open PR, the loop would review and gate that same PR a second time, and the run log would gain a second line for an issue that was already recorded. Skipping it for the rest of the session keeps the invariant of **exactly one run-log line per processed issue** (`outcome: blocked_by_dependency`, see `references/run-log.md`). In explicit-list mode Phase 1 does not run and the user-provided list is consumed in order, so re-picking is impossible there — the skip-list append is harmless and the same continue-to-the-next-entry behavior applies.
 

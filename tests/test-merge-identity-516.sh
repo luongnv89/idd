@@ -208,7 +208,7 @@ for pair in "src:$SRC_AP" "built:$BUILT_AP"; do
     "M7.2 ($tag): a stale identity on the partial path does not merge"
   anchor_check "$pkg" ap-step2b-merge 'gh pr merge \{pr_number\} --\{merge_method\} --delete-branch --match-head-commit "\$verified_head"' \
     "M7.3 ($tag): Step 2b merges with the expected-head guard"
-  check_has "$phase34" 'Still .head.\*\*: .*four Step 2a gates \(Step 5\.1c included\)' \
+  check_has "$phase34" '`ok \{sha\}`\*\*: .*four Step 2a gates \(Step 5\.1c included\)' \
     "M7.4 ($tag): a critical issue's answered-ask merge runs the same gate"
   check_has "$pkg/references/phases/phase-5-merge.md" 'gh pr merge \{pr_number\} --\{merge_method\} --delete-branch --match-head-commit "\$verified_head"' \
     "M7.5 ($tag): Step 5.2 merges with the expected-head guard"
@@ -372,7 +372,8 @@ T1="$(printf 'c%.0s' $(seq 40))"; T2="$(printf 'd%.0s' $(seq 40))"
 # run_block BLOCK FLOOR_HEAD FLOOR_TIP HEAD_NOW BASE_NAME BEHIND LIVE_TIP → merged|blocked
 run_block() {
   local blk="$1" filled log="$TMP/merge.log"
-  filled="$(printf '%s' "$blk" | sed -e "s|{ci_sha}|$4|; s|{verified_head}|$4|" \
+  # {approved_head} (Phase 3-4 Step 2b, #723) is {verified_head} for every merge an answered ask did not start.
+  filled="$(printf '%s' "$blk" | sed -e "s|{ci_sha}|$4|; s|{verified_head}|$4|; s|{approved_head}|$4|" \
     -e "s|{floor_base}|$3|; s|{merge_floor}|met@$2:$3|" \
     -e 's|{N}|7|g; s|{pr_number}|7|g; s|{merge_method}|squash|')"
   rm -f "$log"

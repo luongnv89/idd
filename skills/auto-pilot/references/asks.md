@@ -12,7 +12,8 @@ An **ask** is one comment on a blocked issue that puts one decision to a maintai
 
 | The loop needs a person because | `ask` object |
 |---|---|
-| a critical issue's review cycles ran out | `{"kind": "review-exhausted", "pr": {pr_number}, "head": "{head}", "cycles": {review_cycles}, "findings": {remaining issue count}, "pre_existing": {pre-existing count}}` — `{head}` is what `gh pr view {pr_number} --json headRefOid --jq .headRefOid` prints after the review |
+| a critical issue's review cycles ran out | `{"kind": "review-exhausted", "pr": {pr_number}, "head": "{head}", "cycles": {review_cycles}, "findings": {remaining issue count}, "failures": {failures}, "pre_existing": {pre-existing count}}` — `{head}` is what `gh pr view {pr_number} --json headRefOid --jq .headRefOid` prints after the review |
+| a `merge` answer was refused | `{"kind": "review-exhausted", "pr": {pr}, "head": "{head}", "failures": {the last review's count, else the row's}, "refused": "{refusal}"}` |
 | the next step on #{N} is an action SKILL.md's *Autonomy Philosophy* reserves for a person | `{"kind": "reserved", "action": "…"}` — `force-push`, `delete-branch`, `repo-settings`, `deploy`, `publish` or `destructive` |
 
 1. Write `{"number": {N}, "ask": {…}}` to `.idd/cache/ask-{N}.json` with the Write tool — counts and tokens, never a finding's text — and render it from the live issue:
@@ -45,9 +46,9 @@ A non-zero exit or unparsable output: print `⚠ Asks unreadable — no answer a
 |---|---|---|
 | `keep` | nothing | stays |
 | `release` | remove the label | `gh issue edit {N} --remove-label "{prefix}{label}"`, confirm with `gh issue view {N} --json labels`, then `python3 references/scripts/gi-issue.py {N} --invalidate` |
-| `merge` | run one iteration for #{N} that starts at *Step 3.1* with PR `{pr}` and the row's `head` — no pick, no resolver, no fix; it counts toward the iteration limit. *Critical issues: ask, then continue* says how that commit is reviewed and when it merges | removed as for `release` once the PR is merged; stays when it is not |
+| `merge` | run one iteration for #{N} with PR `{pr}` and the row's `head` — no pick, no resolver, and no fix unless the head has moved; it counts toward the iteration limit. *Critical issues: ask, then continue* has the rest | removed as for `release` once the PR is merged; stays when it is not |
 
-**Record** — write the row (plus `"result": "not-done"` when a `merge` answer did not end in a merge of its `head`) to `.idd/cache/ask-{N}.json` with the Write tool and run:
+**Record** — write the row (plus `"result": "{refusal}"` when a `merge` answer did not end in a merge) to `.idd/cache/ask-{N}.json` with the Write tool and run:
 
 ```bash
 python3 references/scripts/gi-route.py --ask-resolve < .idd/cache/ask-{N}.json; ec=$?; rm -f .idd/cache/ask-{N}.json; exit "$ec"

@@ -392,38 +392,12 @@ the single home of that mapping, never restated here.
 ## Review
 
 ### Review cycles exhausted (non-critical issue, aggressive + merge_partial)
-```
-⚠ PR #{pr_number} has unresolved issues after {review_cycles} cycles
-
-  Remaining issues:
-    ● {issue_description_1}
-    ● {issue_description_2}
-
-  ✓ Created follow-up issue #{followup_number}
-    "Follow-up: unresolved review issues from #{issue_number}"
-  ⟶ mode: aggressive + merge_partial: true — merging partial PR...
-  ✓ PR #{pr_number} merged (partial fix) — #{issue_number} closed
-    Unresolved issues tracked in #{followup_number}
-    Outcome: partial_followup
-  Continuing to next issue...
-```
+Print the `⟶ mode: aggressive + merge_partial: true` block of `references/phases/phase-3-4-review.md`.
 **Trigger:** All review-fix cycles exhausted, the original issue does NOT have a `critical_labels` label, and the effective mode is `aggressive` with `autopilot.merge_partial: true`. All four Step 2a gates in `references/phases/phase-3-4-review.md` — merge floor, dependency, CI and merge identity — must pass before this output is shown.
 **Action:** Create follow-up issue, merge PR only after all four Step 2a gates pass. An unsatisfied dependency uses *PR blocked by unmerged dependency* instead (outcome `blocked_by_dependency`); an unmet merge floor, non-mergeable CI or a stale merge identity leaves the PR open (outcome `left_open`). Either way the issue joins the session skip list and the loop continues. Non-fatal either way.
 
 ### Review cycles exhausted (non-critical issue, PR left open)
-```
-⚠ PR #{pr_number} has unresolved issues after {review_cycles} cycles
-
-  Remaining issues:
-    ● {issue_description_1}
-    ● {issue_description_2}
-
-  ✓ Created follow-up issue #{followup_number}
-    "Follow-up: unresolved review issues from #{issue_number}"
-  ○ mode: {mode} — PR left open for manual merge
-    Outcome: left_open
-  Continuing to next issue...
-```
+Print the `○ mode: {mode} — PR left open for manual merge` block of `references/phases/phase-3-4-review.md`.
 **Trigger:** All review-fix cycles exhausted, the original issue does NOT have a `critical_labels` label, and the effective mode is `conservative`, `balanced`, or `aggressive` with `merge_partial: false`.
 **Action:** Create follow-up issue; leave PR open. Continue to next issue. Non-fatal.
 
