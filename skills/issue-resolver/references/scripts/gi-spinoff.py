@@ -371,7 +371,7 @@ def discovered(request: dict, listing: list[dict] | None, source: int) -> dict:
             locations = {m.group(1).strip() for m in map(LOCATION_RE.match, body.splitlines()) if m}
             filed.append((row, title_key(row["title"]), locations))
 
-    result: dict = {"source": source, "label": DISCOVERED_LABEL, "create": [], "existing": [], "waived": []}
+    result: dict = {"source": source, "create": [], "existing": [], "waived": []}
     seen: set[str] = set()
     for finding in findings:
         title, kind, location = finding["title"], finding["kind"], finding["location"]
