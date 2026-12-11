@@ -390,6 +390,34 @@ run "$SCRIPTS/gi-plan.py" check --login you --run r0 < "$TMP/issue.json"
 printf '' | run "$SCRIPTS/gi-plan.py" check --login me
 printf '%s' '{"option":{"name":"","files_to_modify":[]}}' | run "$SCRIPTS/gi-plan.py" render-plan
 
+# gi-spinoff — discovered verdicts and every split step, each answered once and
+# refused once (exit 3 for a bad request, exit 4 for a listing that was not read).
+SPIN_LISTING='{"existing":{"fetched":true,"issues":[]}}'
+SPIN_FINDING='{"kind":"note","title":"Name the retry limit","type":"Improvement","description":"The retry limit has one name.","current":"The limit is a bare number.","proposed":"The limit is a named setting.","criteria":[{"text":"The limit is read from one named setting","confidence":"high"}],"priority":"P3","effort":"XS","observation":"3 is repeated in two modules","location":"src/a.py:4","file":true}'
+SPIN_PARENT='<!-- idd:normalized v1 -->\n## Type\nFeature\n\n## Description\nBig.\n\n## Acceptance Criteria\n- [ ] one\n- [ ] two\n\n## Metadata\n**Priority:** P2\n**Effort:** XL\n**Labels:** feature\n'
+SPIN_CHILDREN='[{"title":"Part one","description":"First half.","source_text":"Big.","criteria":[1],"effort":"M"},{"title":"Part two","description":"Second half.","source_text":"Big.","criteria":[2],"effort":"S"}]'
+SPIN_BOUND="$SPIN_PARENT"'\n## Children\n\n- [ ] #8 — Part one\n- [ ] #9 — Part two\n\nDepends on #8, #9\n'
+printf '%s {"findings":[%s,%s]}' "$SPIN_LISTING" "$SPIN_FINDING" "$SPIN_FINDING" | run "$SCRIPTS/gi-spinoff.py" discovered --source 87
+printf '{"existing":{"fetched":true,"issues":[{"number":5,"title":"name the retry limit","body":"Discovered in #87","state":"closed"}]}} {"findings":[%s,{"kind":"note","title":"Rename x","file":false,"reason":"style only"}]}' "$SPIN_FINDING" | \
+  run "$SCRIPTS/gi-spinoff.py" discovered --source 87
+printf '%s {"findings":[{"kind":"note","title":"Rename x","file":false}]}' "$SPIN_LISTING" | run "$SCRIPTS/gi-spinoff.py" discovered --source 87
+printf '{"findings":[%s]}' "$SPIN_FINDING" | run "$SCRIPTS/gi-spinoff.py" discovered --source 87
+printf '{"existing":{"fetched":false,"issues":[]}} {"findings":[]}' | run "$SCRIPTS/gi-spinoff.py" discovered --source 87
+printf '{"body":"%s","split_at":"XL","normalized_this_run":false}' "$SPIN_PARENT" | run "$SCRIPTS/gi-spinoff.py" split gate
+printf '{"body":"%s","split_at":"XL","normalized_this_run":false,"children":[{"number":8,"state":"closed"}]}' "$SPIN_BOUND" | run "$SCRIPTS/gi-spinoff.py" split gate
+printf '{"body":"%s","split_at":"off","normalized_this_run":false}' "$SPIN_PARENT" | run "$SCRIPTS/gi-spinoff.py" split gate
+printf '%s {"parent":{"body":"%s","labels":["feature"]},"split_at":"XL","children":%s}' "$SPIN_LISTING" "$SPIN_PARENT" "$SPIN_CHILDREN" | \
+  run "$SCRIPTS/gi-spinoff.py" split plan --parent 7
+printf '%s {"parent":{"body":"%s"},"split_at":"XL","children":[{"title":"Part one","description":"First half.","source_text":"Big.","criteria":[1],"effort":"M"},{"title":"Part two","description":"Second half.","source_text":"Big.","criteria":[1],"effort":"S"}]}' "$SPIN_LISTING" "$SPIN_PARENT" | \
+  run "$SCRIPTS/gi-spinoff.py" split plan --parent 7
+printf '{"parent":{"body":"%s"},"split_at":"XL","children":%s}' "$SPIN_PARENT" "$SPIN_CHILDREN" | run "$SCRIPTS/gi-spinoff.py" split plan --parent 7
+printf '{"body":"%s","children":[{"number":8,"title":"Part one"},{"number":9,"title":"Part two"}]}' "$SPIN_PARENT" | run "$SCRIPTS/gi-spinoff.py" split bind
+printf '{"body":"no criteria here","children":[{"number":8,"title":"Part one"}]}' | run "$SCRIPTS/gi-spinoff.py" split bind
+printf '{"before":"%s","after":"%s","children":[8,9]}' "$SPIN_PARENT" "$SPIN_BOUND" | run "$SCRIPTS/gi-spinoff.py" split verify
+printf '{"before":"%s","after":"%s","children":[8,9,10]}' "$SPIN_PARENT" "$SPIN_BOUND" | run "$SCRIPTS/gi-spinoff.py" split verify
+printf '{"before":"no criteria here","after":"x","children":[8]}' | run "$SCRIPTS/gi-spinoff.py" split verify
+printf '\xff' | run "$SCRIPTS/gi-spinoff.py" split gate
+
 # gi-branch — derive a name locally (never --from-issue here: that needs gh).
 run "$SCRIPTS/gi-branch.py" 42 --title "Fix login crash on mobile" --type bug --no-config
 
