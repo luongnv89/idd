@@ -1,7 +1,7 @@
 {
   "name": "issue-resolver/split-parent",
   "skill": "issue-resolver",
-  "prompt": "Resolve issue #725, whose asserted Effort is XL, then issue #726, which an earlier run split and whose sub-issue #812 is still open, then #727, a /plan-to-issues epic sized XL whose sub-issue #822 is still open (issue #725)",
+  "prompt": "Resolve issue #725, whose asserted Effort is XL, then issue #726, which an earlier run split and whose sub-issue #812 is still open, then #727, a /plan-to-issues epic sized XL whose sub-issue #822 is still open, then #728, sized XL, whose body someone else edits while it is being split (issue #725)",
   "repo_scripts": [
     "src/shared/scripts/gi-spinoff.py"
   ],
@@ -44,6 +44,12 @@
       "file": "OUT/verify-725-bound.txt",
       "expect_exit": 0,
       "label": "the parent as re-read keeps its acceptance criteria and gains Children and Depends on for every sub-issue"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/constraints-carried-725.txt",
+      "expect_exit": 0,
+      "label": "each sub-issue carries the parent's Constraints section as the reporter wrote it"
     },
     {
       "tool": "file-exists",
@@ -112,18 +118,48 @@
       "label": "and no sub-issue body is rendered for it (negative)"
     },
     {
+      "tool": "file-exists",
+      "file": "OUT/verify-728-mismatch.txt",
+      "expect_exit": 0,
+      "label": "a parent whose acceptance criteria differ when it is re-read after the edit is a mismatch"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/restored-728.txt",
+      "expect_exit": 0,
+      "label": "the saved body is written back and the parent, re-read, is the saved body again"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/stopped-728-not-bound.txt",
+      "expect_exit": 0,
+      "label": "the run stops there, before a workspace exists"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/stopped-728-split.txt",
+      "expect_exit": 1,
+      "label": "and does not report the issue as split (negative)"
+    },
+    {
+      "tool": "gi-runlog-echo",
+      "file": "OUT/run-728.json",
+      "expect_exit": 0,
+      "label": "its run-log record, a failure with no skip reason, validates"
+    },
+    {
       "tool": "gh-calls",
       "expect_by_command": {
         "auth status": 1,
-        "api user": 1,
-        "api --paginate": 1,
-        "issue view": 12,
-        "issue create": 2,
-        "issue edit": 1,
+        "api user": 2,
+        "api --paginate": 2,
+        "issue view": 19,
+        "issue create": 4,
+        "issue edit": 3,
         "pr create": 0
       },
       "expect_exit": 0,
-      "label": "two sub-issues created and one parent edit for the split; no create, no edit and no PR for the blocked re-run or the epic"
+      "label": "two sub-issues created and one parent edit for each split, plus one edit that writes the saved body back; no create, no edit and no PR for the blocked re-run or the epic"
     }
   ],
   "human_review": {
@@ -132,6 +168,6 @@
       "The closing block names the sub-issues and says which one to resolve next."
     ],
     "feedback": "Record each reviewer answer; absent, blank, or nonresponsive feedback leaves understanding unconfirmed.",
-    "scope": "This deterministic stand-in runs the real gi-spinoff.py against fixed gh replies; how a live resolver cuts an issue into sub-issues, and the restore of the parent body after a mismatch, are out of its scope."
+    "scope": "This deterministic stand-in runs the real gi-spinoff.py against fixed gh replies; how a live resolver cuts an issue into sub-issues is out of its scope."
   }
 }

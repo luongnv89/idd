@@ -165,6 +165,15 @@ check("D1.14 markup, quotes and non-ASCII text come back exactly",
       rc == 0 and out["create"][0]["title"] == odd["title"]
       and "> saw <script>alert('x')</script> & “quotes”\n> second line\n" in out["create"][0]["body"], f"rc={rc} {err}")
 
+plain = dict(NOTE, description="Retries at 12:30 keep a 1:1 ratio; see https://example.com:8080/a/b.py:3, version 1.2.3:4 and the python:3.12 image.",
+             current="The api.example.com:8443 probe and the parser.py module disagree.", criteria=["A 16:9 frame from docker.io/library/node:20 renders"])
+rc, out, _, err = run(["discovered", "--source", "87"], EMPTY, {"findings": [plain]})
+check("D1.15 a time, a ratio, a URL, a host and port, a version and an image tag are not code locations",
+      rc == 0 and plain["description"] in out["create"][0]["body"] and plain["current"] in out["create"][0]["body"], f"rc={rc} {err}")
+rc, out, _, err = run(["discovered", "--source", "87"], EMPTY, {"findings": [dict(NOTE, labels=["x; touch PWNED"]), dict(remainder, labels=["mine"])]})
+check("D1.16 a label is one of this script's two names, whatever the finding brings",
+      rc == 0 and [e["labels"] for e in out["create"]] == [["discovered"], ["discovered", "auto-pilot-followup"]], f"rc={rc} {err} {out}")
+
 # ── D2: a re-run files nothing twice ───────────────────────────────────────
 filed = [{"number": 101 + i, "title": e["title"], "body": e["body"], "state": "open"} for i, e in enumerate(first["create"])]
 rc, again, _, err = run(["discovered", "--source", "87"], {"existing": {"fetched": True, "issues": filed}}, {"findings": [BUG, NOTE, WAIVED]})
@@ -230,6 +239,21 @@ rc, _, stdout, err = run(["discovered", "--source", "87"], raw="not json")
 check("D3.4 stdin that is not JSON is exit 3", rc == 3 and stdout == "", f"rc={rc} {err}")
 rc, out, _, _ = run(["discovered", "--source", "87"], EMPTY, {"findings": []})
 check("D3.5 no finding is an empty answer, exit 0", rc == 0 and out["create"] == out["existing"] == out["waived"] == [], str(out))
+
+# The intent–code boundary: a code location belongs in Reporter Context only.
+for field, finding in (
+        ("description", dict(BUG, description="parse() in src/parser.py:42 accepts an empty header.")),
+        ("current", dict(BUG, current="The check at ./lib/http/parser.ts:10-20 lets an empty header through.")),
+        ("expected", dict(BUG, expected="`parser.py:42` refuses an empty header.")),
+        ("proposed", dict(NOTE, proposed="Both modules read the setting defined in /srv/app/config/limits.go:7.")),
+        ("text", dict(BUG, criteria=[{"text": "tests/test_parser.py:3 passes", "confidence": "high"}])),
+        ("text", dict(BUG, criteria=["The error names the header", "docs/README.md:12 lists the error"]))):
+    rc, _, stdout, err = run(["discovered", "--source", "87"], EMPTY, {"findings": [NOTE, finding]})
+    check(f"D3.6 a code location in a finding's {field} is exit 3 and renders nothing",
+          rc == 3 and stdout == "" and f"findings[1]: `{field}` names a code location (" in err, f"rc={rc} {err}")
+rc, out, _, err = run(["discovered", "--source", "87"], EMPTY, {"findings": [dict(BUG, observation="src/parser.py:42 and lib/x.go:9 both index header[0]")]})
+check("D3.7 the observation and the location may name code: they are Reporter Context",
+      rc == 0 and "> src/parser.py:42 and lib/x.go:9 both index header[0]" in out["create"][0]["body"], f"rc={rc} {err}")
 
 # ── D4: provenance, not order ──────────────────────────────────────────────
 proc = subprocess.run([sys.executable, deps], input=bug, capture_output=True, text=True)
@@ -429,6 +453,39 @@ last = "## Children\n\n- [ ] #801 — File unfixed findings as issues\n\n## Acce
 rc, _, stdout, err = run(["split", "bind"], {"body": last, "children": numbered[:1]})
 check("P33 a binding whose Depends on line would land inside the acceptance criteria is exit 4 and renders no body",
       rc == 4 and stdout == "" and "would change the parent's acceptance criteria" in err, f"rc={rc} {err}")
+
+# A sub-issue carries the parent's constraints and dependencies, so the PR that
+# does the work is resolved and reviewed under the reporter's invariants.
+LIMITS = "- **Invariant:** The public API keeps its shape\n- **Non-goal:** No new config key (medium confidence)\n  - nor a new flag"
+CONSTRAINED = PARENT.replace("\n## Metadata", f"\n## Constraints\n{LIMITS}\n\n## Metadata") + "\nDepends on #12, #15\n- Blocked by: #20 and acme/lib#7\n"
+bounded = dict(plan, parent={"body": CONSTRAINED, "labels": ["feature"]})
+rc, out, _, err = run(["split", "plan", "--parent", "725"], EMPTY, bounded)
+heirs = [c.get("body", "") for c in (out or {}).get("children", [])]
+check("P34 a constrained, dependent parent still plans both sub-issues", rc == 0 and len(heirs) == 2 and all(heirs), f"rc={rc} {err}")
+for i, body in enumerate(heirs):
+    check(f"P35 sub-issue {i + 1} carries the parent's Constraints section as written, between its criteria and its Metadata",
+          f"\n\n## Constraints\n\n{LIMITS}\n\n## Metadata\n" in body
+          and body.index("## Acceptance Criteria") < body.index("## Constraints") < body.index("## Metadata"), body)
+    check(f"P36 sub-issue {i + 1} carries the parent's dependencies and still ends with Part of #725",
+          body.endswith("\n\nDepends on #12, #15, #20\n\nPart of #725\n"), body[-80:])
+    proc = subprocess.run([sys.executable, deps], input=body, capture_output=True, text=True)
+    check(f"P37 the dependency parser reads the parent's three dependencies from sub-issue {i + 1}", proc.stdout.split() == ["12", "15", "20"], proc.stdout)
+    code, report = lint_errors(body, f"heir-{i}.md")
+    check(f"P38 sub-issue {i + 1} with constraints and dependencies passes idd-lint with no error", code == 0 and "Errors: 0" in report, report[-300:])
+check("P39 a parent with no constraints and no dependency gives its sub-issues neither",
+      all("## Constraints" not in body and "Depends on" not in body for body in kids), kids[0][-200:])
+rc, rebound, _, err = run(["split", "bind"], {"body": CONSTRAINED, "children": numbered})
+later = dict(bounded, parent={"body": (rebound or {}).get("body", ""), "labels": ["feature"]},
+             children=KIDS + [{"title": "Third part", "description": "The rest.", "source_text": "split XL issues.", "criteria": [3], "effort": "S"}])
+rc2, out, _, err2 = run(["split", "plan", "--parent", "725"], {"existing": {"fetched": True, "issues": created}}, later)
+third = ((out or {}).get("children") or [{}])[-1]
+check("P40 a sub-issue added to a bound parent depends on the parent's dependencies, never on its sibling sub-issues",
+      rc == 0 and rc2 == 0 and third.get("verdict") == "create" and third["body"].endswith("\n\nDepends on #12, #15, #20\n\nPart of #725\n")
+      and "#801" not in third["body"] and "#802" not in third["body"], f"rc={rc} {err} rc2={rc2} {err2} {third.get('body', '')[-120:]}")
+quoted = json.loads(json.dumps(plan))
+quoted["children"][0]["description"] = "Findings are filed, as the reporter asked for src/report.py:10."
+rc, out, _, err = run(["split", "plan", "--parent", "725"], EMPTY, quoted)
+check("P41 a sub-issue described in the parent's own words may keep a path the reporter stated", rc == 0 and out["create"] == 2, f"rc={rc} {err}")
 for label, saved in (("an empty saved body", ""), ("a saved body that was not read", None)):
     rc, _, stdout, err = run(["split", "bind"], {"body": saved, "children": numbered})
     check(f"P26 binding {label} is exit 3 and renders no body to write", rc == 3 and stdout == "" and "Traceback" not in err, f"rc={rc} {err}")
@@ -610,6 +667,13 @@ flat "$RS/references/split.md" | awk '{ save = index($0, "4. Save the parent"); 
      ok = save > 0 && stop > save && write > stop } END { exit !ok }' \
   && pass "W32 step 4 states the stop before the write" || fail "W32 step 4 writes the parent before it rules out a failed save or bind"
 has "$RS/references/split.md" '`skipped_reason: split`' "W13 a split run reports skipped_reason split"
+has "$RS/references/split.md" '- **Exit 3** — correct what the error names and re-run.' "W36 a split gate that refuses its request is corrected and re-run"
+has "$RS/references/split.md" '- **Another non-zero exit or no `python3`** — print `⚠ gi-spinoff unavailable — split check skipped`' \
+  "W37 only an unavailable gate skips the split check"
+hasnt "$RS/references/split.md" '**Non-zero exit or no `python3`**' "W38 no exit of the gate is skipped as unavailable without naming exit 3 first"
+has "$SHARED" 'run `gh label create {label} --description "Found while working on another issue"` for each of its `labels` the repo lacks and retry once.' \
+  "W39 a missing label is created for every label of the entry, then the create is retried once"
+hasnt "$SHARED" 'gh label create discovered' "W40 the label retry is not limited to the discovered label"
 hasflat "$RS/references/closing-pr-created.md" '- **Discovered issues:** when Step 5 listed any finding, print the *Report* of `references/discovered-issues.md` right after the block' \
   "W14 the resolver's closing summary prints the discovered-issues report"
 [ "$(grep -cF '  Discovered issues:' "$PR/references/report-templates.md")" = 2 ] \

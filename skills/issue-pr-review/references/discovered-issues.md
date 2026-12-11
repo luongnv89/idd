@@ -24,7 +24,7 @@ Script paths resolve against the skill's directory; run from the repo root.
    ```
 
    The read lists every issue already filed, so a re-run files nothing twice. **Exit 3:** correct the finding it names and re-run. **Any other non-zero exit, no `python3`, or output that is not JSON:** print `⚠ Discovered issues not filed — {reason}`, create nothing, and report each finding as `○ not filed — {title} (filing unavailable)`. Never file from a listing that was not read.
-2. For each `create` entry `{i}` (from 0), write `body` to a file and run `title="$(i={i} python3 -c 'import json,os;print(json.load(open(0))["create"][int(os.environ["i"])]["title"])' <"$out")" && [ -n "$title" ] && gh issue create --body-file "{file}" --label "{labels, comma-joined}" --title "$title"`. Never type the title: its `$(…)` runs. If a label is missing, run `gh label create discovered --description "Found while working on another issue"` and retry once.
+2. For each `create` entry `{i}` (from 0), write `body` to a file and run `title="$(i={i} python3 -c 'import json,os;print(json.load(open(0))["create"][int(os.environ["i"])]["title"])' <"$out")" && [ -n "$title" ] && gh issue create --body-file "{file}" --label "{labels, comma-joined}" --title "$title"`. Never type the title: its `$(…)` runs. If a label is missing, run `gh label create {label} --description "Found while working on another issue"` for each of its `labels` the repo lacks and retry once.
 3. Re-read it: `gh issue view {n} --json number,labels,body`. Without the `discovered` label or the last line `Discovered in #{N}`, print `⚠ #{n} filed without its label or marker` and create no more.
 4. After the last create run `python3 references/scripts/gi-backlog.py --invalidate`; a failure is a `⚠` line only.
 

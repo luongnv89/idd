@@ -402,6 +402,8 @@ printf '{"existing":{"fetched":true,"issues":[{"number":5,"title":"name the retr
   run "$SCRIPTS/gi-spinoff.py" discovered --source 87
 printf '%s {"findings":[{"kind":"note","title":"Rename x","file":false}]}' "$SPIN_LISTING" | run "$SCRIPTS/gi-spinoff.py" discovered --source 87
 printf '{"findings":[%s]}' "$SPIN_FINDING" | run "$SCRIPTS/gi-spinoff.py" discovered --source 87
+printf '%s {"findings":[{"kind":"note","title":"Name it","type":"Feature","description":"The limit in src/a.py:4 has a name.","criteria":["The limit has one name"],"priority":"P3","effort":"XS","observation":"3 is repeated","file":true}]}' "$SPIN_LISTING" | \
+  run "$SCRIPTS/gi-spinoff.py" discovered --source 87
 printf '{"existing":{"fetched":false,"issues":[]}} {"findings":[]}' | run "$SCRIPTS/gi-spinoff.py" discovered --source 87
 printf '{"body":"%s","split_at":"XL","normalized_this_run":false}' "$SPIN_PARENT" | run "$SCRIPTS/gi-spinoff.py" split gate
 printf '{"body":"%s","split_at":"XL","normalized_this_run":false,"children":[{"number":8,"state":"closed"}]}' "$SPIN_BOUND" | run "$SCRIPTS/gi-spinoff.py" split gate
@@ -412,6 +414,8 @@ printf '%s {"parent":{"body":"%s","labels":["feature"]},"split_at":"XL","childre
 printf '%s {"parent":{"body":"%s"},"split_at":"XL","children":[{"title":"Part one","description":"First half.","source_text":"Big.","criteria":[1],"effort":"M"},{"title":"Part two","description":"Second half.","source_text":"Big.","criteria":[1],"effort":"S"}]}' "$SPIN_LISTING" "$SPIN_PARENT" | \
   run "$SCRIPTS/gi-spinoff.py" split plan --parent 7
 printf '{"parent":{"body":"%s"},"split_at":"XL","children":%s}' "$SPIN_PARENT" "$SPIN_CHILDREN" | run "$SCRIPTS/gi-spinoff.py" split plan --parent 7
+printf '%s {"parent":{"body":"<!-- idd:normalized v1 -->\\n## Type\\nFeature\\n\\n## Acceptance Criteria\\n- [ ] one\\n- [ ] two\\n\\n## Constraints\\n- **Invariant:** The API keeps its shape\\n\\n## Metadata\\n**Priority:** P2\\n**Effort:** XL\\n\\nDepends on #3\\n"},"split_at":"XL","children":%s}' "$SPIN_LISTING" "$SPIN_CHILDREN" | \
+  run "$SCRIPTS/gi-spinoff.py" split plan --parent 7
 printf '{"existing":{"fetched":true,"issues":[{"number":5,"title":"Part one","body":null,"state":"open"},{"number":6,"title":"Part two","body":6,"state":"open"}]}} {"parent":{"body":"%s"},"split_at":"XL","children":%s}' "$SPIN_PARENT" "$SPIN_CHILDREN" | \
   run "$SCRIPTS/gi-spinoff.py" split plan --parent 7
 printf '%s {"parent":{"body":"%s"},"split_at":"XL","children":[{"title":"Part one blocked by #3","description":"First half.","source_text":"Big.","criteria":[1,2],"effort":"M"},{"title":"Part two","description":"Second half.","source_text":"Big.","criteria":[2],"effort":"S"}]}' "$SPIN_LISTING" "$SPIN_PARENT" | \

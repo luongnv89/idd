@@ -13,6 +13,11 @@
 #   #727, a /plan-to-issues epic sized XL: no Children checklist, its
 #     sub-issues listed in the plan map, one still open: the gate answers
 #     blocked; the epic is not split a second time.
+#   #728, asserted Effort XL: split like #725, but the parent as re-read after
+#     the edit has a changed acceptance criterion (someone else edited it):
+#     verify answers mismatch, the saved body is written back and re-read, and
+#     the run stops with nothing else written.
+#   Each sub-issue of #725 carries the parent's Constraints section.
 #
 # Every gh reply is a cassette; a call the cassette does not hold exits 1.
 set -euo pipefail
@@ -33,40 +38,69 @@ spinoff = os.path.join(os.environ["SCRIPTS"], "gi-spinoff.py")
 FIELDS = "number,title,body,labels,assignees,state,comments,updatedAt"
 SPLIT_AT = "XL"  # the resolve.split_at default
 ROWS = "{existing: {fetched: true, issues: [.[] | select(.pull_request | not) | {number, title, body, state}]}}"
-# The resolver's cut of #725, from the issue's own words.
-PLAN = json.loads(r'''[
- {
-  "title": "File unfixed findings as Discovered-in issues",
-  "description": "A finding a resolve or a review leaves unfixed becomes its own issue.",
-  "source_text": "file each out-of-scope finding they decide not to fix as its own conforming issue",
-  "criteria": [
-   1,
-   2
-  ],
-  "effort": "L",
-  "confidence": {
-   "effort": "medium"
-  }
- },
- {
-  "title": "Split oversized issues into sub-issues",
-  "description": "An issue at or above the configured size is split before it is resolved.",
-  "source_text": "An issue sized XL (or above a configured size) is split into sub-issues before resolving",
-  "criteria": [
-   3
-  ],
-  "added_criteria": [
-   {
-    "text": "A second run on a split issue creates no further sub-issue",
-    "confidence": "medium"
+# The resolver's cut of each issue it splits, from the issue's own words.
+PLANS = json.loads(r'''{
+ "725": [
+  {
+   "title": "File unfixed findings as Discovered-in issues",
+   "description": "A finding a resolve or a review leaves unfixed becomes its own issue.",
+   "source_text": "file each out-of-scope finding they decide not to fix as its own conforming issue",
+   "criteria": [
+    1,
+    2
+   ],
+   "effort": "L",
+   "confidence": {
+    "effort": "medium"
    }
-  ],
-  "effort": "M",
-  "confidence": {
-   "effort": "medium"
+  },
+  {
+   "title": "Split oversized issues into sub-issues",
+   "description": "An issue at or above the configured size is split before it is resolved.",
+   "source_text": "An issue sized XL (or above a configured size) is split into sub-issues before resolving",
+   "criteria": [
+    3
+   ],
+   "added_criteria": [
+    {
+     "text": "A second run on a split issue creates no further sub-issue",
+     "confidence": "medium"
+    }
+   ],
+   "effort": "M",
+   "confidence": {
+    "effort": "medium"
+   }
   }
- }
-]''')
+ ],
+ "728": [
+  {
+   "title": "Record a split in the run log",
+   "description": "A run that splits an issue records it.",
+   "source_text": "file each out-of-scope finding they decide not to fix as its own conforming issue",
+   "criteria": [
+    1,
+    2
+   ],
+   "effort": "M",
+   "confidence": {
+    "effort": "medium"
+   }
+  },
+  {
+   "title": "Restore a parent whose split is not bound",
+   "description": "A parent whose body fails its check after the split is put back.",
+   "source_text": "An issue sized XL (or above a configured size) is split into sub-issues before resolving",
+   "criteria": [
+    3
+   ],
+   "effort": "S",
+   "confidence": {
+    "effort": "medium"
+   }
+  }
+ ]
+}''')
 
 
 def touch(name, text=""):
@@ -111,7 +145,7 @@ def split_check(number):
     login = gh("api", "user", "--jq", ".login").strip()
     created = gh("issue", "view", str(number), "--json", "createdAt", "--jq", ".createdAt").strip()
     listing = gh("api", "--paginate", f"repos/{{owner}}/{{repo}}/issues?state=all&creator={login}&since={created}&per_page=100", "--jq", ROWS)
-    request = {"parent": {"body": body, "labels": [label["name"] for label in issue["labels"]]}, "split_at": SPLIT_AT, "children": PLAN}
+    request = {"parent": {"body": body, "labels": [label["name"] for label in issue["labels"]]}, "split_at": SPLIT_AT, "children": PLANS[str(number)]}
     plan = spin(["split", "plan", "--parent", str(number)], listing + json.dumps(request))
     children = []
     for index, child in enumerate(plan["children"], 1):
@@ -124,6 +158,9 @@ def split_check(number):
             if seen["body"].rstrip("\n").split("\n")[-1] != f"Part of #{number}":
                 sys.exit(f"child #{child['number']} was created without its Part of marker")
         children.append({"number": child["number"], "title": child["title"]})
+    constraints = body[body.index("## Constraints\n") + len("## Constraints\n"):body.index("\n## Metadata")].strip("\n")
+    if all(f"\n## Constraints\n\n{constraints}\n\n## Metadata\n" in child.get("body", "") for child in plan["children"]):
+        touch(f"constraints-carried-{number}.txt", constraints)
 
     before = gh("issue", "view", str(number), "--json", "body", "--jq", ".body")
     bound = spin(["split", "bind"], json.dumps({"body": before, "children": children}))
@@ -132,17 +169,23 @@ def split_check(number):
     verdict = spin(["split", "verify"], json.dumps({"before": before, "after": after, "children": bound["children"]}))
     touch(f"verify-{number}-{verdict['verdict']}.txt", "; ".join(verdict["reasons"]))
     if verdict["verdict"] != "bound":
-        gh("issue", "edit", str(number), "--body-file", save(f"parent-{number}-restored.md", before))
+        # Step 5: write the saved body back, re-read it, stop.
+        restored = save(f"parent-{number}-restored.md", before)
+        gh("issue", "edit", str(number), "--body-file", restored)
+        with open(restored, encoding="utf-8") as fh:
+            written = fh.read()
+        if written == before and gh("issue", "view", str(number), "--json", "body", "--jq", ".body") == before:
+            touch(f"restored-{number}.txt", "; ".join(verdict["reasons"]))
         return {"skipped_reason": None, "children": []}
     return {"skipped_reason": "split", "children": bound["children"]}
 
 
-for number in (725, 726, 727):
+for number in (725, 726, 727, 728):
     outcome = split_check(number)
     if outcome is None:
         touch(f"resolved-as-one-{number}.txt")
         continue
-    touch(f"stopped-{number}-{outcome['skipped_reason']}.txt", " ".join(f"#{n}" for n in outcome["children"]))
+    touch(f"stopped-{number}-{outcome['skipped_reason'] or 'not-bound'}.txt", " ".join(f"#{n}" for n in outcome["children"]))
     # The run ends before 0e: its one run-log line, and no branch or PR.
     record = {"ts": "2026-12-11T09:00:00Z", "issue": number, "mode": "auto", "skill": "issue-resolver", "outcome": "failed", "pr": None}
     if outcome["skipped_reason"]:

@@ -7,7 +7,8 @@ When 0a's body has a `## Children` checklist or a `/plan-to-issues` plan map, re
 - **`skip`** — print `line` unless empty; continue at *0e*.
 - **`blocked`** — `open_children` are not closed. Stop: `BLOCKED — #{N} waits for #{a}, #{b}`, `status: failure`, `skipped_reason: blocked_by_dependency`.
 - **`split`** — do *Split*.
-- **Non-zero exit or no `python3`** — print `⚠ gi-spinoff unavailable — split check skipped` and continue at *0e*, unless a child read came back open: then stop as `blocked`.
+- **Exit 3** — correct what the error names and re-run.
+- **Another non-zero exit or no `python3`** — print `⚠ gi-spinoff unavailable — split check skipped` and continue at *0e*, unless a child read came back open: then stop as `blocked`.
 
 ## Split
 
@@ -28,4 +29,4 @@ When 0a's body has a `## Children` checklist or a `/plan-to-issues` plan map, re
    On `mismatch`, or a failure once that `gh issue edit` has run: write the saved body back, re-read it, print `⚠ Split of #{N} not bound — parent body restored ({reasons})`, stop `BLOCKED`.
 6. Run `python3 references/scripts/gi-backlog.py --invalidate` (a failure is a `⚠` line only).
 
-Then stop: `BLOCKED — #{N} split into #{a}, #{b}`, `status: failure`, `skipped_reason: split`, `Next action: /issue-resolver {a}`. The parent keeps its acceptance criteria, lists its sub-issues under `## Children` and carries `Depends on` each, so triage holds it until they close.
+Then stop: `BLOCKED — #{N} split into #{a}, #{b}`, `status: failure`, `skipped_reason: split`, `Next action: /issue-resolver {a}`. Triage holds the parent until they close.

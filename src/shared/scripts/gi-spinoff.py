@@ -46,6 +46,9 @@ discovered — request
   spacing aside). The same finding twice in one request is filed once.
   A confidence that is absent or not `high` / `medium` renders `(needs review)`:
   no Type, criterion or Metadata value is ever rendered unmarked.
+  `description`, the type fields and the criteria state intent (SPEC §1.2): a
+  code location in one (`dir/file.ext:LINE`) is refused. What the agent saw in
+  the code goes in `observation` and `location`, kept as Reporter Context.
 
 split gate — request
   {"body": "<body as first fetched>", "split_at": "S".."XL" | "never",
@@ -62,15 +65,20 @@ split gate — request
 split plan — a sub-issue title lands on the parent's `## Children` line, so a
   title the dependency parser (gi-deps.py) would read a dependency from, or one
   carrying a `Part of #N` or `Discovered in #N` marker, is refused.
+  Each sub-issue carries the parent's `## Constraints` section as it is written
+  and one `Depends on` line for the issues the parent depends on (its own
+  sub-issues aside), so the reporter's invariants and the merge order bind the
+  PRs that do the work. `Part of #N` stays the last line.
 
 Exit codes
   0  answered — read the verdict in the JSON. This script never exits 1.
   2  usage error.
   3  invalid input — a finding without criteria, a finding left unfiled
-     without a reason (only a note or an out-of-scope finding may be), a
-     parent criterion no sub-issue claims, a sub-issue title that reads as a
-     marker, a listed issue whose body is neither text nor null, a value
-     outside its set. Stop and fix the request; nothing was rendered.
+     without a reason (only a note or an out-of-scope finding may be), a code
+     location in a finding's intent text, a parent criterion no sub-issue
+     claims, a sub-issue title that reads as a marker, a listed issue whose
+     body is neither text nor null, a value outside its set. Stop and fix the
+     request; nothing was rendered.
   4  cannot complete — the `existing` listing was not fetched, the request
      after it is missing, or stdin is unreadable. Create nothing.
 
@@ -103,6 +111,13 @@ BARE_ISSUE_RE = re.compile(r"(?<![\w/])#(\d+)")
 LOCATION_RE = re.compile(r"^>\s*Location:\s*`([^`]+)`\s*$")
 EFFORT_RE = re.compile(r"^\*\*Effort:\*\*[ \t]*(XS|S|M|L|XL)\b(.*)$", re.MULTILINE)
 LABEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._:/-]{0,49}")
+# A code location: `dir/file.ext:LINE`, or a bare `file.ext:LINE` with a source or config extension. It
+# never starts after `/`, `:`, `.`, `-` or a word character, so a URL's host, port and path stay out, and
+# the extension starts with a letter, so a time, a ratio, an address or a version (`12:30`, `1.2.3:4`) does too.
+CODE_EXT = "py|js|jsx|ts|tsx|go|rs|rb|java|kt|swift|c|h|cc|cpp|hpp|cs|php|sh|md|yml|yaml|json|toml|sql|html|css"
+PATH_LINE_RE = re.compile(
+    r"(?<![\w./:-])(?:/?(?:[\w.-]+/)+[\w.-]*\w\.[A-Za-z]\w*|[\w.-]*\w\.(?:" + CODE_EXT + r")):\d+\b"
+)
 
 SIZES = ("XS", "S", "M", "L", "XL")
 # `resolve.split_at` takes no XS: every issue would be at or above it, and no
@@ -214,6 +229,18 @@ def _prose(obj: dict, key: str, where: str) -> str:
     return value.strip()
 
 
+def _intent(obj: dict, key: str, where: str) -> str:
+    """`_prose` that states intent only: no code location (SPEC §1.2)."""
+    value = _prose(obj, key, where)
+    found = PATH_LINE_RE.search(value)
+    if found:
+        raise InvalidInput(
+            f"{where}: `{key}` names a code location ({found.group(0)}) — state the behaviour wanted "
+            "and keep the location in `observation` or `location`"
+        )
+    return value
+
+
 def _child_title(child: dict, where: str) -> str:
     title = _line(child, "title", where)
     _no_marker(title, "title", where)
@@ -226,12 +253,12 @@ def _number(value: object, where: str) -> int:
     return value
 
 
-def _criterion(item: object, where: str) -> str:
+def _criterion(item: object, where: str, read=_prose) -> str:
     if isinstance(item, str):
         item = {"text": item}
     if not isinstance(item, dict):
         raise InvalidInput(f"{where}: a criterion must be a string or an object with `text`")
-    text = _prose(item, "text", where)
+    text = read(item, "text", where)
     if "\n" in text:
         raise InvalidInput(f"{where}: a criterion must be one line")
     return f"- [ ] {CONFIDENCE_RE.sub('', text).strip()} {marker(item.get('confidence'))}"
@@ -245,12 +272,15 @@ def render_body(
     criteria: list[str],
     metadata: list[str],
     tail: str,
+    constraints: str = "",
 ) -> str:
     parts = [NORMALIZED, "", "## Type", "", type_line, "", "## Description", "", description]
     for label, value in fields:
         parts += ["", f"**{label}:** {value}"]
     parts += ["", "> **Reporter Context**"] + [f"> {line}".rstrip() for line in context]
     parts += ["", "## Acceptance Criteria", ""] + criteria
+    if constraints:
+        parts += ["", "## Constraints", "", constraints]
     parts += ["", "## Metadata", ""] + metadata + ["", tail]
     return "\n".join(parts) + "\n"
 
@@ -373,10 +403,10 @@ def _finding(raw: object, index: int, source: int) -> dict:
     finding["labels"] = labels
     finding["body"] = render_body(
         f"{issue_type} {marker(confidence.get('type'))}",
-        _prose(raw, "description", where),
-        [(label, _prose(raw, key, where)) for key, label in TYPE_FIELDS[issue_type]],
+        _intent(raw, "description", where),
+        [(label, _intent(raw, key, where)) for key, label in TYPE_FIELDS[issue_type]],
         context,
-        [_criterion(item, where) for item in criteria],
+        [_criterion(item, where, _intent) for item in criteria],
         [
             f"**Priority:** {raw['priority']} {marker(confidence.get('priority'))}",
             f"**Effort:** {raw['effort']} {marker(confidence.get('effort'))}",
@@ -536,6 +566,13 @@ def split_plan(request: dict, listing: list[dict] | None, parent: int) -> dict:
     if not isinstance(raw_children, list) or len(raw_children) < 2:
         raise InvalidInput("`children` must list at least two sub-issues")
     bound = {title_key(row["title"]): row for row in reversed(rows) if parent in part_of_refs(_row_body(row))}
+    # The parent's own dependencies, as gi-deps.py reads them. Its sub-issues are not among them: a bound
+    # parent depends on each, and a sub-issue that inherited that line would wait for itself.
+    own = {parent, *checklist_children(body), *(row["number"] for row in bound.values())}
+    depends = sorted(marker_refs(body, DEPENDS_RE) - own)
+    tail = f"Part of #{parent}"
+    if depends:
+        tail = "Depends on " + ", ".join(f"#{n}" for n in depends) + "\n\n" + tail
     claimed: set[int] = set()
     titles: set[str] = set()
     children = []
@@ -571,7 +608,8 @@ def split_plan(request: dict, listing: list[dict] | None, parent: int) -> dict:
                 f"**Effort:** {effort} {marker(confidence.get('effort'))}",
                 f"**Labels:** {', '.join(labels) or 'none'} (high confidence)",
             ],
-            f"Part of #{parent}",
+            tail,
+            (section(body, "Constraints") or "").strip("\n"),
         )
         match = bound.get(title_key(title))
         if match is not None:
