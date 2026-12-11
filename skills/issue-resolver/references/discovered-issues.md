@@ -15,7 +15,7 @@ One finding per problem, of the kinds the calling step names. Each has `kind`, `
 
 Script paths resolve against the skill's directory; run from the repo root.
 
-1. Write `{"findings": [...]}` to a temp file `$findings`, then:
+1. Write `{"findings": [...]}` to a temp file `$findings` with the Write tool (it holds code text, never a command-line word), then:
 
    ```bash
    { gh api --paginate "repos/{owner}/{repo}/issues?labels=discovered&state=all&per_page=100" \

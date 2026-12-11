@@ -8,7 +8,9 @@
 #       with the Discovered in #N marker, keeps file:line inside Reporter
 #       Context only and marks every Type, criterion and Metadata value;
 #   D2  de-duplication: the first run's issues fed back create nothing, a closed
-#       issue from another N does not suppress, one finding twice is filed once;
+#       issue from another N does not suppress, one finding twice is filed once,
+#       two findings at one location are two issues, and one filed issue
+#       answers for one finding of a request;
 #   D3  refusals: a waived note without a reason, a real problem left unfiled
 #       and a filed finding without criteria are exit 3; a listing that was not
 #       read is exit 4 with nothing rendered;
@@ -201,8 +203,42 @@ check("D2.8 an issue without the marker never suppresses", rc == 0 and len(out["
 cross = [dict(filed[0], state="closed", body=filed[0]["body"].replace("Discovered in #87", "Discovered in acme/lib#87"))]
 rc, out, _, _ = run(["discovered", "--source", "87"], {"existing": {"fetched": True, "issues": cross}}, {"findings": [BUG]})
 check("D2.9 a cross-repo marker is not this repository's #87", rc == 0 and len(out["create"]) == 1, str(out))
-rc, out, _, _ = run(["discovered", "--source", "87"], EMPTY, {"findings": [BUG, dict(BUG, title="Same place, other words")]})
-check("D2.10 one finding listed twice in a run is filed once", rc == 0 and len(out["create"]) == 1
+# Two findings of one request are one finding only with the same title and the
+# same location. Until the review of #725 a shared location alone made them
+# one, and a second, different problem at that line was never filed.
+OTHER = dict(BUG, title="Log the header that was refused", kind="note", description="A refused header is logged.",
+             current="A refused header leaves no trace.", expected="A refused header is logged with its name.",
+             criteria=["A refused header appears in the log"], observation="the except branch at this line swallows the error")
+rc, pair, _, err = run(["discovered", "--source", "87"], EMPTY, {"findings": [BUG, OTHER]})
+check("D2.10 two findings with different titles at one location are both filed", rc == 0 and [e["title"] for e in pair["create"]] == [BUG["title"], OTHER["title"]]
+      and pair["waived"] == [] and all("> Location: `src/parser.py:42`" in e["body"] for e in pair["create"]), f"rc={rc} {err} {pair}")
+rc, out, _, _ = run(["discovered", "--source", "87"], EMPTY, {"findings": [BUG, dict(BUG, title="  reject an EMPTY header  in the parser ")]})
+check("D2.12 the same title at the same location, case and spacing aside, is one finding and is filed once", rc == 0 and len(out["create"]) == 1
+      and out["waived"][0]["reason"] == "listed twice in this run"
+      and out["waived"][0]["report"].endswith("(listed twice in this run)"), str(out))
+rc, out, _, _ = run(["discovered", "--source", "87"], EMPTY, {"findings": [NOTE, dict(NOTE), dict(NOTE, location="src/client.py:3")]})
+check("D2.13 the same title with no location is one finding; the same title at a location is another", rc == 0 and len(out["create"]) == 2
+      and len(out["waived"]) == 1, str(out))
+both = [{"number": 201 + i, "title": e["title"], "body": e["body"], "state": "open"} for i, e in enumerate(pair["create"])]
+listed = {"existing": {"fetched": True, "issues": both}}
+rc, out, _, _ = run(["discovered", "--source", "87"], listed, {"findings": [BUG, OTHER]})
+check("D2.14 a re-run of two findings at one location creates nothing: each has its own issue", rc == 0 and out["create"] == []
+      and [e["number"] for e in out["existing"]] == [201, 202], str(out))
+rc, out, _, _ = run(["discovered", "--source", "87"], listed, {"findings": [OTHER, BUG]})
+check("D2.15 the order of the findings does not change which issue answers for which", rc == 0 and out["create"] == []
+      and [e["number"] for e in out["existing"]] == [202, 201], str(out))
+rc, out, _, _ = run(["discovered", "--source", "87"], listed,
+                    {"findings": [dict(BUG, title="Refuse requests whose header is empty"), dict(OTHER, title="Record refused headers")]})
+check("D2.16 a reworded re-run of both still creates nothing: one issue answers for one finding", rc == 0 and out["create"] == []
+      and sorted(e["number"] for e in out["existing"]) == [201, 202], str(out))
+rc, out, _, _ = run(["discovered", "--source", "87"], {"existing": {"fetched": True, "issues": both[:1]}}, {"findings": [BUG, OTHER]})
+check("D2.17 a second finding where only the first has an issue is filed, never taken for the first", rc == 0
+      and [e["title"] for e in out["create"]] == [OTHER["title"]] and [e["number"] for e in out["existing"]] == [201], str(out))
+rc, out, _, _ = run(["discovered", "--source", "87"], {"existing": {"fetched": True, "issues": both[:1]}}, {"findings": [OTHER, BUG]})
+check("D2.18 a title claims its issue before another finding's location can", rc == 0
+      and [e["title"] for e in out["create"]] == [OTHER["title"]] and [e["number"] for e in out["existing"]] == [201], str(out))
+rc, out, _, _ = run(["discovered", "--source", "87"], listed, {"findings": [BUG, dict(BUG, title="reject an empty header in the parser"), OTHER]})
+check("D2.19 a finding listed twice is still filed once on a re-run", rc == 0 and out["create"] == [] and len(out["existing"]) == 2
       and out["waived"][0]["reason"] == "listed twice in this run", str(out))
 pages = [{"existing": {"fetched": True, "issues": filed[:1]}}, {"existing": {"fetched": True, "issues": filed[1:]}}]
 rc, out, _, _ = run(["discovered", "--source", "87"], *pages, {"findings": [BUG, NOTE]})
@@ -486,6 +522,10 @@ quoted = json.loads(json.dumps(plan))
 quoted["children"][0]["description"] = "Findings are filed, as the reporter asked for src/report.py:10."
 rc, out, _, err = run(["split", "plan", "--parent", "725"], EMPTY, quoted)
 check("P41 a sub-issue described in the parent's own words may keep a path the reporter stated", rc == 0 and out["create"] == 2, f"rc={rc} {err}")
+crlf_parent = CONSTRAINED.replace("## Constraints\n", "## Constraints\n\n").replace("\n", "\r\n")
+rc, out, _, err = run(["split", "plan", "--parent", "725"], EMPTY, dict(plan, parent={"body": crlf_parent, "labels": ["feature"]}))
+check("P42 a parent with CRLF line endings gives its sub-issues the Constraints section with no blank first line and no carriage return",
+      rc == 0 and all(f"\n\n## Constraints\n\n{LIMITS}\n\n## Metadata\n" in c["body"] for c in out["children"]), f"rc={rc} {err}")
 for label, saved in (("an empty saved body", ""), ("a saved body that was not read", None)):
     rc, _, stdout, err = run(["split", "bind"], {"body": saved, "children": numbered})
     check(f"P26 binding {label} is exit 3 and renders no body to write", rc == 3 and stdout == "" and "Traceback" not in err, f"rc={rc} {err}")
@@ -674,6 +714,16 @@ hasnt "$RS/references/split.md" '**Non-zero exit or no `python3`**' "W38 no exit
 has "$SHARED" 'run `gh label create {label} --description "Found while working on another issue"` for each of its `labels` the repo lacks and retry once.' \
   "W39 a missing label is created for every label of the entry, then the create is retried once"
 hasnt "$SHARED" 'gh label create discovered' "W40 the label retry is not limited to the discovered label"
+# A request holds issue text or code text, so it reaches the script from a file
+# written with the Write tool, never from a command line it was typed into.
+hasflat "$RS/references/split.md" 'to a temp file with the Write tool (it holds issue text, never a command-line word) and run `python3 shared/scripts/gi-spinoff.py split gate` with it on stdin, as for every request below.' \
+  "W41 split.md names the transport of every request once, where the first is built"
+has "$SHARED" 'to a temp file `$findings` with the Write tool (it holds code text, never a command-line word), then:' "W42 the findings request is written with the Write tool"
+for doc in "$RS/references/split.md" "$SHARED"; do
+  if grep -qiE '(pipe|echo|printf) `\{' "$doc"; then fail "W45 $(basename "$doc") tells the agent to pipe or print a request object"; else pass "W45 $(basename "$doc") never pipes a typed request object"; fi
+done
+[ "$(grep -c 'gi-spinoff.py split \(gate\|bind\|verify\)' "$RS/references/split.md")" = 3 ] && [ "$(grep -c ' send `{' "$RS/references/split.md")" = 2 ] \
+  && pass "W46 bind and verify send their request the way the gate does" || fail "W46 a split step does not send its request the stated way"
 hasflat "$RS/references/closing-pr-created.md" '- **Discovered issues:** when Step 5 listed any finding, print the *Report* of `references/discovered-issues.md` right after the block' \
   "W14 the resolver's closing summary prints the discovered-issues report"
 [ "$(grep -cF '  Discovered issues:' "$PR/references/report-templates.md")" = 2 ] \
@@ -689,7 +739,9 @@ has "$SHARED" 'repos/{owner}/{repo}/issues?labels=discovered&state=all&per_page=
 hasnt "$SHARED" 'gh issue list' "W22 the already-filed read never goes through the search index"
 if grep -rqF 'gh issue create' "$AP"; then fail "W23 /auto-pilot still creates an issue itself"; else pass "W23 /auto-pilot creates no issue itself"; fi
 has "$AP/references/prompts/reviewer.md" '- discovered_issues: the issue numbers' "W24 the reviewer returns the numbers it filed"
-has "$RS/references/steps/step-4-qa.md" 'Keep them, with that flaky-test follow-up, for Step 5'"'"'s *File discovered issues*.' \
+hasnt "$RS/references/steps/step-4-qa.md" 'the main agent opens' "W43 Step 4 opens no follow-up issue itself: it records the finding and Step 5 files it"
+has "$RS/references/report-templates.md" ' | left to a follow-up | open; omit otherwise}' "W44 the Flaky tests line is true before the follow-up is filed, and names no issue"
+has "$RS/references/steps/step-4-qa.md" 'Keep them, with that flaky-test finding, for Step 5'"'"'s *File discovered issues*.' \
   "W29 Step 4 keeps pre-existing findings, notes and an off-criterion flaky test for filing"
 has "$ROOT/src/shared/agents/implementer.md" '- **Out of scope** — one line per problem you noticed in code the plan does not touch' \
   "W25 the implementer reports out-of-scope items"
