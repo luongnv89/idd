@@ -54,7 +54,7 @@ from datetime import datetime, timezone
 from typing import Callable, NamedTuple
 from pathlib import Path
 
-SPEC_VERSION = "1.3"
+SPEC_VERSION = "1.4"
 SPEC_URL = "https://github.com/luongnv89/idd/blob/main/SPEC.md"
 
 MARKER_RE = re.compile(r"<!--\s*(?:gitissue|idd):normalized\s+v(\d+)\s*-->")
@@ -67,6 +67,7 @@ DEP_MARKER_RE = re.compile(r"(?i)\b(?:depends\s+on|blocked\s+by)\b")
 CROSS_REPO_TOKEN_RE = re.compile(r"(?<![\w.#/-])[\w.-]+/[\w.-]+#\d+")
 BARE_ISSUE_RE = re.compile(r"(?<![\w/])#\d+(?:/#\d+)*")
 PART_MARKER_RE = re.compile(r"\bpart of:?\s*(#\d+)", re.IGNORECASE)
+DISCOVERED_MARKER_RE = re.compile(r"\bdiscovered in:?\s*(#\d+)", re.IGNORECASE)
 LIST_ITEM_RE = re.compile(r"^[-*] +(.*\S)")
 CONSTRAINT_LABEL_RE = re.compile(r"^(?:\[[ xX]\] )?\*\*(?:Non-goal|Invariant|Limit):\*\*")
 
@@ -292,6 +293,13 @@ def _check_issue_hierarchy(context: IssueLintContext) -> list[Finding]:
     return [info("I09", f"hierarchy marker: Part of {', '.join(parents)} (§2.1)")]
 
 
+def _check_issue_provenance(context: IssueLintContext) -> list[Finding]:
+    sources = [match.group(1) for match in DISCOVERED_MARKER_RE.finditer(context.body)]
+    if not sources:
+        return []
+    return [info("I11", f"provenance marker: Discovered in {', '.join(sources)} (§2.2)")]
+
+
 def _check_issue_constraints(context: IssueLintContext) -> list[Finding]:
     """Optional `## Constraints` (spec 1.2): absent is silent, so every issue
     normalized before the section existed stays conformant."""
@@ -322,6 +330,7 @@ ISSUE_CHECKS: tuple[IssueCheck, ...] = (
     _check_issue_metadata,
     _check_issue_dependencies,
     _check_issue_hierarchy,
+    _check_issue_provenance,
     _check_issue_constraints,
 )
 
