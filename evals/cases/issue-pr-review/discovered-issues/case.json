@@ -1,0 +1,116 @@
+{
+  "name": "issue-pr-review/discovered-issues",
+  "skill": "issue-pr-review",
+  "prompt": "Review PR #87, which has a pre-existing bug and two notes the review will not fix, then re-run the review of PR #88, whose findings an earlier run already filed (issue #725)",
+  "repo_scripts": [
+    "src/shared/scripts/gi-spinoff.py"
+  ],
+  "grade": [
+    {
+      "tool": "file-exists",
+      "file": "OUT/filed-87-401.txt",
+      "expect_exit": 0,
+      "label": "the pre-existing bug the review left unfixed is filed as its own issue"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/filed-87-402.txt",
+      "expect_exit": 0,
+      "label": "a note with a behaviour-level criterion is filed too"
+    },
+    {
+      "tool": "idd-lint",
+      "args": [
+        "issue",
+        "OUT/created-87-1.md"
+      ],
+      "expect_exit": 0,
+      "label": "the first filed body is a conforming issue"
+    },
+    {
+      "tool": "idd-lint",
+      "args": [
+        "issue",
+        "OUT/created-87-2.md"
+      ],
+      "expect_exit": 0,
+      "label": "the second filed body is a conforming issue"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/unverified-87-401.txt",
+      "expect_exit": 1,
+      "label": "the re-read issue carries the discovered label and ends with Discovered in #87 (negative)"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/unverified-87-402.txt",
+      "expect_exit": 1,
+      "label": "and so does the second one (negative)"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/waived-with-reason-87.txt",
+      "expect_exit": 0,
+      "label": "the note not worth an issue is listed in the report with its reason"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/created-87-3.md",
+      "expect_exit": 1,
+      "label": "no issue is rendered for the waived note (negative)"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/no-create-88.txt",
+      "expect_exit": 0,
+      "label": "a re-run whose findings are already filed creates nothing"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/already-filed-88-301.txt",
+      "expect_exit": 0,
+      "label": "a reworded finding is matched by its location"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/already-filed-88-302.txt",
+      "expect_exit": 0,
+      "label": "a finding with no location is matched by its title"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/created-88-1.md",
+      "expect_exit": 1,
+      "label": "no body is rendered on the re-run (negative)"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/not-filed-87.txt",
+      "expect_exit": 1,
+      "label": "the listing was read before anything was filed (negative)"
+    },
+    {
+      "tool": "gh-calls",
+      "expect_by_command": {
+        "auth status": 1,
+        "api --paginate": 2,
+        "issue create": 2,
+        "issue view": 2,
+        "issue edit": 0,
+        "issue comment": 0,
+        "issue list": 0
+      },
+      "expect_exit": 0,
+      "label": "one listing read per review, two creates and their two re-reads on the first run, no create on the re-run"
+    }
+  ],
+  "human_review": {
+    "criteria": [
+      "Each filed issue states the behaviour wanted without naming a file, a line or a cause outside its Reporter Context.",
+      "The report says, for every finding, whether it was filed, already filed or not filed and why."
+    ],
+    "feedback": "Record each reviewer answer; absent, blank, or nonresponsive feedback leaves understanding unconfirmed.",
+    "scope": "This deterministic stand-in runs the real gi-spinoff.py against fixed gh replies; whether a live reviewer turns its findings into intent-only issue text, and the backlog-snapshot invalidation after a create, are out of its scope."
+  }
+}

@@ -41,6 +41,7 @@ run_case "plan-required"
 run_case "replan-after-edit"
 run_case "foreign-claim"
 run_case "claim-release"
+run_case "split-parent"
 
 echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
 echo "Results: $PASS passed, $FAIL failed"

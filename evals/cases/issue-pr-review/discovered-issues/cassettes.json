@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "calls": [
+    {
+      "match": "prefix",
+      "argv": [
+        "auth",
+        "status"
+      ],
+      "stdout": "github.com\n  ✓ Logged in to github.com as eval-bot (key)\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "api",
+        "--paginate",
+        "repos/{owner}/{repo}/issues?labels=discovered&state=all&per_page=100",
+        "--jq",
+        "{existing: {fetched: true, issues: [.[] | select(.pull_request | not) | {number, title, body, state}]}}"
+      ],
+      "stdout": "{\"existing\": {\"fetched\": true, \"issues\": [{\"number\": 301, \"title\": \"Reject a cache entry that never expires\", \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nBug (high confidence)\\n\\n## Description\\n\\nThe cache stores an entry that has no expiry.\\n\\n**Current behavior:** An entry with no expiry is stored and never evicted.\\n\\n**Expected behavior:** An entry with no expiry is refused.\\n\\n> **Reporter Context**\\n> put() accepts ttl=None\\n> Location: `src/cache.py:17`\\n\\n## Acceptance Criteria\\n\\n- [ ] Storing an entry with no expiry fails with an error (high confidence)\\n\\n## Metadata\\n\\n**Priority:** P2 (needs review)\\n**Effort:** S (needs review)\\n**Labels:** discovered (high confidence)\\n\\nDiscovered in #88\\n\", \"state\": \"open\"}, {\"number\": 302, \"title\": \"Document the cache size setting\", \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nImprovement (needs review)\\n\\n## Description\\n\\nThe cache size setting is documented.\\n\\n**Current state:** The README does not mention the cache size setting.\\n\\n**Proposed change:** The README states the setting and its default.\\n\\n> **Reporter Context**\\n> CACHE_SIZE is read in cache.py but appears in no doc\\n\\n## Acceptance Criteria\\n\\n- [ ] The README names the setting and its default value (medium confidence)\\n\\n## Metadata\\n\\n**Priority:** P3 (needs review)\\n**Effort:** XS (needs review)\\n**Labels:** discovered (high confidence)\\n\\nDiscovered in #88\\n\", \"state\": \"open\"}]}}\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "match": "prefix",
+      "argv": [
+        "issue",
+        "create",
+        "--title",
+        "Reject an empty header in the parser"
+      ],
+      "stdout": "https://github.com/eval/harness/issues/401\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "issue",
+        "view",
+        "401",
+        "--json",
+        "number,labels,body"
+      ],
+      "stdout": "{\"number\": 401, \"labels\": [{\"name\": \"discovered\"}], \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nBug (high confidence)\\n\\n## Description\\n\\nThe parser accepts a request with an empty header.\\n\\n**Current behavior:** A request with an empty header is parsed as valid.\\n\\n**Expected behavior:** A request with an empty header is refused with an error.\\n\\n> **Reporter Context**\\n> parse() indexes header[0] without checking its length\\n> Location: `src/parser.py:42`\\n\\n## Acceptance Criteria\\n\\n- [ ] A request with an empty header is refused with an error (high confidence)\\n\\n## Metadata\\n\\n**Priority:** P1 (medium confidence)\\n**Effort:** S (medium confidence)\\n**Labels:** discovered (high confidence)\\n\\nDiscovered in #87\\n\"}\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "match": "prefix",
+      "argv": [
+        "issue",
+        "create",
+        "--title",
+        "Name the retry limit"
+      ],
+      "stdout": "https://github.com/eval/harness/issues/402\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "issue",
+        "view",
+        "402",
+        "--json",
+        "number,labels,body"
+      ],
+      "stdout": "{\"number\": 402, \"labels\": [{\"name\": \"discovered\"}], \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nImprovement (medium confidence)\\n\\n## Description\\n\\nThe retry limit is one named setting.\\n\\n**Current state:** The retry limit is a bare number in two modules.\\n\\n**Proposed change:** Both modules read one named setting.\\n\\n> **Reporter Context**\\n> 3 is repeated in client.py and worker.py\\n\\n## Acceptance Criteria\\n\\n- [ ] Changing the setting changes the limit in both modules (medium confidence)\\n\\n## Metadata\\n\\n**Priority:** P3 (needs review)\\n**Effort:** XS (needs review)\\n**Labels:** discovered (high confidence)\\n\\nDiscovered in #87\\n\"}\n",
+      "stderr": "",
+      "exit": 0
+    }
+  ]
+}

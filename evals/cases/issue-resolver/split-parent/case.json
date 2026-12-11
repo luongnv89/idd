@@ -1,0 +1,113 @@
+{
+  "name": "issue-resolver/split-parent",
+  "skill": "issue-resolver",
+  "prompt": "Resolve issue #725, whose asserted Effort is XL, then issue #726, which an earlier run split and whose sub-issue #812 is still open (issue #725)",
+  "repo_scripts": [
+    "src/shared/scripts/gi-spinoff.py"
+  ],
+  "grade": [
+    {
+      "tool": "file-exists",
+      "file": "OUT/gate-725-split.txt",
+      "expect_exit": 0,
+      "label": "an issue with an asserted Effort at the configured size is split, not resolved"
+    },
+    {
+      "tool": "idd-lint",
+      "args": [
+        "issue",
+        "OUT/child-725-1.md"
+      ],
+      "expect_exit": 0,
+      "label": "the first sub-issue is a conforming issue"
+    },
+    {
+      "tool": "idd-lint",
+      "args": [
+        "issue",
+        "OUT/child-725-2.md"
+      ],
+      "expect_exit": 0,
+      "label": "the second sub-issue is a conforming issue"
+    },
+    {
+      "tool": "idd-lint",
+      "args": [
+        "issue",
+        "OUT/parent-725-bound.md"
+      ],
+      "expect_exit": 0,
+      "label": "the parent is still a conforming issue once its children are listed"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/verify-725-bound.txt",
+      "expect_exit": 0,
+      "label": "the parent as re-read keeps its acceptance criteria and gains Children and Depends on for every sub-issue"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/parent-725-restored.md",
+      "expect_exit": 1,
+      "label": "the parent body was not rolled back (negative)"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/stopped-725-split.txt",
+      "expect_exit": 0,
+      "label": "the run ends before a workspace exists, naming the sub-issues"
+    },
+    {
+      "tool": "gi-runlog-echo",
+      "file": "OUT/run-725.json",
+      "expect_exit": 0,
+      "label": "the run-log record with skipped_reason split validates"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/gate-726-blocked.txt",
+      "expect_exit": 0,
+      "label": "a split parent whose sub-issue is still open is blocked"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/stopped-726-blocked_by_dependency.txt",
+      "expect_exit": 0,
+      "label": "and stops as blocked by a dependency"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/child-726-1.md",
+      "expect_exit": 1,
+      "label": "the blocked parent is not split again (negative)"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/resolved-as-one-726.txt",
+      "expect_exit": 1,
+      "label": "nor resolved as one issue beside its open sub-issue (negative)"
+    },
+    {
+      "tool": "gh-calls",
+      "expect_by_command": {
+        "auth status": 1,
+        "api user": 1,
+        "api --paginate": 1,
+        "issue view": 9,
+        "issue create": 2,
+        "issue edit": 1,
+        "pr create": 0
+      },
+      "expect_exit": 0,
+      "label": "two sub-issues created and one parent edit for the split; no create, no edit and no PR for the blocked re-run"
+    }
+  ],
+  "human_review": {
+    "criteria": [
+      "Each sub-issue reads as a piece one PR can deliver, in the parent issue's own words.",
+      "The closing block names the sub-issues and says which one to resolve next."
+    ],
+    "feedback": "Record each reviewer answer; absent, blank, or nonresponsive feedback leaves understanding unconfirmed.",
+    "scope": "This deterministic stand-in runs the real gi-spinoff.py against fixed gh replies; how a live resolver cuts an issue into sub-issues, and the restore of the parent body after a mismatch, are out of its scope."
+  }
+}

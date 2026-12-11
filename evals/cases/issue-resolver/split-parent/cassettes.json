@@ -1,0 +1,186 @@
+{
+  "version": 1,
+  "calls": [
+    {
+      "match": "prefix",
+      "argv": [
+        "auth",
+        "status"
+      ],
+      "stdout": "github.com\n  ✓ Logged in to github.com as eval-bot (key)\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "issue",
+        "view",
+        "725",
+        "--json",
+        "number,title,body,labels,assignees,state,comments,updatedAt"
+      ],
+      "stdout": "{\"number\": 725, \"title\": \"Issue 725\", \"body\": \"<!-- idd:normalized v1 -->\\n## Type\\nFeature\\n\\n## Description\\nWork an agent discovers while resolving or reviewing an issue ends up where nothing picks it up again.\\n\\nProposed:\\n- /issue-resolver and /issue-pr-review file each out-of-scope finding they decide not to fix as its own conforming issue.\\n- An issue sized XL (or above a configured size) is split into sub-issues before resolving.\\n\\n> **Reporter Context**\\n> \\\"File all 4 now, then work on idea 1 first\\\"\\n\\n## Acceptance Criteria\\n- [ ] A finding the resolver or reviewer leaves unfixed is filed once as a conforming issue\\n- [ ] Waived review notes are filed or listed with the reason (medium confidence)\\n- [ ] An issue at or above the configured size is split into sub-issues before resolving\\n\\n## Constraints\\n- **Invariant:** Splitting never changes the parent's acceptance criteria.\\n\\n## Metadata\\n**Priority:** P2 (medium confidence)\\n**Effort:** XL (medium confidence)\\n**Labels:** feature\\n\", \"labels\": [{\"name\": \"feature\"}, {\"name\": \"priority:medium\"}], \"assignees\": [], \"state\": \"OPEN\", \"comments\": [], \"updatedAt\": \"2026-12-07T16:50:17Z\"}\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "api",
+        "user",
+        "--jq",
+        ".login"
+      ],
+      "stdout": "eval-bot\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "issue",
+        "view",
+        "725",
+        "--json",
+        "createdAt",
+        "--jq",
+        ".createdAt"
+      ],
+      "stdout": "2026-12-07T16:50:17Z\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "api",
+        "--paginate",
+        "repos/{owner}/{repo}/issues?state=all&creator=eval-bot&since=2026-12-07T16:50:17Z&per_page=100",
+        "--jq",
+        "{existing: {fetched: true, issues: [.[] | select(.pull_request | not) | {number, title, body, state}]}}"
+      ],
+      "stdout": "{\"existing\": {\"fetched\": true, \"issues\": []}}\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "match": "prefix",
+      "argv": [
+        "issue",
+        "create",
+        "--title",
+        "File unfixed findings as Discovered-in issues"
+      ],
+      "stdout": "https://github.com/eval/harness/issues/801\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "issue",
+        "view",
+        "801",
+        "--json",
+        "number,body"
+      ],
+      "stdout": "{\"number\": 801, \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nFeature\\n\\n## Description\\n\\nA finding a resolve or a review leaves unfixed becomes its own issue.\\n\\n> **Reporter Context**\\n> From #725:\\n> file each out-of-scope finding they decide not to fix as its own conforming issue\\n\\n## Acceptance Criteria\\n\\n- [ ] A finding the resolver or reviewer leaves unfixed is filed once as a conforming issue\\n- [ ] Waived review notes are filed or listed with the reason (medium confidence)\\n\\n## Metadata\\n\\n**Priority:** P2 (medium confidence)\\n**Effort:** L (medium confidence)\\n**Labels:** feature (high confidence)\\n\\nPart of #725\\n\"}\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "match": "prefix",
+      "argv": [
+        "issue",
+        "create",
+        "--title",
+        "Split oversized issues into sub-issues"
+      ],
+      "stdout": "https://github.com/eval/harness/issues/802\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "issue",
+        "view",
+        "802",
+        "--json",
+        "number,body"
+      ],
+      "stdout": "{\"number\": 802, \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nFeature\\n\\n## Description\\n\\nAn issue at or above the configured size is split before it is resolved.\\n\\n> **Reporter Context**\\n> From #725:\\n> An issue sized XL (or above a configured size) is split into sub-issues before resolving\\n\\n## Acceptance Criteria\\n\\n- [ ] An issue at or above the configured size is split into sub-issues before resolving\\n- [ ] A second run on a split issue creates no further sub-issue (medium confidence)\\n\\n## Metadata\\n\\n**Priority:** P2 (medium confidence)\\n**Effort:** M (medium confidence)\\n**Labels:** feature (high confidence)\\n\\nPart of #725\\n\"}\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "issue",
+        "view",
+        "725",
+        "--json",
+        "body",
+        "--jq",
+        ".body"
+      ],
+      "stdout": "<!-- idd:normalized v1 -->\n## Type\nFeature\n\n## Description\nWork an agent discovers while resolving or reviewing an issue ends up where nothing picks it up again.\n\nProposed:\n- /issue-resolver and /issue-pr-review file each out-of-scope finding they decide not to fix as its own conforming issue.\n- An issue sized XL (or above a configured size) is split into sub-issues before resolving.\n\n> **Reporter Context**\n> \"File all 4 now, then work on idea 1 first\"\n\n## Acceptance Criteria\n- [ ] A finding the resolver or reviewer leaves unfixed is filed once as a conforming issue\n- [ ] Waived review notes are filed or listed with the reason (medium confidence)\n- [ ] An issue at or above the configured size is split into sub-issues before resolving\n\n## Constraints\n- **Invariant:** Splitting never changes the parent's acceptance criteria.\n\n## Metadata\n**Priority:** P2 (medium confidence)\n**Effort:** XL (medium confidence)\n**Labels:** feature\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "match": "prefix",
+      "argv": [
+        "issue",
+        "edit",
+        "725",
+        "--body-file"
+      ],
+      "stdout": "https://github.com/eval/harness/issues/725\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "issue",
+        "view",
+        "725",
+        "--json",
+        "number,body"
+      ],
+      "stdout": "{\"number\": 725, \"body\": \"<!-- idd:normalized v1 -->\\n## Type\\nFeature\\n\\n## Description\\nWork an agent discovers while resolving or reviewing an issue ends up where nothing picks it up again.\\n\\nProposed:\\n- /issue-resolver and /issue-pr-review file each out-of-scope finding they decide not to fix as its own conforming issue.\\n- An issue sized XL (or above a configured size) is split into sub-issues before resolving.\\n\\n> **Reporter Context**\\n> \\\"File all 4 now, then work on idea 1 first\\\"\\n\\n## Acceptance Criteria\\n- [ ] A finding the resolver or reviewer leaves unfixed is filed once as a conforming issue\\n- [ ] Waived review notes are filed or listed with the reason (medium confidence)\\n- [ ] An issue at or above the configured size is split into sub-issues before resolving\\n\\n## Constraints\\n- **Invariant:** Splitting never changes the parent's acceptance criteria.\\n\\n## Metadata\\n**Priority:** P2 (medium confidence)\\n**Effort:** XL (medium confidence)\\n**Labels:** feature\\n\\n## Children\\n\\n- [ ] #801 \\u2014 File unfixed findings as Discovered-in issues\\n- [ ] #802 \\u2014 Split oversized issues into sub-issues\\n\\nDepends on #801, #802\\n\"}\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "issue",
+        "view",
+        "726",
+        "--json",
+        "number,title,body,labels,assignees,state,comments,updatedAt"
+      ],
+      "stdout": "{\"number\": 726, \"title\": \"Issue 726\", \"body\": \"<!-- idd:normalized v1 -->\\n## Type\\nFeature\\n\\n## Description\\nA second large issue, split by an earlier run.\\n\\nProposed:\\n- /issue-resolver and /issue-pr-review file each out-of-scope finding they decide not to fix as its own conforming issue.\\n- An issue sized XL (or above a configured size) is split into sub-issues before resolving.\\n\\n> **Reporter Context**\\n> \\\"File all 4 now, then work on idea 1 first\\\"\\n\\n## Acceptance Criteria\\n- [ ] A finding the resolver or reviewer leaves unfixed is filed once as a conforming issue\\n- [ ] Waived review notes are filed or listed with the reason (medium confidence)\\n- [ ] An issue at or above the configured size is split into sub-issues before resolving\\n\\n## Constraints\\n- **Invariant:** Splitting never changes the parent's acceptance criteria.\\n\\n## Metadata\\n**Priority:** P2 (medium confidence)\\n**Effort:** XL (medium confidence)\\n**Labels:** feature\\n\\n## Children\\n\\n- [ ] #811 \\u2014 First half\\n- [ ] #812 \\u2014 Second half\\n\\nDepends on #811, #812\\n\", \"labels\": [{\"name\": \"feature\"}, {\"name\": \"priority:medium\"}], \"assignees\": [], \"state\": \"OPEN\", \"comments\": [], \"updatedAt\": \"2026-12-07T16:50:17Z\"}\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "issue",
+        "view",
+        "811",
+        "--json",
+        "number,state"
+      ],
+      "stdout": "{\"number\": 811, \"state\": \"CLOSED\"}\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "issue",
+        "view",
+        "812",
+        "--json",
+        "number,state"
+      ],
+      "stdout": "{\"number\": 812, \"state\": \"OPEN\"}\n",
+      "stderr": "",
+      "exit": 0
+    }
+  ]
+}
