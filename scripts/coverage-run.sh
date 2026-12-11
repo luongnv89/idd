@@ -411,6 +411,10 @@ printf '%s {"parent":{"body":"%s","labels":["feature"]},"split_at":"XL","childre
 printf '%s {"parent":{"body":"%s"},"split_at":"XL","children":[{"title":"Part one","description":"First half.","source_text":"Big.","criteria":[1],"effort":"M"},{"title":"Part two","description":"Second half.","source_text":"Big.","criteria":[1],"effort":"S"}]}' "$SPIN_LISTING" "$SPIN_PARENT" | \
   run "$SCRIPTS/gi-spinoff.py" split plan --parent 7
 printf '{"parent":{"body":"%s"},"split_at":"XL","children":%s}' "$SPIN_PARENT" "$SPIN_CHILDREN" | run "$SCRIPTS/gi-spinoff.py" split plan --parent 7
+printf '{"existing":{"fetched":true,"issues":[{"number":5,"title":"Part one","body":null,"state":"open"},{"number":6,"title":"Part two","body":6,"state":"open"}]}} {"parent":{"body":"%s"},"split_at":"XL","children":%s}' "$SPIN_PARENT" "$SPIN_CHILDREN" | \
+  run "$SCRIPTS/gi-spinoff.py" split plan --parent 7
+printf '%s {"parent":{"body":"%s"},"split_at":"XL","children":[{"title":"Part one blocked by #3","description":"First half.","source_text":"Big.","criteria":[1,2],"effort":"M"},{"title":"Part two","description":"Second half.","source_text":"Big.","criteria":[2],"effort":"S"}]}' "$SPIN_LISTING" "$SPIN_PARENT" | \
+  run "$SCRIPTS/gi-spinoff.py" split plan --parent 7
 printf '{"body":"%s","children":[{"number":8,"title":"Part one"},{"number":9,"title":"Part two"}]}' "$SPIN_PARENT" | run "$SCRIPTS/gi-spinoff.py" split bind
 printf '{"body":"no criteria here","children":[{"number":8,"title":"Part one"}]}' | run "$SCRIPTS/gi-spinoff.py" split bind
 printf '{"before":"%s","after":"%s","children":[8,9]}' "$SPIN_PARENT" "$SPIN_BOUND" | run "$SCRIPTS/gi-spinoff.py" split verify

@@ -18,11 +18,14 @@
 #   P   split plan / bind / verify: every parent criterion is claimed, child
 #       bodies end with Part of #N, the parent gains Children and Depends on
 #       with its acceptance criteria byte for byte, a re-run creates nothing,
-#       and verify answers mismatch for a tampered body;
-#   C   resolve.split_at: never and XL load the same under both YAML loaders,
-#       off is exit 3 under both;
-#   W   prose pins: SPEC §2.2, the split check before 0e, both report blocks,
-#       /auto-pilot files nothing itself, and CI runs this test.
+#       verify answers mismatch for a tampered body, a child title that reads
+#       as a marker on the parent's Children line is exit 3, and so is a listed
+#       issue whose body is neither text nor null;
+#   C   resolve.split_at: never, XL and S load the same under both YAML
+#       loaders, off and XS are exit 3 under both;
+#   W   prose pins: SPEC §2.2, the split check before 0e, a failed save or
+#       bind writes nothing to the parent, both report blocks, /auto-pilot
+#       files nothing itself, and CI runs this test.
 #
 # Every tracker reply here is a fixture: nothing reads or writes a real tracker.
 #
@@ -272,11 +275,17 @@ rc, out, _, _ = gate(parent("XL", CHILDREN), "never")
 check("G15 never turns the whole check off", rc == 0 and out["verdict"] == "skip" and out["reason"] == "never", str(out))
 for label, request in (
         ("split_at off", {"body": parent(), "split_at": "off", "normalized_this_run": False}),
+        ("split_at XS", {"body": parent(), "split_at": "XS", "normalized_this_run": False}),
+        ("split_at as a list", {"body": parent(), "split_at": ["XL"], "normalized_this_run": False}),
         ("split_at false", {"body": parent(), "split_at": False, "normalized_this_run": False}),
         ("no normalized_this_run flag", {"body": parent(), "split_at": "XL"}),
         ("a body that is not text", {"body": None, "split_at": "XL", "normalized_this_run": False})):
     rc, _, stdout, err = run(["split", "gate"], request)
     check(f"G16 {label} is exit 3", rc == 3 and stdout == "", f"rc={rc} {err}")
+rc, _, _, err = gate(parent("XS"), "XS")
+check("G17 the XS refusal names the sizes that are accepted", rc == 3 and "`split_at` must be one of: S, M, L, XL, never" in err, f"rc={rc} {err}")
+rc, out, _, err = gate(parent("S"), "S")
+check("G18 S is the smallest split size", rc == 0 and out["verdict"] == "split", f"rc={rc} {err} {out}")
 
 # ── P: split plan, bind, verify ────────────────────────────────────────────
 PARENT = parent("XL")
@@ -352,6 +361,54 @@ rc, gated, _, _ = gate(after, children=[{"number": 801, "state": "open"}, {"numb
 check("P20 the bound parent is blocked while its children are open", rc == 0 and gated["verdict"] == "blocked" and gated["open_children"] == [801, 802], str(gated))
 rc, _, stdout, err = run(["split", "bind"], {"body": "no criteria", "children": numbered})
 check("P21 binding a body with no acceptance criteria is exit 3", rc == 3 and stdout == "", f"rc={rc} {err}")
+for label, saved in (("an empty saved body", ""), ("a saved body that was not read", None)):
+    rc, _, stdout, err = run(["split", "bind"], {"body": saved, "children": numbered})
+    check(f"P26 binding {label} is exit 3 and renders no body to write", rc == 3 and stdout == "" and "Traceback" not in err, f"rc={rc} {err}")
+    rc, _, stdout, err = run(["split", "verify"], {"before": saved, "after": after, "children": [801, 802]})
+    check(f"P27 verifying against {label} is exit 3", rc == 3 and stdout == "" and "Traceback" not in err, f"rc={rc} {err}")
+
+# A listed issue's body is text or null. Anything else is a malformed listing:
+# exit 3, never a traceback, and never read as an issue with no marker.
+nulled = [{"number": 900, "title": "Unrelated", "body": None, "state": "open"}] + created
+rc, out, _, err = run(["split", "plan", "--parent", "725"], {"existing": {"fetched": True, "issues": nulled}}, plan)
+check("P28 a listed issue with a null body reads as an empty body", rc == 0 and out["create"] == 0 and out["existing"] == 2, f"rc={rc} {err} {out}")
+for label, odd_body in (("a number", 5), ("a list", ["Part of #725"]), ("an object", {"text": "Part of #725"}), ("true", True)):
+    rows = [{"number": 900, "title": KIDS[0]["title"], "body": odd_body, "state": "open"}]
+    for args, request in ((["split", "plan", "--parent", "725"], plan), (["discovered", "--source", "87"], {"findings": [BUG]})):
+        rc, _, stdout, err = run(args, {"existing": {"fetched": True, "issues": rows}}, request)
+        check(f"P29 {args[0]} with a listed issue whose body is {label} is exit 3 with no traceback",
+              rc == 3 and stdout == "" and err.startswith("✗ gi-spinoff:") and "#900" in err and "Traceback" not in err, f"rc={rc} {err[-300:]}")
+
+# A child's title is written on the parent's ## Children line, where the
+# dependency parser reads every line: a title must add no reference there.
+def line_refs(title):
+    """What gi-deps.py reads from the checklist line of child #801, #801 aside."""
+    proc = subprocess.run([sys.executable, deps], input=f"- [ ] #801 — {title}\n", capture_output=True, text=True)
+    return [n for n in proc.stdout.split() if n != "801"]
+
+
+def retitled(title):
+    request = json.loads(json.dumps(plan))
+    request["children"][0]["title"] = title
+    return request, {"body": PARENT, "children": [{"number": 801, "title": title}, numbered[1]]}
+
+
+for title, dependency in (
+        ("Fix the parser blocked by #12", ["12"]), ("Ship what DEPENDS  ON #3 and #4", ["3", "4"]), ("Wait — Blocked By: #12", ["12"]),
+        ("Finish part of #9", []), ("Fix the crash discovered in #44", [])):
+    request, binding = retitled(title)
+    rc, _, stdout, err = run(["split", "plan", "--parent", "725"], EMPTY, request)
+    check(f"P30 a child titled {title!r} is exit 3 and renders nothing",
+          rc == 3 and stdout == "" and "children[0]: `title` reads as" in err and line_refs(title) == dependency, f"rc={rc} {err} {line_refs(title)}")
+    rc, _, stdout, err = run(["split", "bind"], binding)
+    check(f"P31 binding a child titled {title!r} is exit 3 and renders no body", rc == 3 and stdout == "", f"rc={rc} {err}")
+for title in ("Unblock builds blocked by flaky CI", "Fix what is blocked by acme/lib#12", "Follow up on #12", "Document what the cache depends on"):
+    request, binding = retitled(title)
+    rc, out, _, err = run(["split", "plan", "--parent", "725"], EMPTY, request)
+    rc2, rebound, _, err2 = run(["split", "bind"], binding)
+    proc = subprocess.run([sys.executable, deps], input=(rebound or {}).get("body", ""), capture_output=True, text=True)
+    check(f"P32 a child titled {title!r} is accepted and the parent depends on its children only",
+          rc == 0 and out["create"] == 2 and rc2 == 0 and line_refs(title) == [] and proc.stdout.split() == ["801", "802"], f"rc={rc} {err} rc2={rc2} {err2} {proc.stdout}")
 
 rc, out, _, err = run(["split", "verify"], {"before": PARENT, "after": after, "children": [801, 802]})
 check("P22 verify answers bound for the body bind rendered", rc == 0 and out == {"verdict": "bound", "reasons": []}, f"rc={rc} {err} {out}")
@@ -416,14 +473,14 @@ else
 fi
 for loader in $LOADERS; do
   name="${loader%%:*}"; path="${loader#*:}"
-  for value in never XL; do
+  for value in never XL S; do
     [ "$(split_at "$path" "$value")" = "0 \"$value\"" ] && pass "C1 [$name] split_at: $value loads as the string $value" \
       || fail "C1 [$name] split_at: $value → $(split_at "$path" "$value") $(cat "$TMP/err")"
   done
-  for value in off no false '"off"' XXL 3; do
+  for value in off no false '"off"' XXL 3 XS; do
     got="$(split_at "$path" "$value")"
-    [ "$got" = "3 " ] && grep -qF 'resolve.split_at — must be one of: XS, S, M, L, XL, never' "$TMP/err" \
-      && pass "C2 [$name] split_at: $value is exit 3 and the message names never" \
+    [ "$got" = "3 " ] && grep -qF 'resolve.split_at — must be one of: S, M, L, XL, never' "$TMP/err" \
+      && pass "C2 [$name] split_at: $value is exit 3 and the message names the accepted values" \
       || fail "C2 [$name] split_at: $value → $got $(cat "$TMP/err")"
   done
 done
@@ -450,7 +507,20 @@ hasflat "$SK" '`split` and `blocked` end the run `BLOCKED` before a branch, work
 hasflat "$SK" '**File discovered issues.** Then file what the run saw and did not fix, by `references/discovered-issues.md` with `{N}` this issue' \
   "W10 the resolver files its unfixed findings at Deliver"
 has "$RS/references/split.md" 'python3 shared/scripts/gi-spinoff.py split verify' "W11 the split procedure verifies the parent as re-read"
-hasflat "$RS/references/split.md" 'On `mismatch`, or a failure in step 4 or 5: write the saved body back' "W12 a mismatch restores the parent's body"
+hasflat "$RS/references/split.md" 'On `mismatch`, or a failure once that `gh issue edit` has run: write the saved body back' \
+  "W12 the parent's body is restored only after its edit has run"
+hasflat "$RS/references/split.md" 'A failed or empty read, or a bind that exits non-zero: stop `BLOCKED` and write nothing to the parent.' \
+  "W30 a failed save or bind stops without writing to the parent"
+hasnt "$RS/references/split.md" 'a failure in step 4 or 5' "W31 no failure before the edit restores a body"
+TEMPLATE="$ROOT/src/skills/init-idd/templates/idd-template.yml"
+has "$SCHEMA" '  # S | M | L | XL | never (off). Any other value is invalid config: stop.' "W33 the schema lists the accepted split sizes"
+has "$TEMPLATE" 'S | M | L | XL | never' "W34 the init template lists the accepted split sizes"
+for f in "$SCHEMA" "$TEMPLATE" "$ROOT/src/shared/scripts/gi-spinoff.py"; do
+  hasnt "$f" 'XS | S | M' "W35 $(basename "$f") offers no XS split size"
+done
+flat "$RS/references/split.md" | awk '{ save = index($0, "4. Save the parent"); stop = index($0, "write nothing to the parent"); write = index($0, "gh issue edit {N} --body-file")
+     ok = save > 0 && stop > save && write > stop } END { exit !ok }' \
+  && pass "W32 step 4 states the stop before the write" || fail "W32 step 4 writes the parent before it rules out a failed save or bind"
 has "$RS/references/split.md" '`skipped_reason: split`' "W13 a split run reports skipped_reason split"
 hasflat "$RS/references/closing-pr-created.md" '- **Discovered issues:** when Step 5 listed any finding, print the *Report* of `references/discovered-issues.md` right after the block' \
   "W14 the resolver's closing summary prints the discovered-issues report"

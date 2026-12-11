@@ -123,7 +123,7 @@ resolve:
   adaptive_effort: true
 
   # Split an issue of this asserted Effort or larger into sub-issues:
-  # XS | S | M | L | XL | never (off). Any other value is invalid config: stop.
+  # S | M | L | XL | never (off). Any other value is invalid config: stop.
   split_at: XL
 
   # Borrow catalogued-but-not-installed skills for one task.

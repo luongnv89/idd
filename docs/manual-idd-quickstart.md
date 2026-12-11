@@ -46,6 +46,7 @@ Relationships are plain prose, greppable by anything:
 ```
 Depends on #12        ← merge order: #12 must merge before this
 Part of #7            ← scope: this issue is a child of epic #7
+Discovered in #42     ← provenance: found while working on #42; blocks nothing
 ```
 
 **That's L1.** Your issues are now structured work orders any human — or any future agent — can execute against.

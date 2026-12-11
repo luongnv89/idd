@@ -191,6 +191,11 @@ Resolves one GitHub issue end-to-end and creates an atomic PR.
 - `resolver.require_plan: true` posts the selected plan on the issue before implementing when none is current. `resolver.plan_approval: human` also stops with *Plan awaiting approval* until a person adds `plan-approved` to the current plan; auto mode skips the issue instead of waiting.
 - Once its branch is derived, the resolver claims the issue with the `resolver.claim_label` label (default `agent:working`) and a claim comment, and releases it once the PR exists or the run ends without one. On a claim held by another run it asks `[y/N]`, and auto mode takes the No. `resolver.claim_label: ""` turns the claim off.
 
+### Split and discovered issues
+
+- **Split.** Before a branch, worktree or claim exists, an issue whose asserted `Effort` is at or above `resolve.split_at` (`S`, `M`, `L`, `XL` or `never`; default `XL`) is cut into sub-issues, each ending `Part of #N`. The parent keeps its acceptance criteria unchanged, lists the sub-issues under `## Children` and carries `Depends on` each of them, so it is resolved only after they close. The run ends `BLOCKED` and names the first sub-issue to resolve. An issue normalized in the same run, a low-confidence `Effort`, a sub-issue and an issue already split are not split; a parent whose sub-issues are still open ends `BLOCKED` too.
+- **Discovered issues.** Once the PR exists, each problem the run saw and did not fix — an out-of-scope item, a pre-existing finding, a QA note, a flaky test that covers no criterion — is filed once as its own structured issue, labelled `discovered` and ending `Discovered in #N` (format: `SPEC.md` §2.2). What the agent saw in the code stays in the new issue's Reporter Context. A note or out-of-scope item with no testable behaviour is listed as not filed, with the reason. A re-run files nothing twice, and a filing failure never fails the run.
+
 ### Requirements
 
 - Requires `git`, authenticated `gh`, GitHub remote, and push access.
@@ -226,7 +231,7 @@ The review-fix cycle stops when:
 - the same issue appears in two consecutive cycles;
 - a blocking operational error occurs, such as rebase conflict or secret detection.
 
-Medium `action: note` findings and non-blocking `partial` dimensions may remain and are reported.
+Medium `action: note` findings and non-blocking `partial` dimensions may remain and are reported. Before the summary, each `action: note` finding and each pre-existing finding (a problem on lines the PR does not touch) is filed as its own issue, labelled `discovered` and ending `Discovered in #N` with `N` the PR, or is listed as not filed with the reason; the summary's `Discovered issues:` block shows each one. A standalone `--review-only` run files none.
 
 ### Review-only distinction
 
@@ -277,6 +282,8 @@ Controlled by `.idd.yml`:
 - `autopilot.mode: conservative` — creates/reviews PRs but never auto-merges.
 - `autopilot.mode: balanced` — default; merges clean PRs, leaves unresolved PRs open.
 - `autopilot.mode: aggressive` — may merge partial PRs only when `autopilot.merge_partial: true` is also set.
+
+`/auto-pilot` creates no issue itself. When the review cycles run out with fixable issues left, the reviewer it spawned files them as one follow-up issue (labels `discovered` and `auto-pilot-followup`), beside the discovered issues every review files, and the loop reports the numbers.
 
 The loop does not pause for a decision it may not make alone. A critical issue whose review cycles ran out, or a step that needs an action reserved for a person, gets an **ask** — one comment on the issue with a question and numbered options — and a `route:needs-human` label; the PR stays open and the loop continues. A maintainer answers with `/idd answer N`, and the next run acts on it, removes the label when the answer releases the issue, and records the answer (format: `SPEC.md` §7). Only an account whose write access the run has looked up is believed — for an answer, an ask or a record — a release answer counts only while the issue's title and body are the ones the ask was written for (an edited issue is asked about again), and a merge answer approves one commit: a branch that is only behind its base is brought up to date first (the PR's own changes must stay the approved ones), the commit is reviewed once without a fix, and a merge that does not happen is asked about once more, with its reason. A dependency-blocked PR (`Depends on #N` / `Blocked by #N`) is never merged out of order, but it does not halt the run either: the PR is left open with outcome `blocked_by_dependency` and the loop continues to the next eligible issue. After every merge (clean or partial, sequential or parallel, and for a merged PR found at resume) the loop cleans up the local checkout the same way `/issue-pr-review` does; anything it keeps is listed in the run summary's *Uncertainty* section.
 

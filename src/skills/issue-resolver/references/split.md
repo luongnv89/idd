@@ -1,6 +1,6 @@
 # Split a large issue
 
-Read at *0d*'s split check. An issue too large for one PR is cut into sub-issues, each resolved, reviewed and tracked alone. A run that splits or is blocked ends here, with no branch, claim or code.
+Read at *0d*'s split check. An issue too large for one PR is cut into sub-issues; a run that splits or is blocked ends here: no branch, claim or code.
 
 ## Check
 
@@ -22,10 +22,12 @@ When 0a's body has a `## Children` checklist, read each child's state (`gh issue
      && cat "$plan"; } | python3 shared/scripts/gi-spinoff.py split plan --parent {N}
    ```
 
-   **Exit 3:** correct the request (the error names any unclaimed criterion) and re-run. **Any other failure:** stop `BLOCKED`, create nothing.
+   **Exit 3:** correct what the error names and re-run. **Any other failure:** stop `BLOCKED`, create nothing.
 3. For each child with `verdict: create`, write `body` to a file and run `gh issue create --title "{title}" --body-file "{file}"`, with `--label "{labels, comma-joined}"` when `labels` is not empty. Re-read it (`gh issue view {n} --json number,body`): its last line must be `Part of #{N}`. An `existing` child is already filed.
-4. Save the parent's body (`gh issue view {N} --json body --jq .body`), pipe `{"body": <it>, "children": [{"number", "title"}]}` to `python3 shared/scripts/gi-spinoff.py split bind`, write its `body` with `gh issue edit {N} --body-file "{file}"`, then run `python3 shared/scripts/gi-issue.py {N} --invalidate`.
-5. Re-read the parent and pipe `{"before": <saved body>, "after": <re-read body>, "children": [numbers]}` to `python3 shared/scripts/gi-spinoff.py split verify`. On `mismatch`, or a failure in step 4 or 5: write the saved body back, re-read it, print `⚠ Split of #{N} not bound — parent body restored ({reasons})`, stop `BLOCKED`.
+4. Save the parent's body (`gh issue view {N} --json body --jq .body`) and pipe `{"body": <it>, "children": [{"number", "title"}]}` to `python3 shared/scripts/gi-spinoff.py split bind`. A failed or empty read, or a bind that exits non-zero: stop `BLOCKED` and write nothing to the parent.
+   Else write bind's `body` with `gh issue edit {N} --body-file "{file}"`, then run `python3 shared/scripts/gi-issue.py {N} --invalidate`.
+5. Re-read the parent and pipe `{"before": <saved body>, "after": <re-read body>, "children": [numbers]}` to `python3 shared/scripts/gi-spinoff.py split verify`.
+   On `mismatch`, or a failure once that `gh issue edit` has run: write the saved body back, re-read it, print `⚠ Split of #{N} not bound — parent body restored ({reasons})`, stop `BLOCKED`.
 6. Run `python3 shared/scripts/gi-backlog.py --invalidate` (a failure is a `⚠` line only).
 
-Then stop: `BLOCKED — #{N} split into #{a}, #{b}`, `status: failure`, `skipped_reason: split`, `Next action: /issue-resolver {a}`. The parent keeps its acceptance criteria, lists its sub-issues under `## Children` and carries `Depends on` each, so triage holds it until they close. `resolve.split_at: never` resolves every issue as one.
+Then stop: `BLOCKED — #{N} split into #{a}, #{b}`, `status: failure`, `skipped_reason: split`, `Next action: /issue-resolver {a}`. The parent keeps its acceptance criteria, lists its sub-issues under `## Children` and carries `Depends on` each, so triage holds it until they close.

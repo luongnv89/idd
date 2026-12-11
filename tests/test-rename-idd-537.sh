@@ -445,6 +445,7 @@ CODE = {
     "src/shared/scripts/gi-recipe.py",
     "src/shared/scripts/gi-stack-detect.py",         # a legacy recipe on base suppresses the starter
     "src/shared/scripts/gi-secscan.py", "src/shared/scripts/gi-sensitive.py",
+    "src/shared/scripts/gi-spinoff.py",              # split gate accepts both normalization markers (SPEC §1.1)
     "src/shared/scripts/gi-state.py", "src/shared/scripts/gi-triage-graph.py",
     "tests/test-config-search-ceiling-parity-339.sh", "tests/test-qa-handoff-255.sh",
     "tests/test-progress-records-542.sh", "tests/test-qa-receipt-515.sh",

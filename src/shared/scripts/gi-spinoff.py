@@ -48,7 +48,7 @@ discovered — request
   no Type, criterion or Metadata value is ever rendered unmarked.
 
 split gate — request
-  {"body": "<body as first fetched>", "split_at": "XS".."XL" | "never",
+  {"body": "<body as first fetched>", "split_at": "S".."XL" | "never",
    "normalized_this_run": false,
    "children": [{"number": 12, "state": "open"}]}        states of ## Children
 
@@ -56,15 +56,21 @@ split gate — request
   state given counts as open). `split`: the body was already normalized, its
   `**Effort:**` band is at or above `split_at` and is not `(needs review)`, and
   it is neither a sub-issue (`Part of #N`) nor already split. Otherwise `skip`,
-  with a `line` to print when the band alone met the size.
+  with a `line` to print when the band alone met the size. `XS` is no split
+  size: every issue is at least that large and no sub-issue can be smaller.
+
+split plan — a sub-issue title lands on the parent's `## Children` line, so a
+  title the dependency parser (gi-deps.py) would read a dependency from, or one
+  carrying a `Part of #N` or `Discovered in #N` marker, is refused.
 
 Exit codes
   0  answered — read the verdict in the JSON. This script never exits 1.
   2  usage error.
   3  invalid input — a finding without criteria, a finding left unfiled
      without a reason (only a note or an out-of-scope finding may be), a
-     parent criterion no sub-issue claims, a value outside its set. Stop and
-     fix the request; nothing was rendered.
+     parent criterion no sub-issue claims, a sub-issue title that reads as a
+     marker, a listed issue whose body is neither text nor null, a value
+     outside its set. Stop and fix the request; nothing was rendered.
   4  cannot complete — the `existing` listing was not fetched, the request
      after it is missing, or stdin is unreadable. Create nothing.
 
@@ -97,6 +103,9 @@ EFFORT_RE = re.compile(r"^\*\*Effort:\*\*[ \t]*(XS|S|M|L|XL)\b(.*)$", re.MULTILI
 LABEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._:/-]{0,49}")
 
 SIZES = ("XS", "S", "M", "L", "XL")
+# `resolve.split_at` takes no XS: every issue would be at or above it, and no
+# sub-issue could be sized below it.
+SPLIT_SIZES = SIZES[1:]
 NEVER = "never"
 PRIORITIES = ("P0", "P1", "P2", "P3")
 KINDS = ("pre-existing", "note", "flaky-test", "out-of-scope", "review-remainder")
@@ -176,6 +185,21 @@ def _line(obj: dict, key: str, where: str) -> str:
     return value.strip()
 
 
+def _no_marker(value: str, key: str, where: str) -> None:
+    """Refuse text a marker reader would take a reference from: a Depends on /
+    Blocked by or Discovered in line with a local #N (the grammar of
+    gi-deps.py), or a Part of #N."""
+    for line in value.splitlines():
+        local = CROSS_REPO_TOKEN_RE.sub(" ", line)
+        if PART_OF_RE.search(line) or (
+            (DEPENDS_RE.search(line) or DISCOVERED_RE.search(line)) and BARE_ISSUE_RE.search(local)
+        ):
+            raise InvalidInput(
+                f"{where}: `{key}` reads as a Depends on / Blocked by / Part of / "
+                "Discovered in marker — reword that line"
+            )
+
+
 def _prose(obj: dict, key: str, where: str) -> str:
     """Required free text that must not change the body's structure or carry a
     marker of its own: a spin-off issue gets exactly the one this script adds."""
@@ -185,15 +209,16 @@ def _prose(obj: dict, key: str, where: str) -> str:
     for line in value.splitlines():
         if SECTION_RE.match(line):
             raise InvalidInput(f"{where}: `{key}` holds a `## ` heading line")
-        local = CROSS_REPO_TOKEN_RE.sub(" ", line)
-        if PART_OF_RE.search(line) or (
-            (DEPENDS_RE.search(line) or DISCOVERED_RE.search(line)) and BARE_ISSUE_RE.search(local)
-        ):
-            raise InvalidInput(
-                f"{where}: `{key}` reads as a Depends on / Blocked by / Part of / "
-                "Discovered in marker — reword that line"
-            )
+    _no_marker(value, key, where)
     return value.strip()
+
+
+def _child_title(child: dict, where: str) -> str:
+    """A sub-issue title. It is written on the parent's `## Children` line, so
+    it must not read as a marker there."""
+    title = _line(child, "title", where)
+    _no_marker(title, "title", where)
+    return title
 
 
 def _number(value: object, where: str) -> int:
@@ -293,6 +318,16 @@ def _is_open(row: dict) -> bool:
     return str(row.get("state") or "").casefold() != "closed"
 
 
+def _row_body(row: dict) -> str:
+    """A listed issue's body. The tracker gives null for an empty one."""
+    body = row.get("body")
+    if body is None:
+        return ""
+    if not isinstance(body, str):
+        raise InvalidInput(f"existing issue #{row['number']}: `body` must be a string or null")
+    return body
+
+
 # --- discovered ---------------------------------------------------------------
 
 
@@ -365,7 +400,7 @@ def discovered(request: dict, listing: list[dict] | None, source: int) -> dict:
 
     filed = []
     for row in rows:
-        body = row.get("body") if isinstance(row.get("body"), str) else ""
+        body = _row_body(row)
         sources = marker_refs(body, DISCOVERED_RE)
         if sources and (_is_open(row) or source in sources):
             locations = {m.group(1).strip() for m in map(LOCATION_RE.match, body.splitlines()) if m}
@@ -405,8 +440,8 @@ def discovered(request: dict, listing: list[dict] | None, source: int) -> dict:
 
 def _split_at(request: dict, allow_never: bool) -> str:
     value = request.get("split_at")
-    allowed = SIZES + ((NEVER,) if allow_never else ())
-    if value not in allowed:
+    allowed = SPLIT_SIZES + ((NEVER,) if allow_never else ())
+    if not isinstance(value, str) or value not in allowed:
         raise InvalidInput("`split_at` must be one of: " + ", ".join(allowed))
     return value
 
@@ -500,7 +535,7 @@ def split_plan(request: dict, listing: list[dict] | None, parent: int) -> dict:
     raw_children = request.get("children")
     if not isinstance(raw_children, list) or len(raw_children) < 2:
         raise InvalidInput("`children` must list at least two sub-issues")
-    bound = {title_key(row["title"]): row for row in reversed(rows) if parent in part_of_refs(row.get("body") or "")}
+    bound = {title_key(row["title"]): row for row in reversed(rows) if parent in part_of_refs(_row_body(row))}
     claimed: set[int] = set()
     titles: set[str] = set()
     children = []
@@ -508,7 +543,7 @@ def split_plan(request: dict, listing: list[dict] | None, parent: int) -> dict:
         where = f"children[{index}]"
         if not isinstance(raw, dict):
             raise InvalidInput(f"{where} must be an object")
-        title = _line(raw, "title", where)
+        title = _child_title(raw, where)
         if title_key(title) in titles:
             raise InvalidInput(f"{where}: two sub-issues share the title {title!r}")
         titles.add(title_key(title))
@@ -563,7 +598,7 @@ def _bound_children(request: dict) -> list[tuple[int, str]]:
         if not isinstance(child, dict):
             raise InvalidInput(f"children[{index}] must be an object")
         where = f"children[{index}]"
-        children.append((_number(child.get("number"), f"{where}.number"), _line(child, "title", where)))
+        children.append((_number(child.get("number"), f"{where}.number"), _child_title(child, where)))
     return children
 
 

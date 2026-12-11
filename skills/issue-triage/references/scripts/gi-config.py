@@ -61,8 +61,9 @@ flag. `triage.route.questions` is passed to `gi-route.py --enabled` as separate
 words, so it must be a non-empty list of distinct strings that each fullmatch `[a-z]+`,
 else exit 3, in view or not; gi-route.py owns which ids exist and are required.
 
-`resolve.split_at` is an enum too: an accepted value outside XS, S, M, L, XL
-and never is exit 3, in view or not. The off switch is the word `never`
+`resolve.split_at` is an enum too: an accepted value outside S, M, L, XL and
+never is exit 3, in view or not. `XS` is refused because every issue is at
+least that large. The off switch is the word `never`
 because YAML 1.1 reads `off` as a boolean, which one loader would hand over as
 `false` and the other as a string.
 
@@ -234,7 +235,7 @@ _MERGE_METHODS = ("squash", "merge", "rebase")
 
 # The size at which /issue-resolver splits an issue instead of resolving it.
 _SPLIT_AT = "resolve.split_at"
-_SPLIT_SIZES = ("XS", "S", "M", "L", "XL", "never")
+_SPLIT_SIZES = ("S", "M", "L", "XL", "never")
 
 # The prefix is joined to a route word and substituted into `gh issue edit
 # --add-label` and `gh label create`, so it is shape-checked like an agents
