@@ -153,7 +153,7 @@ flaky_record_ok() {
     { prev = $0 }
     END { exit found ? 0 : 1 }
   ' "$1" &&
-    grep -qE '^- \*\*Flaky tests:\*\* \{only when Step 4 found one — .*: root-caused \| deleted: <reason> \| follow-up #<n> \| open; omit otherwise\}$' "$1"
+    grep -qE '^- \*\*Flaky tests:\*\* \{only when Step 4 found one — .*: root-caused \| deleted: <reason> \| follow-up filed \| open; omit otherwise\}$' "$1"
 }
 
 # flaky_pointer_ok STEP4 TEMPLATES — the Decision Record line Step 4 names
@@ -317,7 +317,7 @@ check "B8: dropping the Decision Record pointer turns the Step 4 check red" "$?"
 mutate "$TEMPLATES" tpl-no-reason.md 'deleted: <reason>' 'deleted' \
   && ! flaky_record_ok "$TMP/tpl-no-reason.md"
 check "B8: a deletion with no written reason turns the Decision Record check red" "$?"
-mutate "$TEMPLATES" tpl-no-open.md ' | follow-up #<n> | open; omit otherwise}' ' | follow-up #<n>; omit otherwise}' \
+mutate "$TEMPLATES" tpl-no-open.md ' | follow-up filed | open; omit otherwise}' ' | follow-up filed; omit otherwise}' \
   && ! flaky_record_ok "$TMP/tpl-no-open.md"
 check "B8: no spelling for a flaky test still open at Deliver turns the Decision Record check red" "$?"
 mutate "$TEMPLATES" tpl-renamed.md '- **Flaky tests:** ' '- **Unstable tests:** ' \

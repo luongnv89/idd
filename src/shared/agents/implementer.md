@@ -76,6 +76,7 @@ Return a structured summary with these sections:
 - **Sensitivity** — one row per acceptance-criterion test: Test · Mutation (the hunk reverted or perturbed) · Result (`red for the stated reason`, or `not_verified` + one-line reason).
 - **Test Integrity** — **Pinned outputs** (behavior-preserving plans only: the tests named, green before and after, unedited) and **Removed or weakened** (each test with the criterion or plan item that removes its behavior, or `none`).
 - **Practices** — each practice-pack rule you departed from: rule ID · file · one-line reason (`none` when every applicable rule held; omit when `{practice_packs}` is empty).
+- **Out of scope** — one line per problem you noticed in code the plan does not touch: `path:line` and what you saw, never changed (`none` when you noticed nothing).
 - **Reproduction** (bugs only; omit otherwise — resolver records `not_applicable`): **Command** (exact repro), **Status** (`red` or `not_reproduced` + one-line reason), **Stated-reason match** (failing line matching the symptom), **Regression test** (path now green, e.g. `tests/test_x.py:42`, or `manual — no seam`).
 
 ## Constraints
