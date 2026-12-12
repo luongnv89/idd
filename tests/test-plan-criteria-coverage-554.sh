@@ -171,7 +171,10 @@ has "$PLAN" '`analysis_reuse = stale` and spawns the synthesizer with the bindin
 has "$SYN" 'Return the list your IDs refer to as `criteria`' "T4.14 the synthesizer returns its numbering"
 has "$ROOT/src/skills/issue-analysis/references/output-and-persist.md" '| `criteria` | array |' \
   "T4.15 the analysis persists the numbering its IDs refer to"
-has "$RS/SKILL.source.md" '*Step 2 — Plan → Criteria coverage gate*' "T4.9 SKILL.md points to the one home"
+# The skill is split across its SKILL body and per-step references; assert on
+# the package in reading order (tests/lib/flat.bash).
+. "$(cd "$(dirname "$0")" && pwd)/lib/flat.bash"
+has "$(skill_flat "$RS")" '*Step 2 — Plan → Criteria coverage gate*' "T4.9 SKILL.md points to the one home"
 has "$RS/references/error-messages.md" '### Plan leaves a criterion uncovered' "T4.10 the stop has an error block"
 has "$RS/references/step-reports.md" '`Scope inside the issue` is `√` when the *Criteria coverage gate* returns' \
   "T4.11 Scope inside the issue has a procedure"

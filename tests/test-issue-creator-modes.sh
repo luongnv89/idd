@@ -156,10 +156,13 @@ has "$SKILL" "--auto"                       "T9.1: SKILL documents the --auto mo
 has "$SKILL" "docs/auto-mode.md"            "T9.1: SKILL cites the authoritative auto-mode doc"
 has "$SKILL" "references/docs/auto-mode.md" "T9.1: auto-mode doc is in the precheck list"
 
-# T9.2 — gate 1: duplicate warning (SKILL Step 3).
-has_near "$SKILL" "Continue creating? [Y/n]" "Auto mode" 20 \
+# T9.2 — gate 1: duplicate warning (Step 3, in the step reference the body
+# points to).
+DUPCHECK="$(dirname "$SKILL")/references/duplicate-check.md"
+has "$SKILL" "references/duplicate-check.md" "T9.2: SKILL points Step 3 at its reference"
+has_near "$DUPCHECK" "Continue creating? [Y/n]" "Auto mode" 20 \
   "T9.2: duplicate-warning gate has an auto-mode carve-out"
-has_near "$SKILL" "Continue creating? [Y/n]" \
+has_near "$DUPCHECK" "Continue creating? [Y/n]" \
   "⚠ Auto mode: duplicate confirmation skipped" 20 \
   "T9.2: duplicate carve-out logs a ⚠ naming the suspected duplicate"
 
@@ -201,7 +204,7 @@ has "$MODES" "backup remains mandatory" \
 # carve-out paragraph that quotes the same prompt string. A looser window is
 # satisfied by that quote alone and stays green when the real prompt is
 # deleted, which is the regression these assertions exist to catch.
-has_near "$SKILL" "⚠ Possible duplicate:" "Continue creating? [Y/n]" 5 \
+has_near "$DUPCHECK" "⚠ Possible duplicate:" "Continue creating? [Y/n]" 5 \
   "T9.6: interactive duplicate prompt still in its warning block"
 has_near "$SKILL" "◆ Issue Preview" "Create issue? [Y/n]" 12 \
   "T9.6: interactive create prompt still in the preview block"

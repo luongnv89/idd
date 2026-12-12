@@ -2,11 +2,11 @@
 name: issue-pr-review
 description: "Review a PR end-to-end with CI checks, fix cycles, and optional auto-merge. Use for PR review, cleanup, or readiness checks. Don't use for creating PRs, raw issue analysis, or non-PR code review."
 license: MIT
-compatibility: "Requires git and GitHub CLI (gh) with authentication. Self-contained — uses shared agents from shared/agents/."
 metadata:
-  version: 2.14.1
+  version: 2.15.0
   author: "Luong NGUYEN <luongnv89@gmail.com>"
   effort: high
+  compatibility: "Requires git and GitHub CLI (gh) with authentication. Self-contained — uses shared agents from shared/agents/."
 ---
 
 # /issue-pr-review [PR_NUMBER]
@@ -51,6 +51,13 @@ references/agents/criteria-judge.md
 references/agents/ui-reviewer.md
 references/agents/fixer.md
 references/ui-review-mechanics.md
+references/steps/step-1-gates.md
+references/steps/step-2-prepass.md
+references/steps/step-3-analyze.md
+references/steps/step-4-tests.md
+references/steps/step-5-ci.md
+references/steps/step-6-fix.md
+references/steps/review-loop.md
 references/prepass-tests-ci-mechanics.md
 references/verification-checks.md
 references/review-loop-mechanics.md
@@ -171,169 +178,43 @@ gh pr view {N} --json number,title,body,baseRefName,headRefName,headRefOid,state
 5. Run `gh pr checkout {N}`, so pre-pass commits and the fixer operate on the PR head.
 6. **Bind the head-ref name — never paste the literal name into a command:** `branch_name="$(gh pr view {N} --json headRefName --jq .headRefName)"`, then use `"$branch_name"` in every **shell command**; display templates keep the plain name. Why: `references/review-loop-mechanics.md` (*Binding the head-ref name*).
 
-### Depth gate (select the review profile)
-
-Set `profile = light | full`. Signals and what <!-- a:rv-depth-gate-refresh -->
-`light` changes: `docs/agent-model-effort.md` (*Complexity → pipeline profile*) and `references/review-loop-mechanics.md` (*Depth gate*) — **read and apply both**.
-
-1. When the PR body links an issue, refresh it (`shared/scripts/gi-gh.py` ships as its helper):
-   `python3 shared/scripts/gi-issue.py {linked_issue} --fields number,title,body,labels,comments --refresh`, then read `.issue`.
-2. On exit 3, stop. On no `python3`, exit 2, or exit 4, run `gh issue view {linked_issue} --json number,title,body,labels,comments` instead.
-3. Retain the successful record as `linked_issue_snapshot`, and read its plan comment into `plan_state` now (*Plan conformance* in `references/verification-checks.md`, step 1).
-   **If neither path yields a usable record, apply the empty-record fail-safe in `references/review-loop-mechanics.md` (*Depth gate*) — never review a linked issue on an empty snapshot.**
-4. **Risk tier, always:** bind `base_ref="$(gh pr view {N} --json baseRefName --jq .baseRefName)"`, `git fetch origin -- "$base_ref"`, set `sensitive_json` to `{"labels": <PR + snapshot labels>, "paths": [], "diff": "origin/${base_ref}...HEAD"}` and from the repo root run `printf '%s' "$sensitive_json" | python3 shared/scripts/gi-sensitive.py --classify`. `tier: sensitive`, any non-zero exit, unparsable output, or no `python3` sets `profile = full`. The refresh runs even when `review.adaptive_depth` is `false`; then set `profile = full` after the refresh and skip step 5.
-5. Weigh diff size and the snapshot's `## Metadata` `Effort` band; `Effort` never lowers a `full` from step 4. Set `light` only when **every** signal agrees; otherwise `full`.
-
-### QA handoff gate (trust an already-QA'd PR) <!-- a:rv-qa-handoff-gate -->
-
-`/issue-resolver` ends a clean QA loop by writing `<!-- idd:qa v1 head=… -->` as the PR body's last line (a legacy `gitissue:qa` one is read too). After the Depth gate, set `qa_handoff = trusted | stale | absent`, plus `ci_leg_runnable` from `review.check_ci` and Step 1's `statusCheckRollup`:
-
-| Value | When | Effect |
-|-------|------|--------|
-| `trusted` | the marker parses, its `head=` equals Step 1's `headRefOid`, **and** a revision receipt for that SHA verifies | the narrowed loop — *What `trusted` skips* |
-| `stale` | a marker is present but any condition fails — a missing or unverified receipt included | the full pipeline |
-| `absent` | the body carries no marker | the full pipeline |
-
-**Receipt check — once, here, before Step 2 runs any PR code:** with `head_oid` bound to Step 1's `headRefOid` (it must match `^[0-9a-f]{40}$`), run `python3 shared/scripts/gi-receipt.py --verify "$head_oid"`. Only `"verified": true` counts, and only when the receipt's `profile`, `tests` and `ui` equal the marker's `profile=`, `tests=` and `ui=` values (absent on both sides counts as equal). `"verified": false`, any non-zero exit, or no `python3` means **no receipt**, so the verdict is `stale`. No prose fallback may produce `trusted`. A marker plus green CI, without a receipt, skips nothing. Receipt rules and re-evaluation: `references/review-loop-mechanics.md` (*Verifying the receipt*). <!-- a:rv-receipt-gate -->
-
-**Fail-safe: any doubt is `stale`** — an unparsable or duplicated marker included; an unknown extra field is *not* doubt.
-**A marker is never authentication:** a PR body is attacker-controlled, so this verdict may gate **only duplicated work**, never a safety gate.
-When `review.adaptive_depth` is `false`, skip this gate: set `qa_handoff = absent`.
-The parse, *What `trusted` skips*, *Precedence*, and *Never gated*: `references/review-loop-mechanics.md` (*QA handoff gate*) — **read it now**.
-
-```
-[1/7] PR Info      ✓ PR #{N}: {title}
-                     {files_count} files changed, base: {base_branch}, depth: {profile}, qa: {qa_handoff}
-```
+Then select the review profile and decide whether an already-QA'd PR is trusted: follow `references/steps/step-1-gates.md` (*Depth gate*, then *QA handoff gate*).
 
 ---
 
-## Step 2 — Script Pre-pass [2/7] <!-- a:rv-step2-prepass -->
+## Step 2 — Script Pre-pass [2/7]
 
-**First, in every mode (`--review-only` included):** a PR changing `.idd.yml` or `.gitissue.yml` gets a non-blocking finding naming each changed key (`--compare-ref`): `references/prepass-tests-ci-mechanics.md` (*Config-change comparison*).
-
-Run deterministic tools before any LLM reviewer; under `--review-only` this is detection-only (*Review-only mode*, Step 7). Otherwise:
-
-1. Detect lint/format tools — `references/prepass-tests-ci-mechanics.md` (*Step 2*).
-2. Record the baseline and the **approved paths** (the PR's files that were clean before the auto-fix — *Approved paths*), then run each auto-fix command over those paths only, never the whole tree; block only on an error that prevents the fix from running.
-3. Run the test suite. **Under `qa_handoff = trusted`, skip only the test run**, and only when the marker carries a `tests=` field whose SHA equals `head` **and `ci_leg_runnable` is true**. When `ci_leg_runnable` is false (no CI / empty `statusCheckRollup` / `no_ci` / `review.check_ci: false`), ignore `tests=` and run the local suite as unmarked. A test failure here continues to Step 4.
-
-The auto-fix always runs, and the `gi-secscan` gate below is **never** gated on `qa_handoff`. An auto-fix commit moves the head off the marker: recompute the verdict then, before Step 3.
-
-### Commit auto-fixes <!-- a:rv-commit-autofix -->
-
-**Skip entirely when `--review-only`.** Stage **only** the approved paths the auto-fix changed, with `git --literal-pathspecs add --pathspec-from-file=… --pathspec-file-nul`, and leave every other dirty or untracked file unstaged and untouched. Nothing staged means skip the commit. Then scan the staged set (auto mode: export `IDD_AUTO_MODE=1` first). From the repo root, binding `base` **first** from the repository's default branch — never the PR's `baseRefName`, never an interpolated config value:
-
-```bash
-base="$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)"
-python3 shared/scripts/gi-secscan.py --staged --policy-ref "origin/${base}"
-```
-
-A pass is all four: exit 0, `policy_source` exactly the `ref:origin/…` asked for, `verdict` not `block`, and not (`scanned` 0 with `skipped` above 0). **Exit 1 is the block verdict** — stop, unstage, do not commit or push, report `blocking[]`. Exit 3 stops. No `python3`, exit 2, or exit 4 degrades to the **Primary Pattern** in `docs/pre-commit-security.md`. Never read a non-zero exit as a pass. Full exit contract, the trust boundary and the staging commands: `references/prepass-tests-ci-mechanics.md` (*Commit auto-fixes*) — **read it now**. After a pass, commit the stage list only (`git commit --only --pathspec-from-file=…`), then `git push origin "$branch_name"`. Never `git add -A`.
-
-```
-[2/7] Pre-pass     ✓ lint clean, format clean, {N} tests passed
-                     Auto-fixed: {files_fixed} files (lint/format)
-```
+At this step, follow `references/steps/step-2-prepass.md`.
 
 ---
 
-## Step 3 — Analyze & Review [3/7] <!-- a:rv-step3-analyze -->
+## Step 3 — Analyze & Review [3/7]
 
-**Reviewer.** Read `shared/agents/code-reviewer.md` and `shared/agents/fixer.md`; both spawn with the default general-purpose agent (do NOT set `subagent_type`), applying `docs/agent-overrides.md` (`agents.model.<role>` / `agents.effort.<role>`) for the `code-reviewer`, `fixer` and `ui-reviewer` roles, with `review.confidence_threshold` (default 80). Cycles 2+ re-message the same reviewer via `SendMessage`; once the fixer reports zero fixable issues, one **fresh** confirmation reviewer does the final check (new issues go back to the fixer and count as a cycle). Under `qa_handoff = trusted` the cycle-1 reviewer is **collapsed into** that fresh confirmation pass, so the PR still receives exactly one independent, full-strength review, and the cap drops to `min(1, configured_cap)`. The collapse **saves no reviewer spawn** — the confirmation pass is itself fix-conditional. Spawn calls: `references/review-loop-mechanics.md` (*Why reuse the reviewer*).
-
-**UI review** is auto-detected per PR — no config flag. The **code** leg runs on any host, including a no-GUI host; the optional **browser** leg skips with a warning. When `ui: detected`, apply `docs/ui-review.md` and `references/ui-review-mechanics.md`. Under `qa_handoff = trusted` the **code** UI review is skipped only when the marker's `ui=` leg ran (`ui=code…` or `ui=code+browser…`) **and** carries an `@<sha40>` equal to `head` — never on `ui=none`, never on an unsuffixed `ui=`, never for the browser leg.
-
-Then judge each criterion of `linked_issue_snapshot` **in isolation**; do not call `gi-issue.py` or `gh` again for the issue. Spawn `shared/agents/criteria-judge.md` (`code-reviewer` role overrides) with the issue, `gh pr diff {N}` and `headRefOid` only — **never the PR title, body or comments** — and pipe its JSON through `shared/scripts/gi-criteria.py`, which downgrades a `pass` without a test green at head or a command and its observed output to `unverified`. Re-judge whenever the head moves (*Acceptance-criteria verification*). A PR with **no** linked issue is a different state, not a fail-safe case: `acceptance_criteria` reports `○ pass — none defined; manual review recommended`. <!-- a:rv-step3-ac-snapshot -->
-
-**Dimensions:** `correctness`, `acceptance_criteria`, `traceability`, `maintainability`, `safety` — each `pass`, `partial`, `fail` or `disabled`, grouped under a **Spec axis** and a **Standards axis**; UI findings fold into `maintainability`. Mapping: `references/verification-checks.md` — **read it now.**
-
-```
-[3/7] Review       ✓ spec[ac:pass correctness:pass safety:pass]
-                     standards[trace:pass maint:partial]
-                     {fixable_count} fixable, {note_count} noted
-```
-
-### Verification gates <!-- a:rv-verify-gates -->
-
-This skill produces `acceptance_criteria` and `traceability` itself, per `references/verification-checks.md`. Gating rules: <!-- a:rv-traceability-outcomes -->
-
-- `review.require_acceptance_criteria_check` / `review.require_traceability_check` (default `true`): when `false`, that dimension reports `disabled` — never `pass` — and never blocks.
-- **Any `acceptance_criteria: fail`** → Step 6 fixable (`category: acceptance_criteria`); **hard-blocks** soft-pass.
-- **`Closes #{linked_issue}` absent** (unless refactor/chore-exempt or a valid intentional `Refs`) → `traceability: fail`, Step 6 fixable "Add `Closes #{linked_issue}` to the PR body."; **hard-blocks** soft-pass, even with green tests. A failing `Refs #{linked_issue}` line 1 hard-blocks as `action: note`, **never** auto-fixed.
-- Other traceability gaps (missing commit ref; a human-authored PR with the Decision Record absent) report `traceability: partial` and do **not** block.
+At this step, follow `references/steps/step-3-analyze.md`.
 
 ---
 
-## Step 4 — Run Tests & Build [4/7] <!-- a:rv-step4-tests -->
+## Step 4 — Run Tests & Build [4/7]
 
-- **`review.run_tests` is false:** skip; report `○ tests skipped (review.run_tests: false)`.
-- **Under `qa_handoff = trusted`, skip this step** and report `○ tests skipped (qa handoff @ {commit_sha_short})` — `trusted` holds only against the **live** head, so the soft-pass conjunction therefore treats the test leg as satisfied — only when the marker carries a `tests=` field whose SHA equals `head` **and `ci_leg_runnable` is true**; with no `tests=` field, or a SHA that differs, run the step in full. When `ci_leg_runnable` is false (no CI / empty `statusCheckRollup` / `no_ci` / `review.check_ci: false`), ignore `tests=` and run the local suite as unmarked.
-- **Otherwise:** run the build, then every test type present, with a `review.test_timeout`-second timeout (default 300) — `references/prepass-tests-ci-mechanics.md` (*Step 4*).
-
-**Verification recipe:** when the base branch commits `.idd-recipe.json` (or legacy `.gitissue-recipe.json`), run it in this step with `shared/scripts/gi-recipe.py`, even when the suite is skipped (`qa_handoff = trusted` included). Auto mode runs it only when the recipe opts in `review`. A `result: fail` is fixable and blocks soft-pass (`references/ui-review-mechanics.md`, *Verification recipe*).
-
-**Bug proof:** on a bug PR, re-run the regression test its `Reproduction` line cites, red at base and green at head, under `qa_handoff = trusted` too (`references/verification-checks.md`, *Bug proof*). On every PR, report `sensitivity not verified` rows (*Sensitivity rows*, same file).
-
-A skip satisfies the soft-pass test leg but evaluated neither check: it reports `× Suite passed` / `× Build clean` with `Result: PARTIAL`, never a silent `√`.
-
-```
-[4/7] Test         ✓ build ok, {N} tests passed
-[4/7] Test         ✗ {N} tests failed — {brief failure summary}
-```
+At this step, follow `references/steps/step-4-tests.md`.
 
 ---
 
-## Step 5 — Check CI Status [5/7] <!-- a:rv-step5-ci -->
+## Step 5 — Check CI Status [5/7]
 
-When `review.check_ci` is false, report `○ CI skipped (review.check_ci: false)`; the leg is satisfied. Otherwise:
-
-1. Run `python3 shared/scripts/gi-ci-wait.py {N} --interval {review.ci_poll_interval} --timeout {review.ci_timeout}` and read `verdict` (`pass` / `fail` / `pending` / `none`; `none` is clean only when `none_confirmed` is `true`).
-2. On exit 3, stop. On exit 4 or no `python3`, use the **merge-safe manual fallback** — never a filtered `gh pr checks` list.
-3. On `fail`, run `gh run view {run_id} --log-failed`.
-4. Record `ci_sha` = the `headRefOid` the wait ran against; report `ci_status` as `passed@` or `failed@` plus that 40-character SHA (`no_ci` and a degraded wait stay bare).
-
-Settle window, fallback loop, binding: `references/prepass-tests-ci-mechanics.md` (*Step 5*) — **read it now.**
-
-**`review.ignore_ci_billing_failures: true`** makes a terminal `fail` **non-blocking at this gate only**: CI is still polled, Step 6 raises **no** CI fixable, and the soft-pass conjunction treats the CI leg as satisfied. `ci_status` stays `failed@{sha40}`, never `passed@`; the result is `PARTIAL`; the merge is still refused, and `/auto-pilot` refuses the same red checks. Invariants: `references/prepass-tests-ci-mechanics.md` (*Ignoring terminal CI failures*).
-
-```
-[5/7] CI Status    ✓ all checks passed
-[5/7] CI Status    ✗ {N} checks failed — {check_name}: {bucket}/{state}
-[5/7] CI Status    ⚠ {N} checks failed — not blocking (review.ignore_ci_billing_failures: true)
-[5/7] CI Status    ⚠ checks still running after {timeout}s
-[5/7] CI Status    ○ no CI checks configured
-```
-
-Pending CI is **not clean** and is never merged. Interactive: ask whether to wait another `review.ci_timeout`; on no, report without merging. Auto: re-run the wait once; if still pending, stop with the pending checks under Remaining.
+At this step, follow `references/steps/step-5-ci.md`.
 
 ---
 
-## Step 6 — Fix Issues [6/7] <!-- a:rv-step6-fix -->
+## Step 6 — Fix Issues [6/7]
 
-Fix only issues with `action: "fix"` — `action: "note"` issues are reported, never fixed; Step 7 files each one or lists it as not filed, with the reason. Sources: each `fail` dimension or UI fix finding, Step 4 test failures, Step 5 CI failures. With none, print `○ no fixable issues (noted: {note_count})` and exit the fix loop; soft-pass is evaluated next, never implied.
-
-The `Closes #{linked_issue}` fix is a **read-modify-write** PR-body edit (driver rule 2 in `docs/platform-github.md`): `gh pr view {N} --json body`, prepend `Closes #{linked_issue}` as the **first line** (`docs/naming-conventions.md`), `gh pr edit {N} --body "{merged_body}"`, then re-read and confirm `## Decision Record`, the AC Verification table, and any trailing `<!-- idd:qa v1 … -->` marker are still present (a legacy `gitissue:qa` one counts). Never replace the body, and **never** prepend when line 1 is `Refs #{linked_issue}`. <!-- a:rv-closes-body-edit -->
-
-Delegate code fixes to the fixer subagent (`shared/agents/fixer.md`), reused across cycles — never edit code in the main context. It scans the staged set (`references/scripts/gi-secscan.py`, Step 2's `--policy-ref`) and commits; you push with `git push origin "$branch_name"`. Spawn: `references/review-loop-mechanics.md`.
-
-```
-[6/7] Fix          ✓ fixed {N} issues (noted: {note_count} — not fixed)
-```
+At this step, follow `references/steps/step-6-fix.md`.
 
 ---
 
 ## Review Loop
 
-After Step 6, return to Step 3. Mechanics: `references/review-loop-mechanics.md` — **read it now.**
-
-- **Max cycles:** `review.max_cycles` (default 3). `light` and `qa_handoff = trusted` each cap it at `min(1, configured_cap)`. The `light` profile also skips the optional browser UI review; `trusted` never does. Neither relaxes the hard-block conditions.
-- **Hard-block conditions:** `traceability: fail` (a missing `Closes #N`) and any `acceptance_criteria: fail` block even with green tests.
-- **Re-evaluate `qa_handoff` after any push this skill makes** — Step 2's auto-fix commit as much as every fixer push: re-read `headRefOid` and recompute. The loop re-enters at Step 3.
-- **Soft pass (`review.soft_pass: true`, default):** stop when zero `action: "fix"` issues remain, tests pass (or are skipped by config), CI passes (or is absent, disabled, or held non-blocking by `review.ignore_ci_billing_failures: true` — loop exit only, **never clean at the auto-merge gate**), and traceability is not `fail`.
-- **Strict pass (`review.soft_pass: false`):** strict mode keeps the same test/CI legs (`review.ignore_ci_billing_failures` included, still **never clean at the auto-merge gate**) and adds zero remaining `action: "note"` findings and `pass` on every enabled dimension; any `partial` dimension is a strict blocker — stop, report it under Remaining, never merge.
-- **Stagnation:** the same findings (dimension + file + description) in 2 consecutive cycles → stop and report.
-- **Resumed review:** cycles restored from the progress record count toward `review.max_cycles`; a cycle killed before its Step 6 started is re-run, and only a new fix cycle is the restored one plus one (*Progress record*).
+At this step, follow `references/steps/review-loop.md`.
 
 ---
 

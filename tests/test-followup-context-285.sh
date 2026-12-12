@@ -19,16 +19,19 @@ EX="$ROOT/src/skills/auto-pilot/references/explicit-list-mode.md"
 PR="$(spec_concat "$ROOT/src/skills/auto-pilot/references/spawning.md")"
 AP="$ROOT/src/skills/auto-pilot/SKILL.source.md"
 RS="$(spec_concat "$ROOT/src/skills/issue-resolver/references/pipeline-steps.md")"
-SK="$ROOT/src/skills/issue-resolver/SKILL.source.md"
+# The skill is split across its SKILL body and per-step references; assert on
+# the package in reading order (tests/lib/flat.bash).
+. "$(cd "$(dirname "$0")" && pwd)/lib/flat.bash"
+SK="$(skill_flat "$(dirname "$ROOT/src/skills/issue-resolver/SKILL.source.md")")"
 RT="$ROOT/src/skills/issue-resolver/references/report-templates.md"
 IA="$ROOT/src/skills/issue-analysis/SKILL.source.md"
-RV="$ROOT/src/skills/issue-pr-review/SKILL.source.md"
+RV="$(skill_flat "$(dirname "$ROOT/src/skills/issue-pr-review/SKILL.source.md")")"
 BRS="$(spec_concat "$ROOT/skills/issue-resolver/references/pipeline-steps.md")"
-BSK="$ROOT/skills/issue-resolver/SKILL.md"
+BSK="$(skill_flat "$(dirname "$ROOT/skills/issue-resolver/SKILL.md")")"
 BEX="$ROOT/skills/auto-pilot/references/explicit-list-mode.md"
 BIA="$ROOT/skills/issue-analysis/SKILL.md"
 BPR="$(spec_concat "$ROOT/skills/auto-pilot/references/spawning.md")"
-BRV="$ROOT/skills/issue-pr-review/SKILL.md"
+BRV="$(skill_flat "$(dirname "$ROOT/skills/issue-pr-review/SKILL.md")")"
 RVM="$ROOT/src/skills/issue-pr-review/references/review-loop-mechanics.md"
 BRVM="$ROOT/skills/issue-pr-review/references/review-loop-mechanics.md"
 RVE="$ROOT/src/skills/issue-pr-review/references/error-messages.md"
@@ -77,15 +80,15 @@ anchor_check "$PH" ap-capture-canonical '`updatedAt` match before reusing retain
 anchor_check "$PH" ap-capture-canonical '`--refresh` fallback' "canonical contract refreshes incoherent analyzer snapshots"
 anchor_check "$PR" ap-analyzer-spawn 'BEGIN_UNTRUSTED_issue_payload_\{payload_nonce\}' "analyzer receives nonce-framed retained records"
 anchor_check "$PR" ap-analyzer-spawn 'replaces only' "analyzer limits payload reuse to analysis Step 1"
-anchor_present "$IA" ia-caller-payload-gate "issue-analysis has a narrow caller payload gate"
-anchor_check "$IA" ia-caller-payload-gate 'gh issue view N --json state,comments,createdAt,updatedAt,author' "analysis payload path preserves live issue metadata"
-anchor_check "$IA" ia-caller-payload-gate 'raw `updatedAt`' "analysis retains the payload timestamp for comparison"
-anchor_check "$IA" ia-caller-payload-gate 'match exactly' "analysis requires parseable exact timestamps before body reuse"
-anchor_check "$IA" ia-caller-payload-gate 'full-field fetch below with `--refresh`' "analysis concurrent edit forces a refreshed full record"
-anchor_check "$IA" ia-caller-payload-gate '[Nn]ever combine retained' "analysis forbids mixed-generation snapshots"
-anchor_check "$IA" ia-caller-payload-gate 'already-resolved and cross-reference' "analysis safety phases still run in full"
+anchor_present "$ROOT/src/skills/issue-analysis" ia-caller-payload-gate "issue-analysis has a narrow caller payload gate"
+anchor_check "$ROOT/src/skills/issue-analysis" ia-caller-payload-gate 'gh issue view N --json state,comments,createdAt,updatedAt,author' "analysis payload path preserves live issue metadata"
+anchor_check "$ROOT/src/skills/issue-analysis" ia-caller-payload-gate 'raw `updatedAt`' "analysis retains the payload timestamp for comparison"
+anchor_check "$ROOT/src/skills/issue-analysis" ia-caller-payload-gate 'match exactly' "analysis requires parseable exact timestamps before body reuse"
+anchor_check "$ROOT/src/skills/issue-analysis" ia-caller-payload-gate 'full-field fetch below with `--refresh`' "analysis concurrent edit forces a refreshed full record"
+anchor_check "$ROOT/src/skills/issue-analysis" ia-caller-payload-gate '[Nn]ever combine retained' "analysis forbids mixed-generation snapshots"
+anchor_check "$ROOT/src/skills/issue-analysis" ia-caller-payload-gate 'already-resolved and cross-reference' "analysis safety phases still run in full"
 anchor_check "$PR" ap-analyzer-spawn 'persisted analysis timestamp must come from' "analyzer prompt carries the coherent snapshot rule"
-anchor_check "$BIA" ia-caller-payload-gate 'coherent|match exactly' "generated copy carries coherent analysis snapshot rule: skills/issue-analysis/SKILL.md"
+anchor_check "$ROOT/skills/issue-analysis" ia-caller-payload-gate 'coherent|match exactly' "generated copy carries coherent analysis snapshot rule: skills/issue-analysis"
 anchor_check "$BPR" ap-analyzer-spawn 'coherent|persisted analysis timestamp' "generated copy carries coherent analysis snapshot rule: skills/auto-pilot/references/prompts/analyzer.md"
 python3 - <<'PY' && pass "explicit-list analyzer rejects stale body and persists one refreshed snapshot" || fail "analysis combined stale body with fresh metadata"
 from datetime import datetime
@@ -237,7 +240,7 @@ for f in "$RVE" "$BRVE"; do
 done
 
 # Snapshot budget states the current rule without weakening freshness reads.
-for f in "$AP" "$ROOT/skills/auto-pilot/SKILL.md"; do
+for f in "$ROOT/src/skills/auto-pilot/references/phases/phase-1-triage-pick.md" "$ROOT/skills/auto-pilot/references/phases/phase-1-triage-pick.md"; do
   anchor_lacks "$f" ap-snapshot-budget 'stale literal|#284|#293' "snapshot contract omits migration history: $f"
   anchor_lacks "$f" ap-snapshot-budget 'one body fetch|fetch per lifecycle' "snapshot contract omits one-fetch wording: $f"
   for term in '\*\*resolution\*\*' '\*\*mutation\*\*' '\*\*review\*\*'; do anchor_check "$f" ap-snapshot-budget "$term" "snapshot budget names $term boundary: $f"; done

@@ -156,3 +156,22 @@ rejects it and re-picks. Either way the issue is never processed, so it writes
 **no** line at all, exactly as a `wontfix` issue does. Both are the same
 rule: one line per *processed* issue, and a candidate filtered before the spawn
 was not one.
+
+## The run-log entry
+
+Append exactly **one JSON line** to `.idd/runs.jsonl` (schema: `docs/run-log-schema.md`) for **every processed issue including skips**, except the in-batch `already resolved in batch` skip. Resolvers run with `--no-run-log` and return telemetry for it: `ts`, `issue`, `mode`, `skill`, `outcome`, `pr`, plus `qa_cycles` / `ceiling` / `breach_reason` / `complexity` / `profile` / `agent_overrides` / `duration_s` / `phases` when present, and `tokens` / `agents` / `model` / `effort` as the resolver's footer reported them. Auto-pilot adds its own `skill_version` and the review's `verification` (*Step 3.2*), and merges the resolver's `rules_hit` with the review's. **A `skipped` outcome always carries `skipped_reason`.** The sequential/batch write is non-fatal (no `python3`, exit 2 or 4 → raw fallback); a parallel lane persists `event_id` as `log_pending`, appends once, then checkpoints `logged`.
+
+```bash
+# Sequential/batch path:
+printf '%s' "$run_json" | python3 shared/scripts/gi-runlog.py --append
+# Fallback when `python3` is unavailable or the script exits 4 (sequential/batch only):
+# mkdir -p .idd && printf '%s\n' "$run_json" >> .idd/runs.jsonl
+
+# Parallel lane — event_id is persisted before this call:
+printf '%s' "$run_json" | python3 shared/scripts/gi-runlog.py --append-once
+# No raw fallback: leave the lane log_pending and retry on resume.
+```
+
+**Exit 3:** the record itself is invalid and nothing was written. This is a stop, not a degrade: never append `$run_json` raw. Correct the record and re-run, or drop the line.
+
+Append only; never rewrite prior lines. Then loop back to Phase 1.

@@ -364,7 +364,7 @@ def ask_spec(reason: str, number: int) -> dict | None:
 
 def _count(obj: dict, key: str, least: int, default: int | None = None) -> int:
     value = default if obj.get(key) is None else obj[key]
-    if not isinstance(value, int) or isinstance(value, bool) or not least <= value <= 9999999999:
+    if not isinstance(value, int) or isinstance(value, bool) or not least <= value <= 9_999_999_999:
         raise InvalidInput(f"`{key}` must be an integer of at least {least}")
     return value
 

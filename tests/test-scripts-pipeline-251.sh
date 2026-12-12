@@ -684,6 +684,11 @@ for name in WIRED:
         ("built", root / "skills" / name / "SKILL.md"),
     ):
         block = configuration_block(path) if path.is_file() else None
+        # A skill may keep its config-load rules in its own configuration
+        # reference; the Configuration section must then point to it.
+        config_ref = path.parent / "references" / "configuration.md"
+        if block and "references/configuration.md" in block and config_ref.is_file():
+            block += "\n" + config_ref.read_text(encoding="utf-8")
         if block is None:
             emit(False, f"T5: {name} ({label}) has no '## Configuration' block")
             continue
@@ -725,6 +730,15 @@ for name in ("issue-resolver", "auto-pilot"):
         ("built", root / "skills" / name / "SKILL.md"),
     ):
         text = path.read_text(encoding="utf-8") if path.is_file() else ""
+        # auto-pilot's run-log entry lives in the run-log reference its body
+        # reads first.
+        runlog_ref = path.parent / "references" / "run-log.md"
+        if "references/run-log.md" in text and runlog_ref.is_file():
+            text += "\n" + runlog_ref.read_text(encoding="utf-8")
+        # issue-resolver's lives in the Step 5 file its body follows.
+        deliver_ref = path.parent / "references" / "steps" / "step-5-deliver.md"
+        if "references/steps/step-5-deliver.md" in text and deliver_ref.is_file():
+            text += "\n" + deliver_ref.read_text(encoding="utf-8")
         emit(
             "mkdir -p .idd" in text,
             f"T5: {name} ({label}) keeps the 'mkdir -p .idd' run-log fallback",

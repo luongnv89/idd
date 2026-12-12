@@ -811,7 +811,18 @@ def section(text, heading_re, level):
 
 
 def read(rel):
-    return open(os.path.join(ROOT, rel), encoding="utf-8").read()
+    path = os.path.join(ROOT, rel)
+    if os.path.basename(rel) in ("SKILL.source.md", "SKILL.md"):
+        # The skill is split across its body and per-step references: read the
+        # package in reading order (tests/lib/skill_flat.py).
+        import subprocess, sys
+        flat = subprocess.run(
+            [sys.executable, os.path.join(ROOT, "tests", "lib", "skill_flat.py"), os.path.dirname(path)],
+            capture_output=True, text=True,
+        )
+        if flat.returncode == 0:
+            return flat.stdout
+    return open(path, encoding="utf-8").read()
 
 
 PAIRS = {

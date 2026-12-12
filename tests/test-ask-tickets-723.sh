@@ -1157,7 +1157,7 @@ if [ -f "$ASKS" ]; then
   # AC2 — no pause for a critical issue: an ask, a skip, the loop continues.
   hasnt "$SK" 'auto-pilot requires your decision' "A7.1 SKILL.md no longer stops for a critical decision"
   hasnt "$SK" '(loop pauses)' "A7.2 the Stop Conditions table has no critical-issue pause"
-  has "$SK" '| Review exhausted (critical issue) | `⚠ CRITICAL — ask written on #{issue_number}, PR #{pr_number} left open` (`left_open`, *loop continues*) |' \
+  has "$ROOT/src/skills/auto-pilot/references/stop-conditions.md" '| Review exhausted (critical issue) | `⚠ CRITICAL — ask written on #{issue_number}, PR #{pr_number} left open` (`left_open`, *loop continues*) |' \
     "A7.3 the critical row writes an ask and the loop continues"
   has "$SK" 'The loop never waits for an answer and never reads silence or elapsed time as one' \
     "A7.4 SKILL.md: never wait, never infer an answer"
@@ -1247,7 +1247,10 @@ EOF
   hasflat "$AP/references/prompts/reviewer.md" '- failures: how many of them are in the skill'"'"'s `safety` or `acceptance_criteria` dimension' \
     "A7.16c14d the reviewer reports the count as a field of its own: the unfixed issues in two named dimensions"
   PRR="$ROOT/src/skills/issue-pr-review"
-  hasflat "$PRR/SKILL.source.md" '**Dimensions:** `correctness`, `acceptance_criteria`, `traceability`, `maintainability`, `safety`' \
+# The skill is split across its SKILL body and per-step references; assert on
+# the package in reading order (tests/lib/flat.bash).
+. "$(cd "$(dirname "$0")" && pwd)/lib/flat.bash"
+  hasflat "$(skill_flat "$PRR")" '**Dimensions:** `correctness`, `acceptance_criteria`, `traceability`, `maintainability`, `safety`' \
     "A7.16c14e /issue-pr-review names both dimensions"
   hasflat "$PRR/references/verification-checks.md" '`security` + `edge_cases` → `safety`' "A7.16c14f and says which findings are the safety dimension"
   hasflat "$PHASE34" 'Follow the non-critical flow above — Step 1'"'"'s follow-up issue when findings remain, the four Step 2a gates (Step 5.1c included), Step 2b'"'"'s guarded merge' \
@@ -1339,7 +1342,7 @@ hasflat "$SPEC" 'not required at any conformance level' "A7.38 SPEC states the c
 has "$SPEC" '**1.3** — added asks' "A7.39 SPEC's change list records 1.3"
 
 # The route labels still gate label-only consumers.
-has "$AP/SKILL.source.md" '**Route labels:** add `{prefix}needs-human`, `{prefix}needs-info` and `{prefix}duplicate`' \
+has "$AP/references/configuration.md" '**Route labels:** add `{prefix}needs-human`, `{prefix}needs-info` and `{prefix}duplicate`' \
   "A7.40 auto-pilot still skips on the route labels alone"
 has "$MODE" '**The label is the only verdict a consumer reads.**' "A7.41 the label stays the only verdict a consumer reads"
 

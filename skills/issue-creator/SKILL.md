@@ -2,11 +2,11 @@
 name: "issue-creator"
 description: "Create structured GitHub issues from text, screenshots, or lists, with acceptance criteria and preserved reporter context. Use for filing bugs/features, batch creation, or template cleanup. Don't use for resolving, triaging, or deep issue analysis."
 license: MIT
-compatibility: "Requires git and GitHub CLI (gh) with authentication. Run `gh auth status` to verify."
 metadata:
-  version: 0.11.1
+  version: 0.12.0
   author: "Luong NGUYEN <luongnv89@gmail.com>"
   effort: medium
+  compatibility: "Requires git and GitHub CLI (gh) with authentication. Run `gh auth status` to verify."
 ---
 
 # /issue-creator
@@ -43,7 +43,7 @@ Detect mode: if the argument is a number → Normalize. Multiple distinct items 
 
 **Auto mode.** `--auto` composes with all modes. Follow `references/docs/auto-mode.md` for detection, logging, and safety stops. Each gate below defines its safe default. Never block for confirmation; still abort on safety failures, including a failed backup or missing `origin`.
 
-**Epic binding (Batch only):** `--parent <N>` binds every child to parent epic #N with the marker `Part of #N` (SPEC §2.1 — `references/docs/idd-methodology.md`). Interactive runs may also offer to create an epic; non-interactive runs bind only this flag. Full flow in `references/modes.md` (Batch Create → Epic binding).
+**Epic binding (Batch only):** `--parent <N>` binds every child to epic #N with the marker `Part of #N`; non-interactive runs bind only this flag. Full flow: `references/modes.md` (Batch Create → Epic binding).
 
 **Image/screenshot input**: read the image with the Read tool and treat what it shows, plus any accompanying text, as the input description; also upload and embed it (**Image Upload** below).
 
@@ -83,19 +83,7 @@ Defaults: `issue.template: "default"`, `issue.labels_auto_suggest: true`, `issue
 
 **Context threshold.** <!-- a:ctx-check --> Only when `compaction.enabled` is true (`references/docs/context-threshold.md`): once, right after this config load, compare the remaining-context figure the host placed in your context (none: skip silently, never estimate) with `compaction.threshold.issue-creator`. At or below it, print the `⚠` line and a `/compact <focus>` line (skill and mode only), then continue — no pause; auto mode prints only the `⚠` line.
 
-When `model_suggestion.enabled` is false, skip model suggestions silently. Otherwise run once before Step 1, with `skill_dir` the absolute dirname of this SKILL.md:
-
-```bash
-python3 references/scripts/gi-model-cache.py --skill-dir "$skill_dir"
-```
-
-The user-level cache lives in `${XDG_CACHE_HOME:-$HOME/.cache}/idd/` (`IDD_CACHE_DIR` overrides), never per-repo or inside the skill folder. The bundled seed is read-only.
-
-- Exit 0: use `state` (`fresh` | `stale` | `seeded` | `installed`), `stale`, `age_days`, `data_version`, `data_date`, `persisted`, and `bands` (effort → two models with per-task costs). Echo every `⚠ gi-model-cache:` stderr line, including `persisted: false`. Stale data warns, never fails; auto mode uses it.
-- Exit 3: stop and print the validation error.
-- Missing script or `templates/model-data.json`: stop with `✗ Missing bundled dependency`.
-- Exit 4 (no valid cache and no readable seed), no `python3`, exit 2, or unparsable stdout: print `⚠ gi-model-cache unavailable — model suggestions disabled for this run`. Continue without suggestions, or follow the manual lifecycle in `references/model-suggestion.md`.
-- `--refresh-model-data`: read `references/model-suggestion.md` and force-refresh first (WebFetch, then `--install`).
+When `model_suggestion.enabled` is false, skip model suggestions silently. Otherwise, once before Step 1, load the model data as `references/model-cache.md` gives it: the cache script, its outcomes, and `--refresh-model-data`.
 
 ## Subagent Architecture
 
@@ -128,6 +116,8 @@ Each is named again at the step that reads it:
 - `references/modes.md`, `references/model-suggestion.md`,
   `references/image-upload.md`, `references/confidence-scoring.md`,
   `references/clarify-intent.md`, `references/dup-score-fallback.md`,
+  `references/medium-judgement.md`, `references/duplicate-check.md`,
+  `references/create-resume.md`, `references/model-cache.md`,
   `references/error-messages.md`, `references/examples.md`,
   `references/run-stats.md`, `references/self-improve.md`,
   `references/resume-cut-off.md`, `references/stage-file.md`
@@ -145,7 +135,7 @@ Each is named again at the step that reads it:
 
 ## Image Upload
 
-Upload each supplied image to GitHub and embed it. Formats: PNG, JPG/JPEG, GIF, WEBP, SVG (max 10 MB each). Embeds go in a **Screenshots** section between Description and Acceptance Criteria, omitted when no images are provided. Upload failures never block creation — the issue is created text-only with a `⚠` warning. Durable embeds require a **public** repo. With images present, **read `references/image-upload.md` now**.
+With images present, **read `references/image-upload.md` now**: upload each one and embed it in a **Screenshots** section between Description and Acceptance Criteria. An upload failure never blocks creation — the issue is created text-only with a `⚠` warning.
 
 ---
 
@@ -163,11 +153,9 @@ Extract from the description:
 - Keywords: error messages, component names, file paths, function names
 - Implied type: bug, feature, or improvement
 
-### Cut-off resume <!-- a:ic-create-stage -->
+### Cut-off resume
 
-A single Create keeps its finished steps in `create-<key>.json` in the stage directory (`references/stage-file.md`). `<key>` is `git hash-object` of the user's input text, written to a file with the Write tool first, never passed on a command line. Write the stage after Step 3.5 (`clarify`: each question and answer), after Step 4 (`draft`: title, body, labels) and after each image upload (`images`: each image's `git hash-object` and its URL), always with `created_at` from the first write. Remove it once `gh issue create` returned the new issue's URL.
-
-On a re-run, read the stage for this input before Step 2. Its pin: `created_at` under 24 hours old. On its pin, first read this login's newest issues live (`gh issue list --author @me --state all --json number,title,createdAt --limit 20`): one titled as `draft.title` and created after `created_at` means the earlier run created it, so print the recovery block of `references/resume-cut-off.md` naming that issue, remove the stage and stop. Otherwise print the recovery block and reuse `clarify`, `draft` and `images` in place of Steps 3.5 and 4 and their uploads; Step 3's duplicate check and Step 5's preview run live. A reused body is written with the Write tool to `.idd/cache/issue-body.md` and created with `--body-file`, never pasted into `--body`.
+A single Create keeps its finished steps in a stage file, so a killed run never files twice. Follow `references/create-resume.md`: read the stage before Step 2; write it after Step 3.5, Step 4 and each image upload.
 
 ### Step 2 — Classify Type and Title
 
@@ -177,81 +165,7 @@ On a re-run, read the stage for this input before Step 2. Its pin: `created_at` 
 
 ### Step 3 — Check for Duplicates
 
-#### Score deterministically
-
-Refuse a planted `.idd/cache` symlink, create that ignored directory only
-when it is a real directory, then create a unique exclusive request file
-(`mktemp`, mode 0600) holding the classified `items` and once-loaded `config`.
-Feed `"$dup_request"` on stdin; never put a title, keyword, body, or config
-value on the command line, and never reuse a shared
-`.idd/cache/dup-request.json`.
-
-```bash
-if [ -L .idd/cache ]; then
-  echo "✗ .idd/cache is a symlink — refusing to write the scorer request"
-  exit 1
-fi
-mkdir -p .idd/cache
-if [ -L .idd/cache ]; then
-  echo "✗ .idd/cache is a symlink — refusing to write the scorer request"
-  exit 1
-fi
-dup_request="$(mktemp .idd/cache/dup-request.XXXXXX)"
-chmod 600 "$dup_request"
-```
-
-```json
-{"mode":"create","items":[{"index":1,"title":"…","keywords":["…"],"type":"bug"}],"config":{"duplicate_detection.weights.phrase":2}}
-```
-
-Arm cleanup before the invocation, so success, a classified exit, an interrupt, and an unexpected stop all remove **this run's** request. Signal handlers must exit `128 + signal` — cleanup alone suppresses cancellation and lets creation continue. Each signal exits through the single `EXIT` cleanup; the normal path cleans once, then disarms the traps:
-
-```bash
-cleanup_dup_request() { rm -f "$dup_request"; }
-trap cleanup_dup_request EXIT
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 143' TERM
-dup_output=$(python3 references/scripts/gi-dup-score.py --snapshot < "$dup_request")
-dup_status=$?
-cleanup_dup_request
-trap - EXIT HUP INT TERM
-```
-
-Resolve the script as the dependency precheck does, and read `dup_output` only after `dup_status` is classified. Exit 0 returns `duplicates` (deterministic high band), `medium_band`, deduplicated `medium_issue_context`, `medium_judgement`, and `batch_internal_duplicates`. An empty `medium_band` skips the agent. When non-empty, take the first `medium_judgement.selected_count` candidates in script order and spawn the duplicate-detector in chunks of `medium_judgement.batch_size` with `{mode, items, candidates: chunk, issue_context: only the medium_issue_context rows referenced by that chunk}`. It returns one tri-state `decision` (`confirmed` | `rejected` | `ambiguous`) per candidate, without fetching or rescoring. Match verdicts by complete identity (`item_index`, `match_type`, and `match_number` or `match_index`), never by array position. A candidate leaves the warnings **only** on exactly one well-formed `rejected` verdict carrying that identity and a non-empty evidence-based reason. Keep `confirmed` and `ambiguous` as warnings, marking `ambiguous` `(needs review)`. A missing, duplicate, malformed, incomplete, unknown-decision, wrong-identity, or failed-agent verdict is fail-safe ambiguity: retain the candidate with its `score`, `payments`, and `reason` as a `(needs review)` warning, and never treat a failed chunk's output as authority. Leftover `medium_judgement.deferred_count` candidates are **retained as possible-duplicate warnings without an LLM verdict**. High matches are warnings too.
-
-Exit 3 is an invalid request/config: stop with the validation error. A missing script is a broken install: stop with the dependency error. For no `python3`, exit 2/4, or unparsable stdout, print `⚠ gi-dup-score unavailable — scoring duplicates inline`; exit 4 means the backlog was unreadable, never empty. For that fallback take `backlog_limit` from the once-loaded `duplicate_detection.backlog_limit`, validate it, and run this block as written — the extra record is a truncation probe, not a record to score:
-
-```bash
-case "$backlog_limit" in
-  ''|*[!0-9]*|0) echo "✗ Invalid config: duplicate_detection.backlog_limit must be a positive integer"; exit 3 ;;
-esac
-probe_limit=$((backlog_limit + 1))
-fallback_issues="$(gh issue list --state open --json number,title,body,labels --limit "$probe_limit")" || exit 4
-```
-
-Then **read `references/dup-score-fallback.md` now** — the parse-and-truncation rule and the canonical scoring rules the script implements. Read it only on this branch; the medium-judgement protocol above still applies.
-
-#### Present results
-
-If the subagent or fallback found duplicates (`medium` or `high`):
-
-```
-⚠ Possible duplicate: #42 "Fix auth redirect loop"
-  View: https://github.com/owner/repo/issues/42
-
-  Continue creating? [Y/n]
-```
-
-If none, proceed silently.
-
-**Auto mode (`references/docs/auto-mode.md`) — never blocks.** Do not show the `Continue creating? [Y/n]` prompt. **Proceed with creation** (the interactive default), logging one `⚠` per flagged duplicate so the override is auditable:
-
-```
-  ⚠ Auto mode: duplicate confirmation skipped — proceeding despite possible duplicate #42 "Fix auth redirect loop".
-```
-
-The Step 6 summary still reports it as `⚠ warn`, exactly as an interactive override.
+At this step, follow `references/duplicate-check.md`: it writes the scorer request to a private file, runs `references/scripts/gi-dup-score.py`, classifies every exit, judges a non-empty medium band (`references/medium-judgement.md`) and presents the result. Never put a title, keyword, body, or config value on a command line. Auto mode (`references/docs/auto-mode.md`) logs one `⚠` per flagged duplicate and proceeds.
 
 ### Step 3.5 — Clarify Ambiguous Intent
 
@@ -356,11 +270,11 @@ Optional, propose-only. With no user present to approve (a subagent, unattended,
 
 ## Output Conventions
 
-Tracker access follows the GitHub driver — `--json` with explicit field selection, never parsed text; the operation catalog is references/docs/platform-github.md. Terminal output follows `references/docs/terminal-style.md` — symbols `● ✓ ✗ ◆ ⚡ ⚠ ○`, two-space indent, `┄` separators, URLs on their own line, ≤80 chars, static sequential output; issue-creator adds `+` (added) and `=` (preserved). Errors follow `references/error-messages.md`: `✗ what failed`, `To fix:  <command>`, an optional docs link.
+Tracker access follows the GitHub driver — `--json` with explicit field selection, never parsed text; the operation catalog is references/docs/platform-github.md. Terminal output follows `references/docs/terminal-style.md` (symbols, indent, separators, static sequential output); issue-creator adds `+` (added) and `=` (preserved). Errors follow `references/error-messages.md`: `✗ what failed`, `To fix:  <command>`, an optional docs link.
 
 ## GitHub Projects Sync
 
-After each issue is created, when `projects.sync_enabled` is `true`, sync it per `references/docs/github-projects-sync.md`, setting Status to `projects.status_map.todo` (default: "Todo") and printing `✓ Added to project "{project_title}" — Status: Todo`. When `false` — the default — skip silently. Any sync failure prints a `⚠` warning and continues; sync never blocks issue creation.
+Only when `projects.sync_enabled` is `true` (default `false`: skip silently), sync each created issue per `references/docs/github-projects-sync.md`, setting Status to `projects.status_map.todo`. A sync failure prints a `⚠` warning and never blocks issue creation.
 
 ## Expected Output
 
@@ -372,7 +286,6 @@ A successful create prints Step 6's `◆ Issue Created` block; Normalize and Bat
 
 ## Edge Cases
 
-- **Duplicate detection** — a close match is raised before filing (Step 3).
 - **Screenshot-only input** — the image is described in text, drafted, attached.
 - **Ambiguous batch input** — unclear boundaries get a parsed preview first.
 - **GitHub API rate limit** — a secondary limit is retried, then the item is skipped; primary exhaustion stops with the *Rate limited* error (`references/modes.md`, Batch Create Step 5).

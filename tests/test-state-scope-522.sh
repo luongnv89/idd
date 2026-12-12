@@ -39,7 +39,10 @@ check() { if [ "$2" = "0" ]; then pass "$1"; else fail "$1"; fi; }
 
 STATE="$REPO_ROOT/src/shared/scripts/gi-state.py"
 PREPASS="$REPO_ROOT/src/skills/issue-pr-review/references/prepass-tests-ci-mechanics.md"
-PR_SKILL="$REPO_ROOT/src/skills/issue-pr-review/SKILL.source.md"
+# The skill is split across its SKILL body and per-step references; assert on
+# the package in reading order (tests/lib/flat.bash).
+. "$(cd "$(dirname "$0")" && pwd)/lib/flat.bash"
+PR_SKILL="$(skill_flat "$(dirname "$REPO_ROOT/src/skills/issue-pr-review/SKILL.source.md")")"
 STATIC_CHECKS="$REPO_ROOT/src/shared/references/static-checks.md"
 PHASE0="$REPO_ROOT/src/skills/auto-pilot/references/phases/phase-0-lock-resume.md"
 TMP="$(mktemp -d)"

@@ -62,3 +62,11 @@ summary rows.
 - **Unsupported request:** when the user asks for a format the host cannot
   produce (for example an HTML dashboard), print one `⚠` line naming the
   limitation, then print the default terminal layout.
+
+## Edge cases
+
+- **`.idd.yml` has no `autopilot:` section** — Check 3 fails with the standard fix hint.
+- **`autopilot.mode` set to a non-canonical value** (e.g. `mode: yolo`) — Check 3 still passes; any non-empty value satisfies "key set".
+- **A skill README carries a forbidden pattern inside a code block or fenced quote** — Check 1 still flags it; the match is mechanically strict, not contextually nuanced.
+- **GitHub Enterprise repos without `gh` auth** — Check 4 is skipped, never failed.
+- **`/issue-creator` is missing** — Check 1 fails with a `src/skills/issue-creator/docs/README.md not found` finding; that skill is required in an IDD repo.

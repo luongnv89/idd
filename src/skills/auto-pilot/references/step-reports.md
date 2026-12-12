@@ -63,3 +63,18 @@ The report is per phase, printed above the *Iteration Report* block. It never
 stops the loop by itself: a `FAIL` phase resolves to the iteration's own
 categorical outcome (`failed`, `left_open`, `blocked_by_dependency`, `skipped`),
 which the loop records before advancing to the next issue.
+
+## Iteration Report
+
+After each iteration print a brief status; `Outcome` takes one of the six categorical labels the final summary uses.
+
+```
+✓ Iteration {i}/{max} complete
+  Issue:    #{number} — {title}
+  PR:       #{pr_number}
+  Outcome:  {merged | left_open | partial_followup | blocked_by_dependency | failed | skipped}
+  Verified: {verification} — AC {p}/{f}/{u} pass/fail/unverified (only when a review ran)
+  Duration: {time}
+  ────────────────────────────────────
+  Remaining: {remaining} eligible issues
+```

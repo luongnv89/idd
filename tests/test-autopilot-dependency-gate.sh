@@ -141,7 +141,7 @@ else
 fi
 
 # Iteration template includes the new label as one of the choices.
-if grep -qE 'merged \| left_open \| partial_followup \| blocked_by_dependency \| failed \| skipped' "$SKILL"; then
+if grep -qE 'merged \| left_open \| partial_followup \| blocked_by_dependency \| failed \| skipped' "$(dirname "$SKILL")/references/step-reports.md"; then
   pass "T5.3: iteration Outcome line lists blocked_by_dependency"
 else
   fail "T5.3: iteration Outcome line missing blocked_by_dependency"
@@ -469,7 +469,7 @@ fi
 # continues*", so every row that actually continues must carry the marker.
 # Assert per known-continuing row rather than an exact total, so the check
 # survives future rows and still catches an unmarked continuing row.
-STOP_TABLE="$(awk '/^\| Condition \| Output \|/{f=1} f && /^\| User cancellation/{exit} f' "$SKILL")"
+STOP_TABLE="$(awk '/^\| Condition \| Output \|/{f=1} f && /^\| User cancellation/{exit} f' "$(dirname "$SKILL")/references/stop-conditions.md")"
 
 if printf '%s' "$STOP_TABLE" | grep -qE '\*loop continues\*'; then
   pass "T13.18: Stop Conditions table uses the *loop continues* marker"

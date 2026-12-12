@@ -306,7 +306,7 @@ for f in "$SRC_INIT_CHECK" "$BUILT_INIT_CHECK"; do
     '○ A merge made by hand with {other} will not carry the PR body.' "$f"
 done
 expect_grep "T10: /idd-doctor applies the same rule" \
-  'When it is `PR_BODY` and `review\.auto_merge` is not `true`, the pass rests on that setting: print \*Pass\* in its `\{field\}: PR_BODY` form, plus an \*other-method note\*' "$DOCTOR"
+  'When it is `PR_BODY` and `review\.auto_merge` is not `true`, the pass rests on that setting: print \*Pass\* in its `\{field\}: PR_BODY` form, plus an \*other-method note\*' "$(dirname "$DOCTOR")/references/checks.md"
 expect_fixed "T10: /idd-doctor pass form for IDD's merge" \
   '✓ [4/4] Merge method           {method} allowed · IDD'"'"'s merge carries the PR body' "$DOCTOR_EM"
 expect_fixed "T10: /idd-doctor pass form for the repo setting" \

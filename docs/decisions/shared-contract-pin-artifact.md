@@ -1,6 +1,6 @@
 # ADR — Which artifact the shared-contract tests pin skill prose to
 
-**Status:** Accepted (2026-08-28).
+**Status:** Accepted (2026-08-28). **D3 superseded 2026-12-12** by maintainer decision — see *D3 superseded*.
 **Issue:** [#426](https://github.com/luongnv89/idd/issues/426) · part of epic
 [#413](https://github.com/luongnv89/idd/issues/413).
 **Supersedes nothing.** Extends the anchor convention recorded for
@@ -162,6 +162,51 @@ re-measure the floor by the method above. If the floor still exceeds 3000 `asm`
 words, record the skill here with its number, and close its #413 child on Gate 1
 *less the word cap* plus Gate 2 *less `context-efficiency`*. An exception is
 granted on a post-pass measurement, never on an estimate.
+
+### D3 superseded (2026-12-12)
+
+The standard's floor moved after this ADR was accepted. With `asm` v2.27.0 the
+`context-efficiency` length points fall to zero at 3,000 body words, so the
+category reaches its floor of 8 only at about 2,430 words or fewer. Every skill
+sat over that, not two. The maintainer chose the standard over D3. The rule that
+replaces D3:
+
+- **A step's detail may live in a per-step reference** — `references/steps/`,
+  `references/phases/`, or a named reference — that the body points to at that
+  step, even when every run reads it. The body keeps each step's name, its lead
+  and a pointer that resolves.
+- **A placement contract stays where it is pinned.** The context re-entry block
+  stays in the body ahead of *Prerequisites* (`tests/test-context-threshold-540.sh`
+  T8). `/issue-pr-review` keeps its *Merge rule*, *Merge floor* and *Merge
+  identity* in the body, their one home (`tests/test-consolidated-blocks-248.sh`
+  T10–T11). Each decision site still states its own gate (T20, below).
+- **A moved block moves verbatim, with its anchor.** A contract test asserts on
+  the package in reading order through `tests/lib/flat.bash` (`skill_flat`),
+  which splices each moved block back at its pointer. A test about the SKILL file
+  itself — its line cap, its pointers, a one-home check — still reads that file.
+  `tests/lib/skill_flat.py` holds the splice map; change it in the same commit
+  as a move.
+- **The budgets still hold.** A split stays inside the bundle budget and the
+  release growth cap (`scripts/skill-budget.py`). A pointer into a per-step file
+  is worded for its step ("At this step, follow …"), so only a file every run
+  reads before its first step counts as always-read.
+
+Bodies after the split (built tree, `asm` v2.27.0):
+
+| Skill | Body words | Overall | Lowest category |
+|---|---:|---:|---|
+| `auto-pilot` | 2,417 | 96 | 8 or higher |
+| `init-idd` | 2,434 | 98 | 8 or higher |
+| `issue-analysis` | 2,433 | 97 | 8 or higher |
+| `issue-creator` | 2,434 | 96 | 8 or higher |
+| `issue-pr-review` | 2,217 | 96 | 8 or higher |
+| `issue-resolver` | 1,845 | 96 | 8 or higher |
+| `issue-triage` | 2,433 | 97 | 8 or higher |
+| `plan-to-issues` | 2,416 | 97 | 8 or higher |
+| `idd-doctor` | 1,762 | 98 | 8 or higher |
+
+The two recorded exceptions below are **withdrawn**: both bodies are under the
+word cap and pass Gate 2. The tables stay as the record of the August decision.
 
 ### Recorded exceptions
 

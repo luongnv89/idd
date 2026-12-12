@@ -71,7 +71,7 @@ if [ -f "$RU" ]; then
   has "$RU" '**Never record them on a PR' "T3.4: answers are never recorded on a PR or issue"
   has "$RU" '`human_review`' "T3.5: answers go in the case's human_review block"
   for skill in auto-pilot issue-resolver issue-analysis issue-triage issue-creator \
-               issue-pr-review init-idd idd-doctor; do
+               issue-pr-review init-idd plan-to-issues idd-doctor; do
     has "$RU" "## $skill" "T3.6: the guide has a $skill section"
   done
 else

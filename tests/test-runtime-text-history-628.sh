@@ -101,7 +101,7 @@ has() { # has <file> <ERE> <label>
 }
 has "$ROOT/docs/shared-agent-conventions.md" 'AC and traceability hard-blocks' \
   "T11: the payload exclusion list names the AC and traceability hard-blocks"
-has "$ROOT/src/skills/issue-pr-review/SKILL.source.md" '\*\*Hard-block conditions:\*\*' \
+has "$ROOT/src/skills/issue-pr-review/references/steps/review-loop.md" '\*\*Hard-block conditions:\*\*' \
   "T12: issue-pr-review states its hard-block conditions without a ticket tag"
 has "$ROOT/src/skills/auto-pilot/references/phases/phase-2-resolve.md" '^#### Sequential path \(`max_parallel = 1`\)$' \
   "T13: auto-pilot names the max_parallel = 1 branch the sequential path"

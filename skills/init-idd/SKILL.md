@@ -2,11 +2,11 @@
 name: init-idd
 description: "Generate a .idd.yml by auto-detecting a repo's stack, test runner, and size. Use to init, setup, or configure IDD Stack, or set up IDD. Don't use for editing an existing .idd.yml, creating issues (use /issue-creator), or plain git/npm init."
 license: MIT
-compatibility: "Requires git. No GitHub CLI or authentication needed — generates a local config file only."
 metadata:
-  version: 0.6.1
+  version: 0.7.0
   author: "Luong NGUYEN <luongnv89@gmail.com>"
   effort: low
+  compatibility: "Requires git. No GitHub CLI or authentication needed — generates a local config file only."
 ---
 
 # /init-idd
@@ -38,7 +38,11 @@ Before any operation, verify the environment. On failure, output the exact error
 
 1. Confirm git repository: `git rev-parse --git-dir`
 
-That is the only prerequisite. This skill does not need `gh` or GitHub authentication — it generates a local config file.
+That is the only prerequisite: no `gh`, GitHub authentication or remote is needed.
+
+## Repo Sync
+
+This skill runs **without** a repo sync: it writes only `.idd.yml` and `.gitignore` in the working tree, commits nothing, and needs no remote, so a `git pull --rebase` protects nothing here.
 
 ### Bundled dependency precheck
 
@@ -66,6 +70,8 @@ Check these files relative to the skill's directory (the dirname of this SKILL.m
 - `references/run-stats.md` — run-stats footer contract (shape, fields, unavailable marker)
 - `references/review-contract.md` — report statuses, evidence, uncertainty, decision, format rule
 - `references/merge-strategy-check.md` — optional post-write merge-settings check
+- `references/detection-tables.md` — detection and derived-default tables for an unresolved field or an inline detect
+- `references/existing-config.md` — existing or legacy config: prompt, merge rules, auto-mode default
 - `references/docs/config-schema.md` — full configuration schema
 - `references/docs/idd-methodology.md` — IDD methodology reference
 - `references/docs/platform-github.md` — GitHub platform driver reference
@@ -109,29 +115,9 @@ When the file is missing (and no legacy `.gitissue.yml` stands in for it — *Le
 
 Proceed directly to **Step 1 — Scan Repository**.
 
-### Legacy names
+### File exists, or only a legacy `.gitissue.yml`
 
-A legacy `.gitissue.yml` with no `.idd.yml` beside it **is** the existing config — **never** create a fresh file over it. <!-- a:init-legacy-config --> Take *File exists* below with it as that file (the prompt names `.gitissue.yml`): merge reads it (every key kept, `security:` included) and writes `.idd.yml`; overwrite writes `.idd.yml`; after either, tell the user to `git rm .gitissue.yml`. Auto mode takes cancel: the legacy file stays untouched, no `.idd.yml` is written, and it prints `⚠ legacy .gitissue.yml found — rename to .idd.yml (git mv .gitissue.yml .idd.yml)`. When both exist, `.idd.yml` is the existing config. A legacy `.gitissue/` directory prints `○ legacy .gitissue/ found — move or delete its machine-local files:` and, on its own line, https://github.com/luongnv89/idd/blob/main/docs/migrating-from-gitissue.md
-
-### File exists — ask user
-
-If the file already exists, first run *Validate the written config* on it <!-- a:init-recheck --> — a failure prints only `⚠ existing config fails validation — overwrite repairs it` — then show the prompt from `references/error-messages.md`:
-
-```
-⚠ .idd.yml already exists
-
-  Options:
-    overwrite  — replace with new auto-detected config
-    merge      — keep existing values, add new fields
-    cancel     — do nothing
-
-  Choose: [overwrite/merge/cancel]
-```
-
-- **overwrite** — run full generation. Keep the existing file until Step 3 replaces it in one write.
-- **merge** — read the existing file. If it does not parse as YAML, print *Existing config does not parse* (`references/error-messages.md`), leave it untouched, and stop with `Result: BLOCKED`. Otherwise preserve every user-set value and add only the schema fields it lacks.
-- **cancel** — make no change to the config (the *Ignore Rule* already ran). Report `Result: CANCELLED`.
-- **Auto mode** (`--auto` or `IDD_AUTO_MODE=1`) — do not prompt. Print `⚠ Auto mode: overwrite/merge/cancel prompt skipped — kept the existing .idd.yml (cancel).` and take **cancel**, the safe default (the *Ignore Rule* still ran).
+A legacy `.gitissue.yml` with no `.idd.yml` beside it **is** the existing config — **never** create a fresh file over either. Follow `references/existing-config.md`: the legacy-name rules, the overwrite / merge / cancel prompt, and auto mode's default (cancel).
 
 ---
 
@@ -156,7 +142,7 @@ its `_source` file), `repo_size`, `file_count`, `file_count_source`,
 **`unresolved` is the LLM fallback trigger, and the only one.** It names the
 fields nothing in the table matched. A `null` there is a real answer ("no marker
 file is present"), not a failure — the script never guesses. For each field it
-names, and *only* those, work it out yourself from the tables below; leave every
+names, and *only* those, work it out yourself from `references/detection-tables.md`; leave every
 resolved field exactly as the script reported it. `file_count_source` says
 whether the count came from `git ls-files` or a filesystem walk; report the
 count as given rather than re-deriving it.
@@ -165,123 +151,19 @@ Classify **every** outcome:
 
 | Outcome | Meaning | Do |
 |---------|---------|----|
-| exit 0 | detected | use the output; resolve `unresolved` fields from the tables below |
+| exit 0 | detected | use the output; resolve `unresolved` fields from `references/detection-tables.md` |
 | exit 3 | invalid input — a bad `--root` or `--rules` file | **stop**; print the error from `references/error-messages.md` (*Stack detection failed*). Never degrade past exit 3 |
 | script file absent | broken install, not a runtime problem | stop with the `✗ Missing bundled dependency` block above |
-| no `python3`, exit 2, exit 4, unparsable stdout | environment problem | print `⚠ gi-stack-detect unavailable — detecting inline` and run the whole of the tables below by hand |
-
-Pass `--rules FILE` to replace a built-in table for a repository the defaults do
-not describe — a JSON object of `{"language": [[glob, name]], "framework":
-[[dependency, name]], "test_runner": [[kind, pattern, name]]}`, where each key
-replaces the matching table outright.
-
-### Language Detection
-
-Check for these files anywhere in the repository:
-
-| File | Language |
-|------|----------|
-| `package.json` | JavaScript, or TypeScript when the file mentions `typescript` anywhere |
-| `requirements.txt`, `pyproject.toml`, `setup.py`, `Pipfile` | Python |
-| `go.mod` | Go |
-| `Cargo.toml` | Rust |
-| `pom.xml`, `build.gradle`, `build.gradle.kts` | Java |
-| `Gemfile` | Ruby |
-| `*.csproj`, `*.sln` | C# |
-
-If several language markers exist, use the shallowest one; at equal depth, the row that comes first in this table. If none is detected, use empty state.
-
-### Framework Detection
-
-Parse dependency files to identify frameworks. Test the rows in order and take the first match: `next` and `nuxt` come before `react` and `vue` because every Next.js or Nuxt project also depends on those.
-
-| Dependency name | Framework |
-|-----------------|-----------|
-| `next` | Next.js |
-| `nuxt` | Nuxt.js |
-| `angular`, `@angular/core` | Angular |
-| `react`, `react-dom` | React |
-| `vue` | Vue.js |
-| `express` | Express |
-| `fastify` | Fastify |
-| `django` | Django |
-| `fastapi` | FastAPI |
-| `flask` | Flask |
-| `rails`, `railties` | Rails |
-| `spring-boot`, `spring-core` | Spring |
-| `gin-gonic/gin` | Gin |
-| `actix-web` | Actix |
-| `ASP.NET`, `Microsoft.AspNetCore` | ASP.NET |
-
-Check `package.json` dependencies/devDependencies, `requirements.txt` lines, `pyproject.toml` dependencies, `Gemfile` gems, `go.mod` require blocks, `Cargo.toml` dependencies, `pom.xml`/`build.gradle` dependencies.
-
-If no framework is detected, print the `○ skip` Framework row (not an error).
-
-### Test Runner Detection
-
-Look for these files and patterns:
-
-| Marker | Test runner |
-|--------|-------------|
-| `jest.config.js`, `jest.config.ts`, `jest.config.mjs`, `"jest"` in `package.json` | Jest |
-| `vitest.config.js`, `vitest.config.ts`, `"vitest"` in `package.json` | Vitest |
-| `.mocharc.yml`, `.mocharc.js`, `"mocha"` in `package.json` | Mocha |
-| `karma.conf.js` | Karma |
-| `pytest.ini`, `pyproject.toml` with `[tool.pytest]`, `setup.cfg` with `[tool:pytest]`, `conftest.py` | pytest |
-| `unittest` imports in test files | unittest |
-| `_test.go` files | Go test |
-| `#[cfg(test)]` in `.rs` files | Cargo test |
-| `src/test/` directory (Java) | JUnit |
-| `spec/` directory with `Gemfile` containing `rspec` | RSpec |
-| `*.test.js`, `*.spec.js`, `*.test.ts`, `*.spec.ts` files | (infer from config) |
-
-If no test runner detected, use empty state.
-
-### Existing Issue Templates
-
-Check for `.github/ISSUE_TEMPLATE/` directory. If it exists, count the number of template files inside.
-
-### Repo Size
-
-Count files in the repository (excluding `.git/`, `node_modules/`, `vendor/`, `__pycache__/`, `.venv/`, `venv/`, `dist/`, `build/`, `.next/`, `target/`):
-
-| Count | Size |
-|-------|------|
-| < 100 | small |
-| 100 – 999 | medium |
-| 1000 or more | large |
-
-Use `git ls-files` for an efficient count (only tracked files), or fall back to a find command excluding common vendor directories.
+| no `python3`, exit 2, exit 4, unparsable stdout | environment problem | print `⚠ gi-stack-detect unavailable — detecting inline` and run the whole of `references/detection-tables.md` by hand |
 
 ---
 
 ## Step 2 — Suggest Defaults
 
-The script's `derived` block already carries these three values; the tables
-below are what it computed them from, and what to apply by hand when Step 1
-degraded. Everything else is customized from the base schema (see
-`references/docs/config-schema.md`):
-
-### Test Timeout (`resolve.test_timeout`)
-
-| Repo size | Timeout |
-|-----------|---------|
-| small | 60 |
-| medium | 300 |
-| large | 600 |
-
-### Auto Test (`resolve.auto_test`)
-
-- If a test runner was detected: `true`
-- If no test runner detected: `false`
-
-### Stale Threshold (`triage.stale_threshold_days`)
-
-| Repo size | Threshold |
-|-----------|-----------|
-| small | 7 |
-| medium | 14 |
-| large | 30 |
+The script's `derived` block already carries `resolve.test_timeout`,
+`resolve.auto_test` and `triage.stale_threshold_days`. Only when Step 1 degraded,
+compute them by hand from *Derived defaults* in `references/detection-tables.md`.
+Everything else is customized from the base schema (see `references/docs/config-schema.md`):
 
 ### Framework-Specific Suggestions
 
@@ -397,60 +279,7 @@ a check that ran and passed.
   Next action: review and commit .idd.yml, then /issue-creator
 ```
 
-### Variations
-
-**No framework detected** — show:
-```
-  Framework:         ○ skip (not detected)
-```
-
-**No language detected** — show:
-```
-  Language:          ⚠ warn (unknown — using generic defaults)
-```
-And earlier in the flow, print:
-```
-○ Could not detect project language. Using generic defaults.
-  Tip: add a package.json, requirements.txt, or go.mod to help detection.
-```
-
-**No test runner detected** — show:
-```
-  Test runner:       ⚠ warn (none — auto_test disabled)
-```
-And earlier in the flow, print:
-```
-○ Could not detect test runner. Setting resolve.auto_test: false.
-  Tip: configure your test command in .idd.yml after setup.
-```
-
-**Validation could not run** — no YAML parser available; show:
-```
-  Validation:        ⚠ warn (skipped — no YAML parser available)
-```
-and set `Result: PARTIAL — config written; parse check skipped`.
-
-**No issue templates** — show:
-```
-  Templates:         ○ skip (none found)
-```
-
-**Existing issue templates** — show:
-```
-  Templates:         ✓ .github/ISSUE_TEMPLATE/ ({N} templates)
-```
-
-**Merge mode** — change Config line:
-```
-  Config:            ✓ merged into existing .idd.yml ({N} new, {M} preserved)
-```
-
-**Overwrite mode** — change Config line:
-```
-  Config:            ✓ replaced .idd.yml with new config
-```
-
-**Ignore rule** — `○ already ignored` when nothing was added; `⚠ warn (write failed)` after *Could not update .gitignore*.
+A row whose check was skipped, warned, or ran in merge or overwrite mode prints its variant from *Row variations* in `references/review-contract.md`.
 
 ---
 
@@ -479,18 +308,8 @@ Terminal output follows the `references/docs/terminal-style.md` contract — sym
 After a successful run the repo root contains a validated `.idd.yml`, a
 `.gitignore` that ignores `.idd/cache/`, and the terminal prints the *Step 4 —
 Report* block above — the `Validation:` row is the checkable bar: the run only reports `DONE` after the written file parsed as YAML
-with no placeholder tokens left and a `platform` key. Variations (merge mode,
-missing framework, missing test runner) are listed under that step.
+with no placeholder tokens left and a `platform` key.
 
 ## Edge Cases
 
-- **Config already exists** (or only legacy `.gitissue.yml`) — interactive runs show an overwrite / merge / cancel prompt; auto mode skips it, takes cancel, and prints the `⚠ Auto mode:` line. Neither prints a diff of detected vs current values, and neither skips the *Ignore Rule*.
-- **Unrecognized language** — writes the full template with generic defaults; the Language row prints its `⚠ warn` variant.
-- **Not a git repository** — prints the exact error from `references/error-messages.md` and stops; no file is written.
-- **Empty repo (no source files)** — writes the full template with the small-repo defaults; the Language and Test runner rows print their `⚠ warn` variants.
-
-## Additional Resources
-
-- **`references/error-messages.md`** — Complete error catalog with triggers and exact output
-- **`references/docs/config-schema.md`** — Full configuration schema that this skill generates
-- **`references/docs/terminal-style.md`** — Terminal output style contract
+Existing or legacy config, unrecognized language, empty repo, not a git repository: *Edge cases* in `references/review-contract.md`.

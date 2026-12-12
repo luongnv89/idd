@@ -18,6 +18,9 @@ TEXT_EXTS = {".md", ".txt", ".yml", ".yaml", ".json", ".toml"}
 # skills/ install surface, not the unbundled src/ authoring tree.
 SOURCE_SKILL_MD = "SKILL.source.md"
 OUTPUT_SKILL_MD = "SKILL.md"
+# A skill's human README lives under docs/ in its source folder. The emitted
+# skill folder is what gets installed and loaded, so docs/ is never copied.
+HUMAN_DOCS_DIR = "docs"
 
 # Reference patterns. URL-aware: matches inside http(s):// URLs are excluded
 # at the rewriting stage by URL-prefix detection.

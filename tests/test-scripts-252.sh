@@ -940,7 +940,7 @@ done
 expect_grep "AC5: the security scan keeps its Primary Pattern fallback" \
   "Primary Pattern" "$SKILLS/issue-resolver/references/docs/pre-commit-security.md"
 expect_grep "AC5: the resolver keeps a gh issue view fallback" \
-  "gh issue view" "$SKILLS/issue-resolver/SKILL.md"
+  "gh issue view" "$SKILLS/issue-resolver/references/steps/step-0-preflight.md"
 # The issue-pr-review fallback must preserve the waiter's merge-safety contract,
 # not merely mention a generic status poll.
 PR_CI_FALLBACK="$SKILLS/issue-pr-review/references/prepass-tests-ci-mechanics.md"
@@ -962,7 +962,7 @@ expect_grep "AC5: auto-pilot keeps the manual statusCheckRollup poll" \
 
 # A block must never be swallowed by the degrade path — every security-scan call
 # site has to say so explicitly, or an agent will read exit 1 as "fall back".
-for f in "$SKILLS/issue-resolver/SKILL.md" "$SKILLS/issue-pr-review/SKILL.md"; do
+for f in "$SKILLS/issue-resolver/references/steps/step-5-deliver.md" "$SKILLS/issue-pr-review/references/steps/step-2-prepass.md"; do
   if grep -qi "exit 1 is\|Exit 1 is" "$f"; then
     pass "AC1: $(basename "$(dirname "$f")") states that exit 1 blocks rather than degrades"
   else
@@ -1784,7 +1784,7 @@ while IFS='|' read -r verdict label; do
 done < "$TMP/injection-report"
 
 # And the derivation sites must actually use the safe form.
-if grep -q -- "--from-issue" "$SKILLS/issue-resolver/SKILL.md"; then
+if grep -q -- "--from-issue" "$SKILLS/issue-resolver/references/steps/step-0-preflight.md"; then
   pass "AC4: the resolver derives the branch with --from-issue"
 else
   fail "AC4: the resolver does not use --from-issue (title would reach a shell)"
@@ -1843,7 +1843,7 @@ fi
 # possibly from another skill, since the cache is repo-wide — is served the
 # pre-write body.
 for f in "$REPO_ROOT/src/skills/issue-creator/references/modes.md" \
-         "$REPO_ROOT/src/skills/issue-resolver/SKILL.source.md"; do
+         "$REPO_ROOT/src/skills/issue-resolver/references/steps/step-0-preflight.md"; do
   edits="$(grep -c "gh issue edit" "$f" || true)"
   invalidates="$(grep -c -- "--invalidate" "$f" || true)"
   if [ "$edits" -gt 0 ] && [ "$invalidates" -ge "$edits" ]; then

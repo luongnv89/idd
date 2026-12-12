@@ -1065,36 +1065,36 @@ expect_grep() {
 expect_grep "AC1: issue-creator calls gi-dup-score from its own orchestrator" \
   "references/scripts/gi-dup-score.py" "$SKILLS/issue-creator/SKILL.md"
 expect_grep "AC1: issue-creator creates the ignored scorer cache on first run" \
-  "mkdir -p .idd/cache" "$SKILLS/issue-creator/SKILL.md"
+  "mkdir -p .idd/cache" "$SKILLS/issue-creator/references/duplicate-check.md"
 expect_grep "AC1: issue-creator refuses a planted cache symlink" \
-  ".idd/cache is a symlink" "$SKILLS/issue-creator/SKILL.md"
+  ".idd/cache is a symlink" "$SKILLS/issue-creator/references/duplicate-check.md"
 expect_grep "AC1: issue-creator creates a unique exclusive scorer request" \
-  'mktemp .idd/cache/dup-request.XXXXXX' "$SKILLS/issue-creator/SKILL.md"
+  'mktemp .idd/cache/dup-request.XXXXXX' "$SKILLS/issue-creator/references/duplicate-check.md"
 expect_grep "AC1: unique scorer request is owner-only" \
-  'chmod 600 "$dup_request"' "$SKILLS/issue-creator/SKILL.md"
+  'chmod 600 "$dup_request"' "$SKILLS/issue-creator/references/duplicate-check.md"
 expect_grep "AC1: issue-creator sends the unique scorer request on stdin" \
-  '< "$dup_request"' "$SKILLS/issue-creator/SKILL.md"
+  '< "$dup_request"' "$SKILLS/issue-creator/references/duplicate-check.md"
 if grep -q -- '< .idd/cache/dup-request.json' "$SKILLS/issue-creator/SKILL.md"; then
   fail "AC1: issue-creator still uses a shared dup-request.json path"
 else
   pass "AC1: issue-creator no longer uses a shared dup-request.json path"
 fi
 expect_grep "AC1: scorer request cleanup is armed before invocation" \
-  "trap cleanup_dup_request EXIT" "$SKILLS/issue-creator/SKILL.md"
+  "trap cleanup_dup_request EXIT" "$SKILLS/issue-creator/references/duplicate-check.md"
 expect_grep "AC1: HUP preserves cancellation status" \
-  "trap 'exit 129' HUP" "$SKILLS/issue-creator/SKILL.md"
+  "trap 'exit 129' HUP" "$SKILLS/issue-creator/references/duplicate-check.md"
 expect_grep "AC1: INT preserves cancellation status" \
-  "trap 'exit 130' INT" "$SKILLS/issue-creator/SKILL.md"
+  "trap 'exit 130' INT" "$SKILLS/issue-creator/references/duplicate-check.md"
 expect_grep "AC1: TERM preserves cancellation status" \
-  "trap 'exit 143' TERM" "$SKILLS/issue-creator/SKILL.md"
+  "trap 'exit 143' TERM" "$SKILLS/issue-creator/references/duplicate-check.md"
 expect_grep "AC1: scorer request is removed after the invocation" \
-  "cleanup_dup_request" "$SKILLS/issue-creator/SKILL.md"
+  "cleanup_dup_request" "$SKILLS/issue-creator/references/duplicate-check.md"
 expect_grep "AC1: fallback validates the resolved backlog limit" \
-  "duplicate_detection.backlog_limit must be a positive integer" "$SKILLS/issue-creator/SKILL.md"
+  "duplicate_detection.backlog_limit must be a positive integer" "$SKILLS/issue-creator/references/duplicate-check.md"
 expect_grep "AC1: fallback probes one beyond the configured backlog limit" \
-  'probe_limit=$((backlog_limit + 1))' "$SKILLS/issue-creator/SKILL.md"
+  'probe_limit=$((backlog_limit + 1))' "$SKILLS/issue-creator/references/duplicate-check.md"
 expect_grep "AC1: fallback passes the validated configured limit to gh" \
-  'gh issue list --state open --json number,title,body,labels --limit \"$probe_limit\"' "$SKILLS/issue-creator/SKILL.md"
+  'gh issue list --state open --json number,title,body,labels --limit \"$probe_limit\"' "$SKILLS/issue-creator/references/duplicate-check.md"
 if grep -q -- 'gh issue list --state open --json number,title,body,labels --limit 100' "$SKILLS/issue-creator/SKILL.md"; then
   fail "AC1: issue-creator fallback still hardcodes backlog limit 100"
 else
@@ -1219,13 +1219,13 @@ backlog_limit=7; case "$backlog_limit" in ''|*[!0-9]*|0) fail "AC1: valid non-de
 probe_limit=$((backlog_limit + 1)); GH_ARGS="$TMP/gh-args" PATH="$MOCK:$PATH" gh issue list --state open --json number,title,body,labels --limit "$probe_limit" >/dev/null
 [ "$(tail -1 "$TMP/gh-args")" = 8 ] && pass "AC1: non-default backlog limit 7 fetches an 8-record truncation probe" || fail "AC1: fallback ignored non-default backlog limit"
 expect_grep "AC1: an empty medium band skips the judgement agent" \
-  'empty `medium_band` skips the agent' "$SKILLS/issue-creator/SKILL.md"
+  'empty `medium_band` skips the agent' "$SKILLS/issue-creator/references/duplicate-check.md"
 expect_grep "AC1: duplicate-detector is medium-band judgement only" \
   "No deterministic rescoring" "$SKILLS/issue-creator/references/agents/duplicate-detector.md"
 expect_grep "AC1: medium issue bodies are deduplicated and bounded" \
-  'deduplicated `medium_issue_context`' "$SKILLS/issue-creator/SKILL.md"
+  'deduplicated `medium_issue_context`' "$SKILLS/issue-creator/references/duplicate-check.md"
 expect_grep "AC1: deferred medium candidates remain visible warnings" \
-  'retained as possible-duplicate warnings without an LLM verdict' "$SKILLS/issue-creator/SKILL.md"
+  'retained as possible-duplicate warnings without an LLM verdict' "$SKILLS/issue-creator/references/medium-judgement.md"
 expect_grep "AC1: duplicate-detector resolves deduplicated issue context" \
   'reference `issue_context` by `match_number`' "$SKILLS/issue-creator/references/agents/duplicate-detector.md"
 expect_grep "AC1: duplicate-detector uses a tri-state decision" \
@@ -1233,14 +1233,16 @@ expect_grep "AC1: duplicate-detector uses a tri-state decision" \
 expect_grep "AC1: truncated context is explicit ambiguity" \
   'truncated body may hide the deciding context' "$SKILLS/issue-creator/references/agents/duplicate-detector.md"
 expect_grep "AC1: malformed or failed judgement remains a warning" \
-  'missing, duplicate, malformed, incomplete, unknown-decision, wrong-identity, or failed-agent verdict' "$SKILLS/issue-creator/SKILL.md"
+  'missing, duplicate, malformed, incomplete, unknown-decision, wrong-identity, or failed-agent verdict' "$SKILLS/issue-creator/references/medium-judgement.md"
+expect_grep "AC1: the body sends a non-empty medium band to the judgement reference" \
+  'apply `references/medium-judgement.md`' "$SKILLS/issue-creator/references/duplicate-check.md"
 expect_grep "AC1: batch malformed or failed judgement remains a warning" \
   'failed agent/chunk or a missing, duplicate, malformed, incomplete, unknown-decision, or wrong-identity verdict' "$SKILLS/issue-creator/references/modes.md"
 
 # Executable consumer contract: only one complete, identity-matched rejection may
 # remove a medium warning. Ambiguous/truncated evidence and every malformed,
 # missing, duplicate, or failed-agent path retain the deterministic candidate.
-python3 - "$SRC/skills/issue-creator/SKILL.source.md" "$SRC/shared/agents/duplicate-detector.md" <<'PY'
+python3 - "$SRC/skills/issue-creator/references/medium-judgement.md" "$SRC/shared/agents/duplicate-detector.md" <<'PY'
 import pathlib, sys
 skill = pathlib.Path(sys.argv[1]).read_text()
 agent = pathlib.Path(sys.argv[2]).read_text()
@@ -1339,9 +1341,11 @@ expect_grep "AC5: the prose procedure still carries the priority buckets" \
 expect_grep "#704: the prose procedure carries the important/urgent quadrant rules" \
   "Step 7b — Important/Urgent Quadrant" "$SKILLS/issue-triage/references/detection.md"
 expect_grep "AC5: init-idd keeps the language detection table" \
-  "### Language Detection" "$SKILLS/init-idd/SKILL.md"
+  "## Language Detection" "$SKILLS/init-idd/references/detection-tables.md"
 expect_grep "AC5: init-idd keeps the test-runner detection table" \
-  "### Test Runner Detection" "$SKILLS/init-idd/SKILL.md"
+  "## Test Runner Detection" "$SKILLS/init-idd/references/detection-tables.md"
+expect_grep "AC5: init-idd reads the tables only for an unresolved field or an inline detect" \
+  "references/detection-tables.md" "$SKILLS/init-idd/SKILL.md"
 expect_grep "AC4: the model-suggestion doc is marked refresh/debug-only reading" \
   "refresh- and debug-only reading" "$SKILLS/issue-creator/references/model-suggestion.md"
 expect_grep "AC4: the model-suggestion doc keeps the by-hand lifecycle" \
@@ -1349,7 +1353,7 @@ expect_grep "AC4: the model-suggestion doc keeps the by-hand lifecycle" \
 
 # Exit 3 must never be swallowed by a degrade path, and exit 4 must be named.
 for entry in \
-  "issue-triage|SKILL.md" \
+  "issue-triage|references/order-and-priority.md" \
   "init-idd|SKILL.md" \
 ; do
   skill="${entry%%|*}"; f="$SKILLS/$skill/${entry##*|}"
@@ -1369,9 +1373,9 @@ expect_grep "AC5: auto-pilot classifies exit 3 and exit 4 at its call site" \
 # issue-creator's only wave-3 call site is gi-model-cache, whose exit-3 stop is
 # stated in the call-site prose rather than in the shared exit-code table.
 expect_grep "AC4: issue-creator's gi-model-cache call site stops on exit 3" \
-  "stop and print the validation error" "$SKILLS/issue-creator/SKILL.md"
+  "stop and print the validation error" "$SKILLS/issue-creator/references/model-cache.md"
 expect_grep "AC4: issue-creator classifies gi-model-cache exit 4" \
-  "exit 4" "$SKILLS/issue-creator/SKILL.md"
+  "Exit 4" "$SKILLS/issue-creator/references/model-cache.md"
 
 # An agent prompt renders its references as absolute URLs, so it must NOT carry
 # a skill-relative script path (issue #245).

@@ -204,14 +204,17 @@ copies="$(grep -rlE 'first matching row|\|[[:space:]]*[1-6][[:space:]]*\|[^|]*(i
   "$ROOT/src/skills" "$ROOT/src/internal-skills" "$ROOT/src/shared/agents" "$ROOT/src/shared/references" "$ROOT/docs"/*.md 2>/dev/null || true)"
 [ -z "$copies" ] && pass "T4.16 no skill text restates the routing table" || fail "T4.16 routing-table copy in: $copies"
 
-has "$AP/SKILL.source.md" '**Route labels:** add `{prefix}needs-human`, `{prefix}needs-info` and `{prefix}duplicate`' \
+has "$AP/references/configuration.md" '**Route labels:** add `{prefix}needs-human`, `{prefix}needs-info` and `{prefix}duplicate`' \
   "T4.17 auto-pilot appends the restrictive route labels to skip_labels"
-has "$AP/SKILL.source.md" '`{prefix}agent-ready` grants nothing and is never read' "T4.18 auto-pilot never reads agent-ready"
+has "$AP/references/configuration.md" '`{prefix}agent-ready` grants nothing and is never read' "T4.18 auto-pilot never reads agent-ready"
 has "$AP/references/configuration.md" '`{prefix}agent-ready` is not an allow-list and grants nothing' \
   "T4.19 auto-pilot's rationale: agent-ready is not an allow-list"
-has "$RS/SKILL.source.md" 'on the `route:needs-human` label (`triage.route.label_prefix` + `needs-human`, default prefix `route:`)' \
+# The skill is split across its SKILL body and per-step references; assert on
+# the package in reading order (tests/lib/flat.bash).
+. "$(cd "$(dirname "$0")" && pwd)/lib/flat.bash"
+has "$(skill_flat "$RS")" 'on the `route:needs-human` label (`triage.route.label_prefix` + `needs-human`, default prefix `route:`)' \
   "T4.20 the resolver guard names the label inline with its default"
-has "$RS/SKILL.source.md" '`route_needs_human`' "T4.21 the resolver guard's skip reason"
+has "$(skill_flat "$RS")" '`route_needs_human`' "T4.21 the resolver guard's skip reason"
 has "$RS/references/error-messages.md" 'skipped_reason: route_needs_human`. <!-- auto:no -->' \
   "T4.22 the resolver guard takes No in auto"
 has "$RS/references/error-messages.md" 'a human removes it to re-route' "T4.23 the resolver guard says a human clears the label"

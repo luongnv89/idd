@@ -28,7 +28,10 @@ SELECTION="$PRACTICES/practice-packs.md"
 STEP2="$SRC/references/steps/step-2-plan.md"
 STEP3="$SRC/references/steps/step-3-implement.md"
 STEP4="$SRC/references/steps/step-4-qa.md"
-SKILL="$SRC/SKILL.source.md"
+# The skill is split across its SKILL body and per-step references; assert on
+# the package in reading order (tests/lib/flat.bash).
+. "$(cd "$(dirname "$0")" && pwd)/lib/flat.bash"
+SKILL="$(skill_flat "$SRC")"
 INDEX="$SRC/references/skill-index.md"
 TEMPLATES="$SRC/references/report-templates.md"
 IMPL="$ROOT/src/shared/agents/implementer.md"

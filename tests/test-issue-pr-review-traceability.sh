@@ -26,7 +26,10 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SKILL="$REPO_ROOT/src/skills/issue-pr-review/SKILL.source.md"
+# The skill is split across its SKILL body and per-step references; assert on
+# the package in reading order (tests/lib/flat.bash).
+. "$(cd "$(dirname "$0")" && pwd)/lib/flat.bash"
+SKILL="$(skill_flat "$(dirname "$REPO_ROOT/src/skills/issue-pr-review/SKILL.source.md")")"
 # The detailed AC + traceability spec language (per-criterion statuses, the
 # Decision Record labels, the `traceability: partial` verdict, the
 # `git log --grep` commit check) was extracted from SKILL.source.md into

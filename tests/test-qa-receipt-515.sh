@@ -341,7 +341,8 @@ for pair in "src:$SRC_PR_PKG" "built:$BUILT_PR_PKG"; do
   tag="${pair%%:*}"
   pkg="${pair#*:}"
   skill="$pkg/SKILL.source.md"; [ -f "$skill" ] || skill="$pkg/SKILL.md"
-  trusted_row="$(grep -E '^\| `trusted` \| the marker parses' "$skill" | head -1 || true)"
+  # The QA handoff gate's table lives in the Step 1 gates file the body follows.
+  trusted_row="$(grep -hE '^\| `trusted` \| the marker parses' "$skill" "$pkg"/references/steps/*.md | head -1 || true)"
   if printf '%s' "$trusted_row" | grep -q 'revision receipt for that SHA verifies'; then
     pass "R12.1 ($tag): the trusted row itself requires a verified receipt"
   else

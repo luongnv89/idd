@@ -1000,11 +1000,14 @@ anchor_check_flat "$RS" rs-0j-resume-entry 'resume only when the record is the o
 anchor_check_flat "$RS" rs-0j-resume-entry '.--no-resume.:\*\* never resume. Run .--clear., then a fresh run' "S6c5 resolver: --no-resume"
 anchor_check_flat "$RS" rs-0j-resume-entry 'The auto default below never applies in a lane' "S6c6 resolver: a lane keeps its stricter rule"
 anchor_check_flat "$RV" rvm-progress-resume 'resume only when the record is the owner.s and idle.*age_s. is over 600.*Otherwise the record is ignored' "S6c7 reviewer: the owner-bound auto default"
-grep -qE '^\| `/issue-resolver <N> --no-resume` \|' "$RS/SKILL.md" && grep -qE '^\| `/issue-pr-review <N> --no-resume` \|' "$RV/SKILL.md"
+# The skill is split across its SKILL body and per-step references; assert on
+# the package in reading order (tests/lib/flat.bash).
+. "$(cd "$(dirname "$0")" && pwd)/lib/flat.bash"
+grep -qE '^\| `/issue-resolver <N> --no-resume` \|' "$(skill_flat "$RS")" && grep -qE '^\| `/issue-pr-review <N> --no-resume` \|' "$RV/SKILL.md"
 check "S6c8 both Invocation tables list --no-resume" "$?"
 anchor_check_flat "$RS" rs-0j-gates '.tests_state. \*\*is never restored\*\*' "S6d tests_state is never restored"
 anchor_check_flat "$RS" rs-0j-gates 'only when QA exited clean in this session' "S6e the marker and receipt only after a clean QA in this session"
-grep -qF '**only when QA exited clean** in this session' "$RS/SKILL.md"
+grep -qF '**only when QA exited clean** in this session' "$(skill_flat "$RS")"
 check "S6f resolver Step 5 keeps 'only when QA exited clean' and adds 'in this session'" "$?"
 for effect in 'issue_edit' 'issue_comment' 'label_edit' '`push`' '`pr_create`' 'run_log'; do
   anchor_check "$RS" rs-0j-reconcile "$effect" "S6g resolver reconciles $effect"
@@ -1025,7 +1028,7 @@ anchor_check_flat "$RS" rs-0j-restore 'Resuming issue #\{N\} from step \{k\}/5' 
 anchor_check_flat "$RV" rvm-progress-resume 'Resuming PR #\{N\} from step \{k\}/7' "S6q AC2: the reviewer prints what it restored"
 anchor_check_flat "$RS" rs-0j-cleanup 'every terminal outcome' "S6r AC5: the resolver clears at every terminal outcome"
 anchor_check_flat "$RV" rvm-progress-cleanup 'every Result' "S6s AC5: the reviewer clears at every Result"
-grep -qE '^\| `/issue-resolver <N> --resume` \|' "$RS/SKILL.md"; check "S6t resolver Invocation lists --resume" "$?"
+grep -qE '^\| `/issue-resolver <N> --resume` \|' "$(skill_flat "$RS")"; check "S6t resolver Invocation lists --resume" "$?"
 grep -qE '^\| `/issue-pr-review <N> --resume` \|' "$RV/SKILL.md"; check "S6u reviewer Invocation lists --resume" "$?"
 for pair in "$RS/SKILL.md:references/steps/step-0j-progress-record.md" "$RS/SKILL.md:references/steps/step-0j-resume.md" \
             "$RS/SKILL.md:references/scripts/gi-progress.py" \
@@ -1057,7 +1060,7 @@ for a in rs-0j-validate rs-0j-restore rs-0j-resume-table rs-0j-coverage rs-0j-se
   check "S6z2 $a lives in step-0j-resume.md only" "$?"
 done
 grep -qF 'references/steps/step-0j-resume.md' "$RS0J_RUN"; check "S6z3 the every-run 0j file points a resuming run at step-0j-resume.md" "$?"
-! grep -E 'step-0j-resume\.md' "$RS/SKILL.md" | grep -qiE 'step-0j-resume\.md[^.]*read it now|read `?references/steps/step-0j-resume\.md`? (now|first)'
+! grep -E 'step-0j-resume\.md' "$(skill_flat "$RS")" | grep -qiE 'step-0j-resume\.md[^.]*read it now|read `?references/steps/step-0j-resume\.md`? (now|first)'
 check "S6z4 SKILL.md never tells a fresh run to read step-0j-resume.md" "$?"
 [ "$(wc -c < "$RS0J_RUN")" -lt 8192 ]; check "S6z5 the every-run 0j file stays under 8 KB" "$?"
 

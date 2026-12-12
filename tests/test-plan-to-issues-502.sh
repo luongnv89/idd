@@ -29,6 +29,8 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="$ROOT/src/skills/plan-to-issues"
 SKILL="$SRC/SKILL.source.md"
+# The per-phase procedure lives in references/workflow.md, which the body
+# follows one phase at a time.
 SCRIPT="$ROOT/src/shared/scripts/gi-plan-map.py"
 FIXTURE="$ROOT/tests/fixtures/plan-map/input.json"
 PASS=0
@@ -74,7 +76,7 @@ flows "$SKILL" 'ec=\$\?; date \+%s >&2; exit "\$ec"' "AC2: run clock chained ont
 has   "$SKILL" '^## Closing Summary$' "AC2: Closing Summary section"
 has   "$SKILL" 'references/run-stats\.md' "AC2: run-stats footer cited"
 has   "$SRC/references/reporting.md" '^## Review contract$' "AC2: review contract defined"
-flows "$SKILL" 'gi-plan-map unavailable|degrades to rendering' "AC2: renderer has a prose fallback"
+flows "$SRC/references/workflow.md" 'gi-plan-map unavailable|degrades to rendering' "AC2: renderer has a prose fallback"
 has   "$SRC/references/error-messages.md" 'Plugin:  claude plugin marketplace add luongnv89/idd' "AC2: missing-skill block carries the plugin path"
 
 # ── AC3: shared-script contract ──────────────────────────────────────────────
@@ -153,7 +155,7 @@ if [ -z "$windowed" ]; then
 else
   fail "R2: windowed gh issue list lookup: ${windowed//$ROOT\//}"
 fi
-for f in references/epic-identity.md references/issue-creator-bridge.md references/phase-contracts.md SKILL.source.md; do
+for f in references/epic-identity.md references/issue-creator-bridge.md references/phase-contracts.md references/workflow.md; do
   has "$ROOT/src/skills/plan-to-issues/$f" 'gh api --paginate "?repos/[^"]*/issues\?state=all' \
     "R2: $f pages through every issue"
 done
@@ -202,7 +204,7 @@ if cmp -s "$BUILT/references/scripts/gi-plan-map.py" "$SCRIPT"; then
 else
   fail "AC5: skills/plan-to-issues lacks an identical gi-plan-map.py — run ./scripts/build.sh"
 fi
-has "$BUILT/SKILL.md" 'python3 references/scripts/gi-plan-map\.py' "AC5: built prose invokes the bundled renderer"
+has "$BUILT/references/workflow.md" 'python3 references/scripts/gi-plan-map\.py' "AC5: built prose invokes the bundled renderer"
 has "$ROOT/src/plugin/README.md" 'plan-to-issues' "AC5: plugin README lists the skill"
 has "$ROOT/landing.html" '/plan-to-issues' "AC5: landing page lists the command"
 has "$ROOT/docs.html" 'id="plan-to-issues"' "AC5: docs page has a section"

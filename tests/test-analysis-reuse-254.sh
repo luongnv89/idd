@@ -95,14 +95,17 @@ check_block_lacks() {
 echo "◆ Analysis Reuse Gate Contract Tests (issue #254)"
 echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
 
-SRC_SKILL="$REPO_ROOT/src/skills/issue-resolver/SKILL.source.md"
+# The skill is split across its SKILL body and per-step references; assert on
+# the package in reading order (tests/lib/flat.bash).
+. "$(cd "$(dirname "$0")" && pwd)/lib/flat.bash"
+SRC_SKILL="$(skill_flat "$(dirname "$REPO_ROOT/src/skills/issue-resolver/SKILL.source.md")")"
 . "$(cd "$(dirname "$0")" && pwd)/lib/spec.bash"  # spec_concat — split reference specs read as one file (#323)
 SRC_STEPS="$(spec_concat "$REPO_ROOT/src/skills/issue-resolver/references/pipeline-steps.md")"
 SRC_TEMPLATES="$REPO_ROOT/src/skills/issue-resolver/references/report-templates.md"
 SRC_RESEARCHER="$REPO_ROOT/src/shared/agents/codebase-researcher.md"
 SRC_METHODOLOGY="$REPO_ROOT/docs/idd-methodology.md"
 
-BUILT_SKILL="$REPO_ROOT/skills/issue-resolver/SKILL.md"
+BUILT_SKILL="$(skill_flat "$(dirname "$REPO_ROOT/skills/issue-resolver/SKILL.md")")"
 BUILT_STEPS="$(spec_concat "$REPO_ROOT/skills/issue-resolver/references/pipeline-steps.md")"
 BUILT_TEMPLATES="$REPO_ROOT/skills/issue-resolver/references/report-templates.md"
 BUILT_RESEARCHER="$REPO_ROOT/skills/issue-resolver/references/agents/codebase-researcher.md"

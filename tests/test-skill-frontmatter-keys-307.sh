@@ -15,8 +15,13 @@
 # test keeps that true: it is the thing that would notice if a new top-level key
 # appeared, or if the standard's allowed set changed again.
 #
-# ALLOWED_KEYS below mirrors ALLOWED_PROPERTIES in skill-creator's
-# scripts/quick_validate.py. The check is reimplemented here rather than
+# ALLOWED_KEYS below is the top-level set skill-creator's
+# scripts/quick_validate.py accepts without a warning: name, description,
+# license and metadata. The validator still tolerates a legacy top-level
+# compatibility, effort, dependencies or allowed-tools and warns on each; the
+# Claude plugin directory refuses keys outside its allow-list from community
+# plugins, so those values live under metadata here.
+# The check is reimplemented here rather than
 # shelled out to, because that validator ships in a marketplace plugin that CI
 # does not install — a test that silently skips is worse than no test.
 #
@@ -36,8 +41,8 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PASS=0
 FAIL=0
 
-# Mirrors ALLOWED_PROPERTIES in skill-creator's quick_validate.py.
-ALLOWED_KEYS="allowed-tools compatibility description license metadata name"
+# The warning-free top-level set of skill-creator's quick_validate.py.
+ALLOWED_KEYS="description license metadata name"
 
 # The harness reasoning-effort vocabulary. Values are per-skill; this pins the
 # spelling, not the choice.

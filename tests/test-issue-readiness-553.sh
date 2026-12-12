@@ -30,7 +30,10 @@ METHOD="$ROOT/docs/idd-methodology.md"
 RS="$ROOT/src/skills/issue-resolver"
 AP="$ROOT/src/skills/auto-pilot"
 TR="$ROOT/src/skills/issue-triage"
-PR="$ROOT/src/skills/issue-pr-review/SKILL.source.md"
+# The skill is split across its SKILL body and per-step references; assert on
+# the package in reading order (tests/lib/flat.bash).
+. "$(cd "$(dirname "$0")" && pwd)/lib/flat.bash"
+PR="$(skill_flat "$(dirname "$ROOT/src/skills/issue-pr-review/SKILL.source.md")")"
 WORKFLOW="$ROOT/.github/workflows/dist-check.yml"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -199,7 +202,7 @@ n="$(grep -c '^## Issue Readiness$' "$METHOD")"
 has "$METHOD" 'skipped_reason: needs_clarification' "T4.2 the rule names the skip reason"
 has "$METHOD" 'ends `PARTIAL`, and the merge floor stays unmet' "T4.3 the rule caps the run and holds the merge"
 has "$ROOT/scripts/build/common.py" '"Issue Readiness"' "T4.4 the section is an optional digest section"
-for f in "$RS/SKILL.source.md" "$AP/references/phases/phase-1-triage-pick.md" \
+for f in "$(skill_flat "$RS")" "$AP/references/phases/phase-1-triage-pick.md" \
          "$AP/references/explicit-list-mode.md" "$TR/SKILL.source.md"; do
   grep -qF '*Issue Readiness*' "$f" && grep -qF 'shared/scripts/gi-ready.py' "$f" \
     && pass "T4.5 ${f#"$ROOT"/} points to the rule and runs the script" \
@@ -207,8 +210,8 @@ for f in "$RS/SKILL.source.md" "$AP/references/phases/phase-1-triage-pick.md" \
 done
 has "$RS/references/error-messages.md" 'skipped_reason: needs_clarification`. <!-- auto:no -->' \
   "T4.6 the resolver's readiness gate takes No in auto"
-has "$RS/SKILL.source.md" 'ends with `(needs review)`' "T4.7 0d marks the criteria it writes"
-has "$RS/SKILL.source.md" 'or any criterion 0d writes, prints `×`' \
+has "$(skill_flat "$RS")" 'ends with `(needs review)`' "T4.7 0d marks the criteria it writes"
+has "$(skill_flat "$RS")" 'or any criterion 0d writes, prints `×`' \
   "T4.15 a criterion 0d writes fails Criteria confirmed, so the run never ends PASS"
 has "$METHOD" 'or with criteria the resolver wrote, ends `PARTIAL`' \
   "T4.16 the rule caps a run whose criteria the resolver wrote"

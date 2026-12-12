@@ -152,6 +152,22 @@ degraded scan, and a failed validation. Case:
 [`cases/init-idd/python-generate`](cases/init-idd/python-generate/) (a fresh
 generate).
 
+## plan-to-issues
+
+Graded on the *Closing Summary*, alongside backlog correctness.
+
+| Criterion | Observable check |
+|---|---|
+| Result is findable | The first row states `DONE`, `PARTIAL`, `BLOCKED` or `PREVIEW` and the main finding or stop reason without reading the phase reports. |
+| Facts and assumptions are separate | `Evidence` names only what was verified by re-reading (the epic's marker and sentinels, the children count, the `sub_issues` length, the renderer's exit); degrades, dropped labels and `(needs review)` fields appear under `Uncertainty`, never as passes. |
+| Claims are traceable | Every filed issue maps to a task id and the epic URL is printed; each dropped label, failed task and unknown dependency is named by id. |
+| Next decision is clear | `Decision` names the confirm a person still owes or says `No approval needed.`; `Next action` gives one command: the resume handle, the fix command, or `/issue-triage`. |
+
+Scenarios: a plan-file run, a conversation run with the draft gate, a `--dry-run`
+preview, a re-run that files only the remainder, and a preflight stop. Cases:
+[`cases/plan-to-issues/file-path`](cases/plan-to-issues/file-path/),
+[`cases/plan-to-issues/sync`](cases/plan-to-issues/sync/).
+
 ## idd-doctor
 
 Graded on the doctor report. The doctor is read-only and posts no comment, so
