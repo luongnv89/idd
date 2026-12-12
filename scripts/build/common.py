@@ -240,7 +240,7 @@ _CONFIG_EXCERPT_NOTICE = (
 # keeping the size accounting executable instead of burying it in comments.
 DOC_DIGEST_EXPECTED_BYTES: dict[str, tuple[int, int]] = {
     # document: (authored document, emitted runtime digest)
-    "platform-github.md": (6594, 6198),
+    "platform-github.md": (6590, 6185),
     "pre-commit-security.md": (29454, 20896),
 }
 

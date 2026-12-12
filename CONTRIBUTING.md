@@ -179,7 +179,7 @@ Fill in the PR template, link the issue (`Closes #N`), get tests passing and doc
 
 Authored work is SKILL.md, references, templates, and the stdlib helpers under `src/shared/scripts/` (`src/shared/scripts/gi-config.py:3`):
 
-- **`gh` CLI calls** — data-reading calls carry `--json` with explicit fields (`docs/platform-github.md`, driver rule 1; checked by T7 in `tests/test-agent-text-rules.sh`)
+- **`gh` CLI calls** — data-reading calls carry `--json` with explicit fields, and their JSON is read from stdout only, never merged with stderr (`docs/platform-github.md`, driver rule 1; checked by T7 and T9 in `tests/test-agent-text-rules.sh`)
 - **Terminal output** — follow the symbol vocabulary and formatting rules in `DESIGN.md`
 - **Error messages** — follow `docs/terminal-style.md` → *Error Format* (checked by T8)
 - **Skills are isolated** — no cross-skill imports or shared state

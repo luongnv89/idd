@@ -1,14 +1,14 @@
 <!-- Generated from /docs/platform-github.md. Do not edit. Edit source and run ./scripts/build.sh. -->
 # Platform Driver: GitHub
 
-IDD skills reach the issue tracker through a **platform driver** — the workflow's operations mapped to one tool's commands. This is the **GitHub driver**, implemented with the [GitHub CLI](https://cli.github.com) (`gh`) and the only one implemented; `.idd.yml` selects it with `platform: github`. Skills inline these commands at the step where they run; this catalog is the contract they must match — when a command here changes, the skills follow.
+IDD skills reach the issue tracker through this **GitHub driver**, built on the [GitHub CLI](https://cli.github.com) (`gh`) and the only platform driver implemented; `.idd.yml` selects it with `platform: github`. Skills inline these commands; this catalog is their contract.
 
 > **Runtime digest (generated).** This is the normative subset of [platform-github.md](https://github.com/luongnv89/idd/blob/main/docs/platform-github.md) that skills read at run time. The sections a skill run never acts on live in the full document.
 
 ## Driver rules
 
-1. **Data retrieval always uses `--json` with explicit field selection** — `gh issue|pr|repo|run|label|release view|list` and `gh pr checks`, error hints included. Never parse `gh` text output — it is unstable across versions and locales. Exempt: write verbs, `gh api … --jq`, `gh pr diff`, `gh run view --log-failed`. The field lists below are supersets; a skill selects only what it needs.
-2. **Mutations are verified by re-reading.** After an edit/create, confirm with the corresponding read rather than trusting the exit code.
+1. **Data retrieval always uses `--json` with explicit field selection** — `gh issue|pr|repo|run|label|release view|list` and `gh pr checks`, error hints included. Never parse `gh` text output: it varies by version and locale. Exempt: write verbs, `gh api … --jq`, `gh pr diff`, `gh run view --log-failed`. Field lists below are supersets; a skill selects only what it needs. Read JSON from stdout only, as stderr carries notices (`gh pr view`'s `hint:` block): never merge the streams (`2>&1`, `&>`, `|&`); if the shell tool does, set `err="$(mktemp)"`, add `2>"$err"` and read it only on a non-zero exit.
+2. **Mutations are verified by re-reading.** Confirm an edit/create with the matching read, never the exit code alone.
 3. **Auth failures produce rich errors.** When `gh` is missing or unauthenticated: state what failed, then `To fix:  gh auth login`, then the docs link.
 4. **Check the rate budget before batch loops** (triage, auto-pilot): `gh api rate_limit --jq '{remaining: .rate.remaining, reset: .rate.reset}'` — one call, both fields; `reset` is what an unattended loop pauses until.
 5. **Retry only transient failures, on bounded exponential backoff.** Recoverable: 5xx, connection reset or timeout, a *secondary* rate-limit 403 (honour `Retry-After`). Not recoverable: 401, 404, *primary* rate-limit exhaustion — rule 4's pause path, never backoff. `gi-ratelimit.py --backoff` computes the schedule; the loop lives with the caller.
@@ -67,4 +67,4 @@ REST, not `--json`: whether a merge made by hand carries the PR body (`PR_BODY`)
 
 ### Raw API (escape hatch)
 
-For operations with no first-class `gh` subcommand — uploading issue assets, say — use `gh api` directly and note the endpoint inline (`gh api repos/{owner}/{repo}/contents/.github/issue-assets/{filename} ...`). Prefer a catalog operation when one exists.
+With no first-class `gh` subcommand (uploading issue assets, say), call `gh api` and note the endpoint inline (`gh api repos/{owner}/{repo}/contents/.github/issue-assets/{filename} ...`); prefer a catalog operation when one exists.

@@ -177,7 +177,7 @@ A reference file that more than one skill needs unchanged has one authored sourc
 ## Conventions
 
 ### GitHub CLI
-- Data-reading `gh` calls carry `--json` with explicit fields: forms and exceptions in `docs/platform-github.md` (driver rule 1), checked by `tests/test-agent-text-rules.sh` (T7)
+- Data-reading `gh` calls carry `--json` with explicit fields, and their JSON is read from stdout only, never merged with stderr: forms and exceptions in `docs/platform-github.md` (driver rule 1), checked by `tests/test-agent-text-rules.sh` (T7, T9)
 
 ### Terminal Output
 - Follow DESIGN.md symbol vocabulary: `✓ ✗ ● ◆ ⚡ ⚠ ○`

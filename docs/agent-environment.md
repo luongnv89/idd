@@ -56,8 +56,9 @@ and its final `Result:` / `Failed:` counter are authoritative.
   under a topical subdirectory (`docs/decisions/`, `docs/experiments/`,
   `docs/release-notes/`). If a skill reads it at runtime, it is a runtime doc.
 - **gh --json rule.** Data-reading `gh` calls carry `--json` with explicit
-  fields; forms and exceptions: `docs/platform-github.md`, driver rule 1
-  (checked by T7 in `tests/test-agent-text-rules.sh`).
+  fields, and their JSON is read from stdout only, never merged with stderr;
+  forms and exceptions: `docs/platform-github.md`, driver rule 1 (checked by
+  T7 and T9 in `tests/test-agent-text-rules.sh`).
 - **Output symbols** (see `DESIGN.md`). Terminal output uses a fixed symbol
   vocabulary: `✓` success, `✗` failure/error, `●` in progress, `◆` section
   header, `⚡` action/recommendation, `⚠` warning, `○` info/neutral. Section
