@@ -64,7 +64,8 @@ src/
 │       ├── gi-ready.py            # Judge whether an issue is ready for an unattended resolve
 │       ├── gi-criteria.py         # Downgrade a criterion pass without re-runnable evidence
 │       ├── gi-route.py            # Route mode: closed-question answers → one route; asks: render, read the answer, record
-│       └── gi-plan.py             # Plan and claim comments: render, freshness, approval, claim owner
+│       ├── gi-plan.py             # Plan and claim comments: render, freshness, approval, claim owner
+│       └── gi-spinoff.py          # Discovered-in issues and issue splits: verdicts, conforming bodies, parent binding
 │   └── references/                # Shared references, copied verbatim into each citing skill (issue #560)
 │       ├── practice-packs.md      # Practice-pack selection (issue-resolver, issue-pr-review)
 │       ├── practice-*.md          # Eight per-domain practice checklists
@@ -72,6 +73,7 @@ src/
 │       ├── run-stats.md           # Run-cost footer contract
 │       ├── resume-cut-off.md      # Cut-off resume contract (issue-analysis, issue-triage, issue-creator, plan-to-issues)
 │       ├── stage-file.md          # Stage-file contract (issue-analysis, issue-triage, issue-creator, plan-to-issues)
+│       ├── discovered-issues.md   # Filing out-of-scope findings as Discovered-in issues (issue-resolver, issue-pr-review)
 │       └── self-improve.md        # Rules behind every skill's Self-Improve section
 │
 ├── skills/
@@ -147,7 +149,7 @@ When in doubt: if a skill source needs to read it at runtime, it is a runtime do
 
 ### Shared references placement rule
 
-- **Source** lives at `src/shared/references/<name>.md` — flat, lowercase-hyphen names, `.md` only. Today: `run-stats.md` and `self-improve.md` (every skill), `practice-packs.md` with the eight `practice-*.md` checklists and `static-checks.md` (issue-resolver, issue-pr-review), `resume-cut-off.md` (issue-analysis, issue-triage, issue-creator, plan-to-issues) and `stage-file.md` (issue-analysis, issue-triage, issue-creator, plan-to-issues).
+- **Source** lives at `src/shared/references/<name>.md` — flat, lowercase-hyphen names, `.md` only. Today: `run-stats.md` and `self-improve.md` (every skill), `practice-packs.md` with the eight `practice-*.md` checklists, `static-checks.md` and `discovered-issues.md` (issue-resolver, issue-pr-review), `resume-cut-off.md` (issue-analysis, issue-triage, issue-creator, plan-to-issues) and `stage-file.md` (issue-analysis, issue-triage, issue-creator, plan-to-issues).
 - **Discovery is the citation.** A skill gets the file when any of its authored files cites `references/<name>.md`; no other token exists. Add that path to the skill's *Bundled dependency precheck* list.
 
 ## Conventions

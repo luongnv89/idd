@@ -2,7 +2,7 @@
 
 **Issue-Driven Development (IDD)** — a tool-neutral contract for turning an issue tracker and git history into executable project memory.
 
-- **Spec version:** 1.3
+- **Spec version:** 1.4
 - **Marker version:** `v1`
 - **Status:** Stable
 
@@ -75,6 +75,7 @@ Blocked by #N
 
 - The two forms are synonymous. Matching is case-insensitive.
 - Multiple references on one line are allowed: `Depends on #12, #15`.
+- On a line with several markers, each marker owns the references up to the next marker. In `Depends on #7/#8; Discovered in #87`, only #7 and #8 gate the merge.
 - The marker may appear in any list or sentence shape (`- Depends on #12`, `Depends on: #12`, `This depends on #12`), anywhere in the body — typically under `## Metadata` or a `## Dependencies` section.
 - Cross-repo references (`org/repo#N`) are out of scope for v1 and MUST be ignored.
 
@@ -92,6 +93,20 @@ Part of #N
 - Semantics: **scope, not order**. `Part of #N` says this issue contributes to parent issue N's outcome; it does NOT imply merge order — use `Depends on #N` for that.
 - The parent (epic) is an ordinary conforming issue (§1) whose acceptance criteria describe the outcome of the whole effort. It SHOULD list its children as a markdown checklist (`- [ ] #12 — <title>`) so trackers with task-list references or native sub-issues track completion automatically.
 - The parent SHOULD close only when all of its children are closed.
+
+### 2.2 Provenance marker
+
+Work found while resolving or reviewing another issue is recorded with a fourth marker in the new issue's body:
+
+```
+Discovered in #N
+```
+
+- `N` is the issue or pull request where the finding was made.
+- Same matching rules as the dependency markers: case-insensitive, any list or sentence shape, anywhere in the body; cross-repo references are out of scope and MUST be ignored.
+- Semantics: **provenance, not order**. `Discovered in #N` says where the work was found. It does NOT block the issue, gate a merge or make issue N a parent — use `Depends on #N` or `Part of #N` for those — and tools MUST NOT read it as a dependency.
+- The new issue is an ordinary conforming issue (§1). The §1.2 boundary applies: what the finder saw in the code is its testimony and belongs in the Reporter Context blockquote, not in the Description or the acceptance criteria.
+- A tool that files such issues SHOULD file each finding once: before creating one it reads the issues that already carry the marker.
 
 ## 3. Naming Conventions
 
@@ -273,7 +288,7 @@ followed by who answered, the option's text and what the tool did. `content` is 
 
 This spec follows semantic versioning. Additive, backward-compatible clarifications bump the minor version; any change that invalidates a previously conforming artifact bumps the major version and the normalization marker (`v1` → `v2`). Issues normalized under an older major version remain valid instances of that version.
 
-Changes: **1.3** — added asks (§7): the `<!-- idd:ask v1 … -->` and `<!-- idd:ask-resolved v1 … -->` comment markers and the `/idd answer <n>` reply; optional at every level, so existing artifacts remain conforming. **1.2** — added the optional `## Constraints` section (§1.1); the marker stays `v1` and issues without it remain conforming. **1.1** — added the `Part of #N` hierarchy marker (§2.1). **1.0** — initial release.
+Changes: **1.4** — added the `Discovered in #N` provenance marker (§2.2); optional, so existing artifacts remain conforming. **1.3** — added asks (§7): the `<!-- idd:ask v1 … -->` and `<!-- idd:ask-resolved v1 … -->` comment markers and the `/idd answer <n>` reply; optional at every level, so existing artifacts remain conforming. **1.2** — added the optional `## Constraints` section (§1.1); the marker stays `v1` and issues without it remain conforming. **1.1** — added the `Part of #N` hierarchy marker (§2.1). **1.0** — initial release.
 
 ---
 

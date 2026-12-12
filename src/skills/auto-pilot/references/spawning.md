@@ -9,7 +9,7 @@ not found`). Pass `description` and `prompt` only, plus the role's override per
 | Spawn | Prompt file | `description` | Role | Variables |
 |-------|-------------|---------------|------|-----------|
 | Resolver (Phase 2) | `references/prompts/resolver.md` | `Resolve issue #{N}` | `autopilot-resolver` | `issue_number`, `resume`, `run_id`, `parallel_lane`; payloads `issue_payload`, `triage_context` |
-| PR reviewer (Phases 3-4) | `references/prompts/reviewer.md` | `Review PR #{N}` | `autopilot-reviewer` | `pr_number`, `review_cycles`, `review_only`, `resume`, `run_id`, `caller_merges`; payload `issue_payload_ids` |
+| PR reviewer (Phases 3-4) | `references/prompts/reviewer.md` | `Review PR #{N}` | `autopilot-reviewer` | `pr_number`, `review_cycles`, `review_only`, `file_remainder`, `resume`, `run_id`, `caller_merges`; payload `issue_payload_ids` |
 | Analyzer (explicit list, once) | `references/prompts/analyzer.md` | `Analyze issues for optimal resolution` | `autopilot-analyzer` | `issue_numbers_comma_separated`; payload `issue_payload` |
 | Batch resolver (explicit list) | `references/prompts/batch-resolver.md` | `Batch-resolve issues #{N1}, #{N2}` | `autopilot-resolver` | `issue_numbers_comma_separated`, `batch_reason`, `shared_files`; payloads `issue_payload`, `triage_context` |
 
@@ -62,6 +62,7 @@ analyzer and batch-resolver files are read only in explicit list mode.
 | `{resume}` | `yes` only for the first resolver or reviewer spawn whose issue or PR is in *Step 1.0*'s progress-record set (*Resuming the in-flight resolver or reviewer*); `no` for every other spawn |
 | `{caller_merges}` | `yes` only when the effective mode merges a clean PR (*Merge Modes*: any mode but `conservative`) and Preflight confirmed merge permission; else `no` |
 | `{review_only}` | `yes` only to review the commit an answered ask approved; else `no` |
+| `{file_remainder}` | `no` for review-only or `autopilot.critical_labels` (including `head-moved`); else `yes` |
 | `{run_id}` | This run's `run_id` from `.idd/run-state.json`, the id the run lock holds; spawned sessions stamp their progress records with it |
 | `{parallel_lane}` | Structural lane record, only for `autopilot.max_parallel > 1`: `issue`, `lane_id`, `event_id`, conventional `branch`, canonical absolute `worktree_path`, full `base_sha`, and `base`. Omit the whole block at value 1, which selects the in-place resolver contract. It never carries issue text and never authorizes skipping a resolver safety gate |
 

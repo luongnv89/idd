@@ -72,6 +72,10 @@ resolve:
   # ambiguous issues keep the full pipeline. false: full pipeline for every issue.
   adaptive_effort: true
 
+  # Split an issue whose asserted Effort is at or above this size into
+  # sub-issues instead of resolving it as one. S | M | L | XL | never
+  split_at: XL
+
   # Borrow catalogued-but-not-installed skills for one resolve task.
   # false: propose only already-installed skills. true: offer the catalog,
   # install selected missing skills, record in run-state, teardown borrowed only.

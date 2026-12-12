@@ -343,7 +343,15 @@ FAIL=0
 # the `first_review` field row: +315 bytes per copy, shipped to its 2 skills
 # (auto-pilot, issue-resolver): +630. HEAD measured 630,888, so
 # 630,888 + 630 = 631,518; six bytes of headroom keep the ratchet as tight.
-BUDGET=631524
+#
+# Issue #725 is the twenty-fifth raise (2026-12-11): the split size is a new
+# config key, `resolve.split_at`. Its schema entry, Defaults Table row and
+# section-map node cost 294 bytes per copy, shipped to the 3 skills whose
+# excerpt keeps the `resolve` section (auto-pilot, init-idd, issue-resolver):
+# +882. run-log-schema.md names the new `skipped_reason` value `split`,
+# 9 bytes in each of its 2 copies: +18. HEAD measured 631,518, so
+# 631,518 + 900 = 632,418; six bytes of headroom keep the ratchet as tight.
+BUDGET=632424
 
 pass() { echo "  ✓ $1"; PASS=$((PASS + 1)); }
 fail() { echo "  ✗ $1"; FAIL=$((FAIL + 1)); }

@@ -1347,7 +1347,11 @@ EXPECTED_SITES = {
     # conformance reads the Step 1 snapshot back from the cache.
     # 18 since issue #723: auto-pilot's asks.md invalidates the cache after it
     # adds the hold label and after an answered ask removes one.
-    "gi-deps.py": 1, "gi-issue.py": 18,
+    # 19 since issue #725: the resolver's split.md invalidates the cache after
+    # it writes the parent's ## Children checklist.
+    "gi-deps.py": 1, "gi-issue.py": 19,
+    # 5 since issue #725: four split steps in split.md and the discovered filing command.
+    "gi-spinoff.py": 5,
     # 4 since issue #260: parallel failed-lane quarantine and the serialized
     # drain both call --append-once, beside the legacy --append and the
     # --failure-streak read from issue #259.
@@ -1364,7 +1368,10 @@ EXPECTED_SITES = {
     # gi-ready.py for the readiness check.
     # 4 since issue #647: /issue-triage route mode invalidates the snapshot
     # after each route-label write.
-    "gi-backlog.py": 4,
+    # 6 since issue #725: the shared discovered-issues.md invalidates it after
+    # the last discovered issue is created, and the resolver's split.md after
+    # a split's sub-issues are created and bound.
+    "gi-backlog.py": 6,
     # 3 since issue #502: /plan-to-issues Phase 5 renders the epic plan map.
     "gi-plan-map.py": 3,
     # 3 since issue #515: the resolver writes the revision receipt at Deliver;
@@ -1460,6 +1467,18 @@ ALLOWED = {
     "{run_state.started_at}": "script-written UTC stamp, re-checked at the call site",
     "{budget_deadline_epoch}": "integer epoch the loop computes itself; 0 when unbounded",
     "{reset_epoch}": "integer epoch — the .rate.reset field of the rate_limit payload",
+    # Issue #725. The already-filed read is piped into gi-spinoff.py, so the
+    # `gh api` call that makes it shares the script's command line
+    # (discovered-issues.md, split.md). `gh api` fills {owner} and {repo} in
+    # its endpoint from the current repository itself — the agent pastes
+    # nothing — and GitHub restricts both names to letters, digits, `-`, `_`
+    # and `.`. split.md narrows its read with two more values GitHub wrote,
+    # neither of them author text; all four sit inside the double-quoted
+    # endpoint of `gh api` and none is an argument of the script.
+    "{owner}": "gh api endpoint placeholder — gh fills it from the current repository",
+    "{repo}": "gh api endpoint placeholder — gh fills it from the current repository",
+    "{login}": "the run's own login from `gh api user` — letters, digits and hyphens, assigned by GitHub",
+    "{created}": "the issue's createdAt as GitHub reported it — an ISO 8601 UTC stamp",
 }
 # Placeholder styles the skills actually use. `{...}` must hold at least one
 # non-space character, so `find -exec … {} \;` is not a placeholder, while
@@ -1530,6 +1549,14 @@ ALLOWED_VARS = {
     "$login": "the login `gh api user --jq .login` reported; gi-plan screens it",
     "$claim_run": "run id the resolver generated (date + 4 hex) or the spawn prompt's run_id; gi-plan screens it",
     "$claim_label": "resolver.claim_label, shape-checked by gi-config and again by gi-plan",
+    # Issue #725. Request files the skill wrote itself; each reaches
+    # gi-spinoff on stdin through cat, like $run_json — never as an argument.
+    "$findings": "temp-file path the skill composed; its findings JSON reaches gi-spinoff on stdin",
+    "$plan": "temp-file path the resolver composed; its split request reaches gi-spinoff on stdin",
+    # Issue #725 (review). gi-spinoff's stdout is redirected into this file so
+    # the issue title is read back out of it at run time instead of being
+    # typed into `gh issue create`; the path is no argument of the script.
+    "$out": "temp-file path the skill composed; receives gi-spinoff's answer by redirect, never an argument",
 }
 VAR = re.compile(r"\$\{?[A-Za-z_][A-Za-z0-9_]*\}?")
 # Command substitution pastes its output into the command line unquoted. Only

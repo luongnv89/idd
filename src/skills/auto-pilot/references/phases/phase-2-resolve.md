@@ -208,7 +208,7 @@ advances to `cleanup` only when its deterministic path is still registered by
 without a cleanup attempt. Only then apply the result handling below.
 Finish this lane before choosing the next one.
 
-Parse the subagent's response. Extract: `status`, `branch_name`, `pr_number`, `pr_url`, `tests_written`, `failure_step`, `failure_reason`, `skipped_reason`. For a parallel lane, require the returned `branch_name` to equal its validated planned branch and verify `gh pr view {pr_number} --json headRefName,state` reports that same head and `OPEN` before queuing review. Bind both returned values to shell variables rather than pasting them. A mismatch is a failed lane and never reaches review or merge.
+Extract `status`, `branch_name`, `pr_number`, `pr_url`, `tests_written`, `failure_step`, `failure_reason`, `skipped_reason`. Retain `children` and `discoveries`. For every outcome (batch too), print each discovery's status, title and number or reason. Before queuing a parallel PR require the validated planned branch and verify `gh pr view {pr_number} --json headRefName,state` reports that same head and `OPEN`. Bind returned values to shell variables, never paste them. A mismatch fails the lane before review or merge.
 
 **Checkpoint (post-resolve).** As soon as `branch_name` and `pr_number` are
 known — before Phase 3 spawns anything — record them with the *Step 1.0b*
@@ -283,7 +283,8 @@ skip list and continue: it never feeds the failure streak, quarantine or
 ```
 
 For `large_scope` or `max_commits_exceeded`, append
-`— split #{issue_number} into smaller issues`.
+`— split #{issue_number} into smaller issues`. The resolver's split check ends
+the same way: `split` (append `— sub-issues {children}`) or `blocked_by_dependency`.
 
 **On failure:**
 

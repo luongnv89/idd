@@ -55,7 +55,8 @@ Patch keys (a closed set — anything else is exit 3, and nothing is written)
             nowhere else below the top level; both criteria fields optional), qa {cycle, ceiling, breach_reason, premise_ledger[]
             <= 20 of {kind: failure, ...} with no forbidden key at any depth,
             open_findings[] <= 50},
-            repro {status, test}. The ledger holds failures only: a premise
+            repro {status, test}, discoveries[] <= 50 scalar finding rows for
+            Steps 4-5. The ledger holds failures only: a premise
             revision lifts a block, so it is earned again in the session that
             relies on it, its diagnostics rerun, and never recorded
   reviewer  linked_issue, profile, prepass_head, cycle, findings {open[] <= 50,
@@ -203,7 +204,7 @@ PROFILES = ("light", "full")
 COMMON_KEYS = frozenset({"step", "effect", "pr", "outcome", "caller_run_id", "resume"})
 SKILL_KEYS = {
     "issue-resolver": frozenset({"base", "issue_updated_at", "profile", "analysis_reuse",
-                                 "worktree", "research", "plan", "qa", "repro"}),
+                                 "worktree", "research", "plan", "qa", "repro", "discoveries"}),
     "issue-pr-review": frozenset({"linked_issue", "profile", "prepass_head", "cycle",
                                   "findings", "history"}),
 }
@@ -622,6 +623,8 @@ def validate_patch(patch, skill: str, mode: str) -> dict:
             _plan(patch["plan"])
         if "qa" in patch:
             _qa(patch["qa"])
+        if "discoveries" in patch:
+            _findings(patch["discoveries"], 50, "discoveries")
         if "repro" in patch:
             _closed(patch["repro"], {"status", "test"}, "repro")
             status = patch["repro"].get("status")

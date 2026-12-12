@@ -319,7 +319,7 @@ for answers in \
   printf '%s' "$answers" | run "$SCRIPTS/gi-route.py" --comment
 done
 # gi-route asks — render one, skip a repeat, read an answer, record it (issue #723).
-ASK_IN='{"number":5,"ask":{"kind":"review-exhausted","pr":9,"head":"0123456789abcdef0123456789abcdef01234567","cycles":3,"findings":2,"pre_existing":0}}'
+ASK_IN='{"number":5,"ask":{"kind":"review-exhausted","pr":9,"head":"0123456789abcdef0123456789abcdef01234567","cycles":3,"findings":2,"failures":0,"pre_existing":0}}'
 printf '{"number":5,"title":"t","body":"b","labels":[],"comments":[]}' > "$TMP/ask-issue.json"
 printf '%s' "$ASK_IN" | run "$SCRIPTS/gi-route.py" --ask --login octocat --issue "$TMP/ask-issue.json"
 printf '%s' "$ASK_IN" | "$PY" "$SCRIPTS/gi-route.py" --ask --login octocat --issue "$TMP/ask-issue.json" 2>/dev/null \
@@ -389,6 +389,44 @@ printf '%s' '{"body":"x","labels":["agent:working"],"comments":[{"author":{"logi
 run "$SCRIPTS/gi-plan.py" check --login you --run r0 < "$TMP/issue.json"
 printf '' | run "$SCRIPTS/gi-plan.py" check --login me
 printf '%s' '{"option":{"name":"","files_to_modify":[]}}' | run "$SCRIPTS/gi-plan.py" render-plan
+
+# gi-spinoff — discovered verdicts and every split step, each answered once and
+# refused once (exit 3 for a bad request, exit 4 for a listing that was not read).
+SPIN_LISTING='{"existing":{"fetched":true,"issues":[]}}'
+SPIN_FINDING='{"kind":"note","title":"Name the retry limit","type":"Improvement","description":"The retry limit has one name.","current":"The limit is a bare number.","proposed":"The limit is a named setting.","criteria":[{"text":"The limit is read from one named setting","confidence":"high"}],"priority":"P3","effort":"XS","observation":"3 is repeated in two modules","location":"src/a.py:4","file":true}'
+SPIN_PARENT='<!-- idd:normalized v1 -->\n## Type\nFeature\n\n## Description\nBig.\n\n## Acceptance Criteria\n- [ ] one\n- [ ] two\n\n## Metadata\n**Priority:** P2\n**Effort:** XL\n**Labels:** feature\n'
+SPIN_CHILDREN='[{"title":"Part one","description":"First half.","source_text":"Big.","criteria":[1],"effort":"M"},{"title":"Part two","description":"Second half.","source_text":"Big.","criteria":[2],"effort":"S"}]'
+SPIN_BOUND="$SPIN_PARENT"'\n## Children\n\n- [ ] #8 — Part one\n- [ ] #9 — Part two\n\nDepends on #8, #9\n'
+printf '%s {"findings":[%s,%s]}' "$SPIN_LISTING" "$SPIN_FINDING" "$SPIN_FINDING" | run "$SCRIPTS/gi-spinoff.py" discovered --source 87
+SPIN_EXISTING_ISSUE='{"existing":{"fetched":true,"issues":[{"number":5,"title":"name the retry limit","body":"> **Reporter Context**\n> 3 is repeated in two modules\n> Location: `src/a.py:4`\n\nDiscovered in #87","state":"closed"}]}}'
+printf '%s {"findings":[%s,{"kind":"note","title":"Rename x","file":false,"reason":"style only"}]}' "$SPIN_EXISTING_ISSUE" "$SPIN_FINDING" | \
+  run "$SCRIPTS/gi-spinoff.py" discovered --source 87
+printf '%s {"findings":[{"kind":"note","title":"Rename x","file":false}]}' "$SPIN_LISTING" | run "$SCRIPTS/gi-spinoff.py" discovered --source 87
+printf '{"findings":[%s]}' "$SPIN_FINDING" | run "$SCRIPTS/gi-spinoff.py" discovered --source 87
+printf '%s {"findings":[{"kind":"note","title":"Name it","type":"Feature","description":"The limit in src/a.py:4 has a name.","criteria":["The limit has one name"],"priority":"P3","effort":"XS","observation":"3 is repeated","file":true}]}' "$SPIN_LISTING" | \
+  run "$SCRIPTS/gi-spinoff.py" discovered --source 87
+printf '{"existing":{"fetched":false,"issues":[]}} {"findings":[]}' | run "$SCRIPTS/gi-spinoff.py" discovered --source 87
+printf '{"body":"%s","split_at":"XL","normalized_this_run":false}' "$SPIN_PARENT" | run "$SCRIPTS/gi-spinoff.py" split gate
+printf '{"body":"%s","split_at":"XL","normalized_this_run":false,"children":[{"number":8,"state":"closed"}]}' "$SPIN_BOUND" | run "$SCRIPTS/gi-spinoff.py" split gate
+printf '{"body":"%s\\n<!-- plan-dashboard:start -->\\n- #8 Part one\\n<!-- plan-dashboard:end -->\\n","split_at":"XL","normalized_this_run":false}' "$SPIN_PARENT" | run "$SCRIPTS/gi-spinoff.py" split gate
+printf '{"body":"%s","split_at":"off","normalized_this_run":false}' "$SPIN_PARENT" | run "$SCRIPTS/gi-spinoff.py" split gate
+printf '%s {"parent":{"body":"%s","labels":["feature"]},"split_at":"XL","children":%s}' "$SPIN_LISTING" "$SPIN_PARENT" "$SPIN_CHILDREN" | \
+  run "$SCRIPTS/gi-spinoff.py" split plan --parent 7
+printf '%s {"parent":{"body":"%s"},"split_at":"XL","children":[{"title":"Part one","description":"First half.","source_text":"Big.","criteria":[1],"effort":"M"},{"title":"Part two","description":"Second half.","source_text":"Big.","criteria":[1],"effort":"S"}]}' "$SPIN_LISTING" "$SPIN_PARENT" | \
+  run "$SCRIPTS/gi-spinoff.py" split plan --parent 7
+printf '{"parent":{"body":"%s"},"split_at":"XL","children":%s}' "$SPIN_PARENT" "$SPIN_CHILDREN" | run "$SCRIPTS/gi-spinoff.py" split plan --parent 7
+printf '%s {"parent":{"body":"<!-- idd:normalized v1 -->\\n## Type\\nFeature\\n\\n## Acceptance Criteria\\n- [ ] one\\n- [ ] two\\n\\n## Constraints\\n- **Invariant:** The API keeps its shape\\n\\n## Metadata\\n**Priority:** P2\\n**Effort:** XL\\n\\nDepends on #3\\n"},"split_at":"XL","children":%s}' "$SPIN_LISTING" "$SPIN_CHILDREN" | \
+  run "$SCRIPTS/gi-spinoff.py" split plan --parent 7
+printf '{"existing":{"fetched":true,"issues":[{"number":5,"title":"Part one","body":null,"state":"open"},{"number":6,"title":"Part two","body":6,"state":"open"}]}} {"parent":{"body":"%s"},"split_at":"XL","children":%s}' "$SPIN_PARENT" "$SPIN_CHILDREN" | \
+  run "$SCRIPTS/gi-spinoff.py" split plan --parent 7
+printf '%s {"parent":{"body":"%s"},"split_at":"XL","children":[{"title":"Part one blocked by #3","description":"First half.","source_text":"Big.","criteria":[1,2],"effort":"M"},{"title":"Part two","description":"Second half.","source_text":"Big.","criteria":[2],"effort":"S"}]}' "$SPIN_LISTING" "$SPIN_PARENT" | \
+  run "$SCRIPTS/gi-spinoff.py" split plan --parent 7
+printf '{"body":"%s","children":[{"number":8,"title":"Part one"},{"number":9,"title":"Part two"}],"planned":["Part one","Part two"]}' "$SPIN_PARENT" | run "$SCRIPTS/gi-spinoff.py" split bind
+printf '{"body":"no criteria here","children":[{"number":8,"title":"Part one"}]}' | run "$SCRIPTS/gi-spinoff.py" split bind
+printf '{"before":"%s","after":"%s","children":[8,9],"planned":["Part one","Part two"]}' "$SPIN_PARENT" "$SPIN_BOUND" | run "$SCRIPTS/gi-spinoff.py" split verify
+printf '{"before":"%s","after":"%s","children":[8,9,10],"planned":["Part one","Part two"]}' "$SPIN_PARENT" "$SPIN_BOUND" | run "$SCRIPTS/gi-spinoff.py" split verify
+printf '{"before":"no criteria here","after":"x","children":[8]}' | run "$SCRIPTS/gi-spinoff.py" split verify
+printf '\xff' | run "$SCRIPTS/gi-spinoff.py" split gate
 
 # gi-branch — derive a name locally (never --from-issue here: that needs gh).
 run "$SCRIPTS/gi-branch.py" 42 --title "Fix login crash on mobile" --type bug --no-config

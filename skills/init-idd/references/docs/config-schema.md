@@ -123,6 +123,10 @@ resolve:
   # (Complexity → pipeline profile).
   adaptive_effort: true
 
+  # Split an issue of this asserted Effort or larger into sub-issues:
+  # S | M | L | XL | never (off). Any other value is invalid config: stop.
+  split_at: XL
+
   # Borrow catalogued-but-not-installed skills for one task.
   # Type: boolean. Default: false (installed-only). true installs selected
   # missing skills, records {name, origin} in run-state, uninstalls only
@@ -596,6 +600,7 @@ graph TD
     RS --> R6["max_commits"]
     RS --> R7["qa_max_cycles"]
     RS --> R8["adaptive_effort"]
+    RS --> R10["split_at"]
     RS --> R9["borrow_skills"]
 
     RR --> RR1["require_plan"]
@@ -728,6 +733,7 @@ An integer outside its comment's range (`Minimum`/`Maximum`, `integer A..B`, `in
 | `resolve.max_commits` | `10` | Max commits warning |
 | `resolve.qa_max_cycles` | `5` | Max QA review-fix cycles during resolve Step 4 |
 | `resolve.adaptive_effort` | `true` | Scale the resolve pipeline to issue complexity — trivial issues (Effort XS/S) take a lighter path (lighter Research, skip 3-option Plan, skip propose-skills, QA capped at 1 cycle); `false` pins every issue to the full pipeline, and turns off caller-context reuse: the payload gate, `triage_context`, last-green test reuse ([agent-model-effort.md](https://github.com/luongnv89/idd/blob/main/docs/agent-model-effort.md)) |
+| `resolve.split_at` | `XL` | Split an issue of this asserted Effort or larger into sub-issues; `never` turns it off |
 | `resolve.borrow_skills` | `false` | Off by default. true: install selected missing skills, record {name, origin} in run-state, uninstall only `origin: borrowed`; auto never installs unless true |
 | `resolve.ui_review.browser_review` | `"ask"` | Browser (screenshot) UI review mode; code UI review is auto-detected and always runs |
 | `resolver.require_plan` | `false` | Require a current plan comment before implementing; the resolver posts one when none is current |

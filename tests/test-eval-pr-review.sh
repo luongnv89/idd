@@ -41,6 +41,7 @@ run_case "unsupported-pass"
 run_case "regression-green-at-base"
 run_case "merge-method-merge"
 run_case "revert-squash"
+run_case "discovered-issues"
 
 echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
 echo "Results: $PASS passed, $FAIL failed"

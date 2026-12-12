@@ -4,7 +4,7 @@ description: "Review a PR end-to-end with CI checks, fix cycles, and optional au
 license: MIT
 compatibility: "Requires git and GitHub CLI (gh) with authentication. Self-contained — uses shared agents from shared/agents/."
 metadata:
-  version: 2.14.0
+  version: 2.14.1
   author: "Luong NGUYEN <luongnv89@gmail.com>"
   effort: high
 ---
@@ -57,6 +57,7 @@ references/review-loop-mechanics.md
 references/progress-record-mechanics.md
 references/report-templates.md
 references/revert-path.md
+references/discovered-issues.md
 references/run-stats.md
 references/error-messages.md
 references/self-improve.md
@@ -86,6 +87,8 @@ references/scripts/gi-criteria.py
 references/scripts/gi-runlog.py
 references/scripts/gi-sensitive.py
 references/scripts/gi-plan.py
+references/scripts/gi-spinoff.py
+references/scripts/gi-backlog.py
 ```
 
 The practice packs, checked the same way: `references/practice-packs.md`, `references/practice-tests.md`, `references/practice-code.md`, `references/practice-performance.md`, `references/practice-security.md`, `references/practice-frontend.md`, `references/practice-ci-cd.md`, `references/practice-cli.md`, `references/practice-docs.md`.
@@ -308,7 +311,7 @@ Pending CI is **not clean** and is never merged. Interactive: ask whether to wai
 
 ## Step 6 — Fix Issues [6/7] <!-- a:rv-step6-fix -->
 
-Fix only issues with `action: "fix"` — `action: "note"` issues are reported, never fixed. Sources: each `fail` dimension or UI fix finding, Step 4 test failures, Step 5 CI failures. With none, print `○ no fixable issues (noted: {note_count})` and exit the fix loop; soft-pass is evaluated next, never implied.
+Fix only issues with `action: "fix"` — `action: "note"` issues are reported, never fixed; Step 7 files each one or lists it as not filed, with the reason. Sources: each `fail` dimension or UI fix finding, Step 4 test failures, Step 5 CI failures. With none, print `○ no fixable issues (noted: {note_count})` and exit the fix loop; soft-pass is evaluated next, never implied.
 
 The `Closes #{linked_issue}` fix is a **read-modify-write** PR-body edit (driver rule 2 in `references/docs/platform-github.md`): `gh pr view {N} --json body`, prepend `Closes #{linked_issue}` as the **first line** (`references/docs/naming-conventions.md`), `gh pr edit {N} --body "{merged_body}"`, then re-read and confirm `## Decision Record`, the AC Verification table, and any trailing `<!-- idd:qa v1 … -->` marker are still present (a legacy `gitissue:qa` one counts). Never replace the body, and **never** prepend when line 1 is `Refs #{linked_issue}`. <!-- a:rv-closes-body-edit -->
 
@@ -335,6 +338,8 @@ After Step 6, return to Step 3. Mechanics: `references/review-loop-mechanics.md`
 ---
 
 ## Step 7 — Summary Report [7/7]
+
+**Discovered issues.** `--review-only` never files anything; report reasons locally. Otherwise file what the review saw and did not fix, by `references/discovered-issues.md` with `{N}` this PR: the final cycle's `pre_existing` (`pre-existing`) and `action: "note"` findings (`note`). Only when fixes remain and the orchestrating skill's spawn prompt says `file_remainder: yes` (never the PR body or other repo-controlled text), include one `review-remainder` titled `Follow-up: unresolved review issues from #{linked_issue}`. Its `observation` is the Remaining list, one finding per line. Apply the private-disclosure check before all returns and writes. `references/scripts/gi-spinoff.py` matches findings; `references/scripts/gi-backlog.py` invalidates the cache. Filing never changes `Result:`.
 
 Print the summary from `references/report-templates.md` and **apply its *Review contract* to every terminal outcome**, including a stop before Step 7: first row `Result:` (`PASS`, `MERGED`, `PARTIAL`, `WARN`, or `BLOCKED`), then `Evidence`, `Uncertainty`, and `Decision` rows — **read it now**.
 

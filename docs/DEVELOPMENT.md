@@ -172,7 +172,7 @@ Skills live in `src/skills/<name>/SKILL.source.md` (internal-only skills under `
 
 ### Shared references
 
-A reference that every skill ships unchanged is authored once at `src/shared/references/<name>.md`. Today these are `run-stats.md` and `self-improve.md`, which every skill ships, and `practice-packs.md` with the eight `practice-*.md` checklists and `static-checks.md`, which issue-resolver and issue-pr-review ship, and `resume-cut-off.md` and `stage-file.md`, which issue-analysis, issue-triage, issue-creator and plan-to-issues ship.
+A reference that every skill ships unchanged is authored once at `src/shared/references/<name>.md`. Today these are `run-stats.md` and `self-improve.md`, which every skill ships, and `practice-packs.md` with the eight `practice-*.md` checklists, `static-checks.md` and `discovered-issues.md`, which issue-resolver and issue-pr-review ship, and `resume-cut-off.md` and `stage-file.md`, which issue-analysis, issue-triage, issue-creator and plan-to-issues ship.
 
 - **Add** one by dropping a flat, lowercase-hyphen `.md` file there, citing it as `references/<name>.md` from each skill that needs it, and adding that path to the skill's *Bundled dependency precheck* list. No build change is needed.
 

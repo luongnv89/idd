@@ -4,7 +4,7 @@ description: "Create an atomic PR closing a GitHub issue end-to-end via a 6-step
 license: MIT
 compatibility: "Requires git and GitHub CLI (gh) with authentication and push access. Self-contained — uses shared agents from shared/agents/."
 metadata:
-  version: 0.25.0
+  version: 0.25.1
   author: "Luong NGUYEN <luongnv89@gmail.com>"
   effort: max
 ---
@@ -60,7 +60,7 @@ Either path: no `.idd.yml` (`first_run`) prints `○ First run — using default
 
 **Context threshold.** <!-- a:ctx-check --> Only when `compaction.enabled` is true (`references/docs/context-threshold.md`). At each `[N/5]` step start, beside that clock read, compare the remaining-context figure the host placed in your context (none: skip silently, never estimate) with `compaction.threshold.issue-resolver`. At or below it, interactive prints the `⚠` line and a `/compact <focus>` line (skill, `#N`, step id and name only) and pauses **at most once per run**; `--auto` / `IDD_AUTO_MODE=1` prints one `⚠` line per run and continues — never a pause or stop.
 
-Defaults and behavior per key: `references/docs/config-schema.md` — `issue.auto_normalize` · `resolve.approval_gate` · `resolve.branch_prefix` · `resolve.auto_test` · `resolve.test_timeout` · `resolve.max_commits` · `resolve.qa_max_cycles` · `resolve.adaptive_effort` · `resolve.ui_review.browser_review` · `resolve.borrow_skills: false` · `resolver.require_plan` · `resolver.plan_approval` · `resolver.claim_label` · `compaction.enabled: true` · `compaction.threshold.issue-resolver: 40`.
+Defaults and behavior per key: `references/docs/config-schema.md` — `issue.auto_normalize` · `resolve.approval_gate` · `resolve.branch_prefix` · `resolve.auto_test` · `resolve.test_timeout` · `resolve.max_commits` · `resolve.qa_max_cycles` · `resolve.adaptive_effort` · `resolve.split_at` · `resolve.ui_review.browser_review` · `resolve.borrow_skills: false` · `resolver.require_plan` · `resolver.plan_approval` · `resolver.claim_label` · `compaction.enabled: true` · `compaction.threshold.issue-resolver: 40`.
 
 ---
 
@@ -108,6 +108,8 @@ references/steps/step-2-plan.md
 references/steps/step-3-implement.md
 references/steps/step-4-qa.md
 references/steps/step-5-deliver.md
+references/split.md
+references/discovered-issues.md
 references/report-templates.md
 references/closing-summary.md
 references/closing-pr-created.md
@@ -152,6 +154,8 @@ references/scripts/gi-recipe.py
 references/scripts/gi-progress.py
 references/scripts/gi-ready.py
 references/scripts/gi-plan.py
+references/scripts/gi-spinoff.py
+references/scripts/gi-backlog.py
 ```
 
 The practice packs, checked the same way: `references/practice-packs.md`, `references/practice-tests.md`, `references/practice-code.md`, `references/practice-performance.md`, `references/practice-security.md`, `references/practice-frontend.md`, `references/practice-ci-cd.md`, `references/practice-cli.md`, `references/practice-docs.md`.
@@ -211,6 +215,8 @@ If `issue.auto_normalize` is true and the body lacks a `<!-- idd:normalized v1 -
    2. Back up the original body in a comment.
    3. Run `gh issue edit`, then `python3 references/scripts/gi-issue.py {N} --invalidate`, then re-fetch.
    4. On any failure, **warn** and continue with the original body (`references/error-messages.md` → *Auto-normalization failed*).
+
+**Split check (every run).** Run *Check* in `references/split.md` before *0e*, even with `resolve.split_at: never`. `split` and `blocked` end the run `BLOCKED` before workspace setup or claim.
 
 ### 0e — Workspace (interactive only)
 
@@ -355,6 +361,8 @@ gh pr create --title "{pr_title}" --body "{pr_body}"
 ```
 
 Once the PR is created or adopted, run the claim's *Release* (`references/docs/plan-and-claim.md`).
+
+**File discovered issues.** Then file what the run saw and did not fix, by `references/discovered-issues.md` with `{N}` this issue: the implementer's *Out of scope* items (`out-of-scope`), final QA `pre_existing` (`pre-existing`) and `action: "note"` findings (`note`). Report failures without failing delivery. Include Step 4's `flaky-test` results; never file those twice.
 
 **PR title:** `{type}({scope}): {description} (#{issue_number})` (`references/docs/naming-conventions.md`)
 

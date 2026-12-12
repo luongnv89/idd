@@ -4,27 +4,10 @@ One part of `references/pipeline-steps.md` — the index that maps every step to
 
 ## Configuration load
 
-Full rationale for SKILL.md *Configuration*, which owns the command, the exit-code
-handling and the default field list. Three details there are load-bearing and easy
-to get wrong.
-
-**Run it from the repo root.** `gi-config.py` resolves `.idd.yml` against the
-*working directory*. Run it anywhere else and it still exits 0 — reporting
-`config_file: null` and `first_run: true` — so the repo's real configuration is
-discarded silently, with no error to notice. A wrong working directory therefore
-looks exactly like a zero-config repo.
-
-**Resolve the script path against this SKILL.md's own directory, not the working
-directory.** The two are different by construction here: the skill is installed
-somewhere under the agent's skills tree while the run happens in the user's repo.
-Resolve it to an absolute path the same way the *Bundled dependency precheck*
-resolves its list, and pass that absolute path to `python3`.
-
-**The script and the manual read are alternatives, never a pair.** On exit 0 the
-returned `config` is the whole answer; the defaults printed in SKILL.md are then
-reference material only, and re-reading `.idd.yml` on top of a successful run
-can only introduce a disagreement. The manual read runs *instead*, on the degrade
-path, and only there.
+Run SKILL.md's *Configuration* command from the repo root, using the absolute
+path to `gi-config.py` under the installed skill. A wrong working directory
+can silently return `first_run: true` instead of loading `.idd.yml`. Use the
+returned `config` on exit 0; read manually only on the documented fallback.
 
 **Why the clock is chained onto this call.** `run_started_epoch` has to be taken
 before any pipeline work, and this is the first command the skill runs. Chaining

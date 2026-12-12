@@ -4,19 +4,10 @@ One part of `references/phases.md` — the index that maps every step to its fil
 
 ## Phase 3 & 4 — PR Review (via /issue-pr-review)
 
-After the PR is created, the auto-pilot delegates review, testing, CI checking and fixing to the `/issue-pr-review` skill, run as `--auto --no-merge`; the merge itself is Phase 5's.
+Delegate review to `../issue-pr-review/SKILL.md`, run as `--auto --no-merge`; the merge itself is Phase 5's responsibility for clean PRs.
 
-### What issue-pr-review does in auto mode
-
-1. **Script pre-pass** — lint/format auto-fix (always), then tests (zero LLM tokens), skipped when a valid QA handoff marker backed by a verified revision receipt records the suite passing on the current head SHA
-2. Analyzes PR changes (cycle 1: fresh reviewer; cycles 2+: same reviewer via SendMessage). On a resolver-authored PR with that marker and receipt, cycle 1 collapses into the fresh confirmation pass, the one unbiased full-strength review — no reviewer spawn is saved (that pass is fix-conditional); the saving is step 3's skipped test run
-3. Runs all tests and build/compile — skipped only when that marker records the suite passing on this exact commit
-4. Checks CI status (polls GitHub Actions until complete) — always, never skipped by the marker
-5. Fixes only `action: "fix"` issues — reuses the same fixer agent across cycles
-6. Repeats steps 2-5 up to `review_cycles` cycles (default: 3)
-7. **Confirmation pass** — spawns one fresh reviewer for unbiased final check
-
-See the `../issue-pr-review/SKILL.md` skill for the full pipeline.
+1. **Script pre-pass** and build/test skip local tests only for a trusted QA handoff marker backed by a verified revision receipt and matching test SHA.
+2. Review and fix; no reviewer spawn is saved. CI is never skipped by the marker.
 
 ### Step 3.1 — Spawn PR Review Subagent
 
@@ -27,7 +18,7 @@ See the `../issue-pr-review/SKILL.md` skill for the full pipeline.
 
 **Pre-spawn marker.** <!-- a:ctx-prespawn-review --> Only when `compaction.enabled` is true; `false` skips it. Before this spawn the last checkpoint must read `current.phase: review` with this PR. The post-resolve checkpoint (or the drain's copy into `current`) already wrote it, so normally nothing is written; only when it does not, write `{"phase": "review", "current": {"issue": 42, "title": "…", "branch": "fix/42-…", "pr": 87, "outcome": null, "started_at": null, "phase": "review"}}` with the *Step 1.0b* procedure first. It names every `current` key, with this PR's own branch, because `current` merges key by key: a marker naming only `issue`, `pr` and `phase` would keep an earlier branch and outcome, and *Step 1.0* would reconcile that branch. SKILL.md's *Context re-entry* rule reads it as the reviewer in flight.
 
-Spawn the **PR Reviewer Subagent** (`references/prompts/reviewer.md`) per `references/spawning.md`, substituting `{pr_number}`, `{run_id}`, `{caller_merges}`, `{review_cycles}`, `{review_only}`, `{resume}` (`yes` only when *Step 1.0*'s progress-record set names this PR) and, when Step 1.2b captured it, `{issue_payload_ids}` for the issue this PR closes. **The reviewer reads identifying fields from that payload only** — and gets only those, because Step 1.2b trimmed the block to `number`, `title` and `labels`, so the scope is structural rather than instruction-only. This spawn happens strictly *after* Phase 2's resolver ran its Step 0d normalization (`gh issue edit` + re-read), so a Phase-1 body would be superseded by construction — on an unnormalized backlog issue, 0d is what *creates* the structured Acceptance Criteria section. That is why the body is dropped from this block rather than fenced off in prose. The reviewer's acceptance-criteria verification therefore always re-fetches the live body, and the `acceptance_criteria` hard-block is never evaluated against the payload. The subagent runs the full `/issue-pr-review --auto --no-merge` pipeline: review, test, CI check, fix, repeat. It does NOT merge — merging is the main agent's job in Phase 5. The `--no-merge` flag suppresses auto-merge in `--auto` mode so the reviewer never steals the merge step from Phase 5's mode gate and dependency gate.
+Spawn the **PR Reviewer Subagent** (`references/prompts/reviewer.md`) per `references/spawning.md`, substituting `{pr_number}`, `{run_id}`, `{caller_merges}`, `{review_cycles}`, `{review_only}`, `{resume}` (`yes` only when *Step 1.0*'s progress-record set names this PR), `{file_remainder}` and, when Step 1.2b captured it, `{issue_payload_ids}` for the issue this PR closes. **The reviewer reads identifying fields from that payload only** — `number`, `title` and `labels`. Omit the body because Step 0d normalization can replace it. The reviewer's acceptance-criteria verification therefore always re-fetches the live body, and the `acceptance_criteria` hard-block is never evaluated against the payload. Run `/issue-pr-review --auto --no-merge`; only Phase 5 may merge clean PRs.
 
 ### Step 3.2 — Process Review Result <!-- a:ap-step32-review-result -->
 
@@ -36,9 +27,13 @@ Parse the subagent's response. Extract: `result`, `review_cycles`, `issues_found
 `partial_dimensions`, `disabled_dimensions`, `merge_floor`, `pre_pass_fixes`,
 `tests_passed`, `ci_status`, `fix_scopes` (missing reads `[]`; for the summary's
 `Rule candidates:`), `rules_hit` (missing reads `[]`; for the run-log line
-only), `pre_existing` (missing reads `[]`). `pre_existing` feeds
-only the follow-up issue and the critical-issue ask: it never changes the
-verdict, the merge decision or the critical-label path.
+only), `pre_existing` (missing reads `[]`), `discovered_issues` (missing reads
+`[]`), `followup` (missing reads `null`). `pre_existing` feeds only the
+critical-issue ask: it never changes the verdict, the merge decision or the
+critical-label path. The reviewer files its own findings
+(`discovered_issues`); this skill creates no issue for a review.
+Read `reviewed_head` and `discoveries`. Before either result, print every
+disposition with title and number or reason, including waivers and failures.
 
 **`PASS` is not proof.** Derive `verification` from `criteria`, `partial_dimensions` and
 `disabled_dimensions` by `references/docs/run-log-schema.md` (*`verification`*); a missing
@@ -68,14 +63,9 @@ recorded PR — `merge` included, since `merge_floor` is not recorded (*Step 1.0
     Issues found/fixed: {issues_found}/{issues_fixed}
     Verification: {verification} — AC {p}/{f}/{u} pass/fail/unverified{; partial: {dims}}{; disabled: {dims}}
     Merge floor: {merge_floor}
-    Pre-existing: {n} — follow-up #{followup_number}
+    Discovered issues: {discovered_issues, each as #n}
 ```
-When `{pre_existing_section}` is non-empty, first create a follow-up issue with NEEDS_FIX
-Step 1's command, label and body skeleton, titled
-`Follow-up: pre-existing issues found reviewing #{issue_number}`, its Description
-one line — `Auto-pilot's review of PR #{pr_number} for #{issue_number} found problems on lines the PR does not touch.` —
-then `{pre_existing_section}`, and its first criterion `- [ ] Each listed problem is fixed or closed as not a bug`.
-Otherwise omit the `Pre-existing:` line.
+Omit the `Discovered issues:` line when `discovered_issues` is `[]`.
 Proceed to Phase 5 (Merge).
 
 **On NEEDS_FIX (review cycles exhausted with remaining issues):**
@@ -95,47 +85,17 @@ For non-critical issues (no label in `autopilot.critical_labels`), the unresolve
 
 The default install (`mode: balanced`) **never** auto-merges a PR with unresolved fixable review issues; only clean PRs are merged. Aggressive partial-merge is unreachable without setting both `mode: aggressive` and `merge_partial: true` in `.idd.yml`.
 
-**Step 1 — Create follow-up issue (always, regardless of mode):**
+**Step 1 — Follow-up issue (always, regardless of mode):**
 
-```bash
-gh issue create \
-  --title "Follow-up: unresolved review issues from #{issue_number}" \
-  --label "auto-pilot-followup" \
-  --body "$(cat <<'EOF'
-<!-- idd:normalized v1 -->
-
-## Type
-Improvement
-
-## Description
-Auto-pilot resolved #{issue_number} ({issue_title}) but the review-fix loop could not resolve all issues within {review_cycles} cycles.
-
-The following review issues were not resolved:
-
-{remaining_issues_bulleted}
-
-{pre_existing_section}
-
-Original issue #{issue_number}; partial fix PR #{pr_number} ({branch_name}); {review_cycles} review cycles; mode {mode} (merge_partial={merge_partial}).
-
-## Acceptance Criteria
-- [ ] All listed review issues are addressed
-- [ ] Tests pass
-
-## Metadata
-**Priority:** P2 (high confidence)
-**Effort:** S (medium confidence)
-**Labels:** auto-pilot-followup
-EOF
-)"
-```
-
-`{pre_existing_section}` drops each `pre_existing` entry whose `{file}:{line}`
-already appears in an open follow-up's body, read once with
-`gh issue list --label auto-pilot-followup --state open --json number,body --limit 100`
-(a failed read drops nothing). It is empty when no entry is left; otherwise it is a
-`### Pre-existing (not caused by this PR)` heading over one bullet per entry,
-`` `{file}:{line}` — {description} ``.
+Normally use the reviewer's `followup` (`auto-pilot-followup`). For an answered
+`merge` only, first require the count check below to pass and `reviewed_head`
+and fresh `gh pr view {pr_number} --json headRefOid` to equal `{approved_head}`;
+otherwise refuse (`new-findings` or `gate-identity`) without filing. Only then,
+if fixes remain, send the reviewer a separate filing-only `file_remainder: yes`
+request: apply Step 7 disclosure rules to that remainder alone, recheck the approved
+head before writing, and return `followup` and `discoveries`. Print the rows.
+Use `followup` as `{followup_number}`; on null replace tracking claims with
+*Follow-up issue creation fails*.
 
 **Step 2 — Mode-gated merge decision:**
 

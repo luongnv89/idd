@@ -61,7 +61,8 @@ These derivations are the resolver's own:
 found the issue already fixed and exited early), or `failed` (a step failed). A
 `failed` run an auto-mode default No stopped also carries — and, under
 `--no-run-log`, returns — `skipped_reason` (`assigned_to_other`, `blocked_label`,
-`route_needs_human`, `claimed_elsewhere`, `plan_awaiting_approval`, `needs_clarification`, `empty_body`, `large_scope`, `max_commits_exceeded`).
+`route_needs_human`, `claimed_elsewhere`, `plan_awaiting_approval`, `needs_clarification`, `empty_body`, `large_scope`, `max_commits_exceeded`). A run
+the split check ended carries `split` or `blocked_by_dependency`, in every mode.
 
 ## Suppression rule (single writer under `/auto-pilot`)
 

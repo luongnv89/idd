@@ -1299,7 +1299,7 @@ hasflat "$MODE" '**`ask_skip` is `asked-before`, `open-ask` or `unjudged`**' "A7
 hasflat "$MODE" 'its title and body are the ones that ask was written for' "A7.28j a release is for the text the ask names"
 has "$TR/SKILL.source.md" 'ask' "A7.29 the triage SKILL.md mentions the ask"
 # AC1 — SPEC.
-has "$SPEC" '- **Spec version:** 1.3' "A7.30 SPEC is version 1.3"
+has "$SPEC" '- **Spec version:** 1.4' "A7.30 SPEC is version 1.4 (asks came in 1.3)"
 has "$SPEC" '<!-- idd:ask v1 reason=<reason> assignee=<handle>[ content=<digest>] -->' "A7.31 SPEC defines the idd:ask v1 marker, with the digest of the text it is for"
 hasflat "$SPEC" 'An answer that releases the issue counts only while the digest of the issue'"'"'s current title and body equals the ask'"'"'s `content`' \
   "A7.31b SPEC: a release is for the text the ask was written for"
