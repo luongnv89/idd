@@ -166,11 +166,12 @@ Each step closes with `√`/`×` per check plus a `Result: PASS | PARTIAL | FAIL
 
 ## Step 1 — Get PR Info [1/7]
 
-1. If no PR number is given, detect it from the current branch: `gh pr view --json number,title,body,baseRefName,headRefName,state,url,statusCheckRollup`. If the branch has no PR, print `✗ No PR found for branch {branch_name}` (`references/error-messages.md`) and stop.
-2. Fetch the details, reading the JSON from stdout only (driver rule 1, `references/docs/platform-github.md`):
+1. If no PR number is given, detect it from the current branch: `err="$(mktemp)"; gh pr view --json number,title,body,baseRefName,headRefName,state,url,statusCheckRollup 2>"$err"`. If the branch has no PR, print `✗ No PR found for branch {branch_name}` (`references/error-messages.md`) and stop.
+2. Fetch the details, JSON from stdout only (driver rule 1, `references/docs/platform-github.md`):
 
 ```bash
-gh pr view {N} --json number,title,body,baseRefName,headRefName,headRefOid,state,url,labels,reviews,statusCheckRollup,files
+err="$(mktemp)"
+gh pr view {N} --json number,title,body,baseRefName,headRefName,headRefOid,state,url,labels,reviews,statusCheckRollup,files 2>"$err"
 ```
 
 3. Extract base and head branches, `headRefOid`, linked issue numbers (from `Closes #N`, or a first-line `Refs #N` — *Intentional reference* in `references/verification-checks.md`), CI status, and changed files.
