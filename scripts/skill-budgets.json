@@ -13,7 +13,7 @@
         "measured": 32179
       },
       "budget": 470034,
-      "measured": 469289,
+      "measured": 469282,
       "skill_md": {
         "budget": 19880,
         "measured": 18953
@@ -26,7 +26,7 @@
         "measured": 0
       },
       "budget": 132948,
-      "measured": 131975,
+      "measured": 131968,
       "skill_md": {
         "budget": 18938,
         "measured": 17965
@@ -42,7 +42,7 @@
         "measured": 34498
       },
       "budget": 184580,
-      "measured": 184569,
+      "measured": 184562,
       "skill_md": {
         "budget": 20000,
         "measured": 18976
@@ -60,8 +60,8 @@
         ],
         "measured": 45493
       },
-      "budget": 195350,
-      "measured": 194326,
+      "budget": 195343,
+      "measured": 194319,
       "skill_md": {
         "budget": 20958,
         "measured": 19934
@@ -78,10 +78,10 @@
         "measured": 81706
       },
       "budget": 357950,
-      "measured": 356992,
+      "measured": 357074,
       "skill_md": {
         "budget": 18360,
-        "measured": 18094
+        "measured": 18183
       }
     },
     "issue-resolver": {
@@ -95,7 +95,7 @@
         "measured": 11376
       },
       "budget": 493260,
-      "measured": 493253,
+      "measured": 493246,
       "skill_md": {
         "budget": 17227,
         "measured": 16203
@@ -111,7 +111,7 @@
         "measured": 30416
       },
       "budget": 159474,
-      "measured": 158460,
+      "measured": 158453,
       "skill_md": {
         "budget": 19883,
         "measured": 18859
@@ -125,8 +125,8 @@
         ],
         "measured": 5381
       },
-      "budget": 182955,
-      "measured": 181931,
+      "budget": 182948,
+      "measured": 181924,
       "skill_md": {
         "budget": 18075,
         "measured": 17051

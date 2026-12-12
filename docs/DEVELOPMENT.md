@@ -166,7 +166,7 @@ Skills live in `src/skills/<name>/SKILL.source.md` (internal-only skills under `
 
 1. Read the existing SKILL.md fully before making changes
 2. Follow the terminal output patterns in `DESIGN.md`
-3. Data-reading `gh` commands carry `--json` (`docs/platform-github.md`, driver rule 1)
+3. Data-reading `gh` commands carry `--json`, and their JSON is read from stdout only (`docs/platform-github.md`, driver rule 1)
 4. Update `references/error-messages.md` if adding new error cases
 5. Test against a real GitHub repository
 
@@ -273,7 +273,7 @@ When testing manually, run the modified skill against a test repository, check t
 
 ## Key Conventions
 
-- **`gh` CLI** — data-reading calls carry `--json` with explicit fields (`docs/platform-github.md`, driver rule 1; checked by T7 in `tests/test-agent-text-rules.sh`)
+- **`gh` CLI** — data-reading calls carry `--json` with explicit fields, and their JSON is read from stdout only, never merged with stderr (`docs/platform-github.md`, driver rule 1; checked by T7 and T9 in `tests/test-agent-text-rules.sh`)
 - **Terminal symbols** — `✓ ✗ ● ◆ ⚡ ⚠ ○` per `DESIGN.md`
 - **No cross-skill state** — skills are fully isolated
 - **Config loaded once** — `.idd.yml` is read at skill start, not per-step

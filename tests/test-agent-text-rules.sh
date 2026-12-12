@@ -12,7 +12,9 @@
 #       hint in its SKILL.source.md;
 #   T7  every data-reading gh call in a fenced block under src/ carries --json;
 #   T8  every fenced ✗ block under src/ carries a To fix: line (inline ✗ rows
-#       inside a fence whose first non-blank line does not start with ✗ are exempt).
+#       inside a fence whose first non-blank line does not start with ✗ are exempt);
+#   T9  no gh … --json command in skill text (src/, runtime docs) merges stderr
+#       into the output it parses (2>&1, &>, |&, >& file).
 #
 # Usage: bash tests/test-agent-text-rules.sh
 # Returns: exit 0 if all checks pass, exit 1 on failure
@@ -244,6 +246,67 @@ if [ -z "$bad" ] && [ "${count:-0}" -gt 0 ]; then
 else
   fail "T8: ✗ block without a To fix: line (docs/terminal-style.md, Error Format):"
   echo "$bad" | sed 's/^/      /'
+fi
+
+# ── T9: JSON from a gh call is read from stdout only ──────────────────────
+# gh writes notices on stderr (gh pr view prints a multi-line hint: block), so
+# text that merges the two streams no longer starts with JSON and the parse
+# fails. No gh … --json command in skill text (src/ and the runtime docs,
+# fenced or inline) may merge stderr into its output: 2>&1, &>, |& or >& file.
+# Discarding stdout (>/dev/null 2>&1) is not a parse and is allowed.
+t9_scan() {
+  python3 - "$1" <<'PY'
+import glob, re, sys
+root = sys.argv[1]
+GH = re.compile(r"(?<![\w./-])gh[ \t]+")
+MERGE = re.compile(r"2>&1|&>|\|&|(?<![0-9<])>&(?![0-9-])")
+files = sorted(glob.glob(root + "/src/**/*.md", recursive=True) + glob.glob(root + "/docs/*.md"))
+bad = []
+for f in files:
+    for n, line in enumerate(open(f, encoding="utf-8").read().split("\n"), 1):
+        for g in GH.finditer(line):
+            cmd = re.split(r"&&|\|\||;|\x60|\)", line[g.start():])[0]
+            if not re.search(r"--json(?![\w-])", cmd):
+                continue
+            m = MERGE.search(cmd)
+            if m and not re.search(r"(?<![0-9&])>\s*/dev/null\s+2>&1", cmd):
+                bad.append(f"{f[len(root) + 1:]}:{n}: {cmd.strip()}")
+print(len(files))
+print("\n".join(bad))
+PY
+}
+out="$(t9_scan "$ROOT")"
+count="$(echo "$out" | head -1)"
+bad="$(echo "$out" | tail -n +2)"
+if [ -z "$bad" ] && [ "${count:-0}" -gt 0 ]; then
+  pass "T9: no gh --json command in $count skill/runtime-doc files merges stderr into its output"
+else
+  fail "T9: gh --json command merges stderr into parsed output (docs/platform-github.md, driver rule 1):"
+  echo "$bad" | sed 's/^/      /'
+fi
+# The scan must catch what it guards: plant each merge form, plus forms it
+# must leave alone, in a scratch tree.
+fx="$(mktemp -d)"
+mkdir -p "$fx/src/x" "$fx/docs"
+cat > "$fx/src/x/a.md" <<'MD'
+~~~bash
+gh pr view 1 --json number 2>&1 | jq .
+~~~
+Run `gh pr checks 1 --json name |& jq .`, then `x="$(gh pr view 1 --json body &> /tmp/o)"`.
+~~~bash
+gh api repos/o/r/issues/1/sub_issues >/dev/null 2>&1 && echo ok
+gh issue view 1 --json state >/dev/null 2>&1 || echo gone
+gh pr view 1 --json body 2>"$err"
+~~~
+MD
+fx_bad="$(t9_scan "$fx" | tail -n +2)"
+rm -rf "$fx"
+fx_hits="$(printf '%s\n' "$fx_bad" | grep -c 'src/x/a.md:' || true)"
+if [ "$fx_hits" -eq 3 ] && ! printf '%s\n' "$fx_bad" | grep -qE 'a\.md:(6|7|8):'; then
+  pass "T9: the scan flags 2>&1, |& and &> on a gh --json command and spares >/dev/null 2>&1 and 2>file"
+else
+  fail "T9: the scan missed a planted merge or flagged an allowed form:"
+  printf '%s\n' "$fx_bad" | sed 's/^/      /'
 fi
 
 echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
