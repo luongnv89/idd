@@ -300,6 +300,40 @@ refused "a non-object patch" issue-resolver 15 '[1, 2]'
 put "$F" start issue-resolver 16 '{"resume": true}'
 [ "$RC" = 3 ]; check "S4 resume on --start → exit 3" "$?"
 
+# ─── discoveries: resolver-only durable disposition rows ─────────────────────
+DI="$TMP/discoveries"; new_repo "$DI" feat/45-discoveries
+DISC='{"step": 4, "discoveries": [{"kind": "note", "title": "Track the flaky parser test", "location": "tests/test_parser.py:9", "observation": "passes only on retry", "reason": "covers no criterion", "file": true, "cycle": 2, "confidence": null}]}'
+put "$DI" start issue-resolver 45 "$DISC"; RC1=$RC
+gp "$DI" --read --skill issue-resolver --number 45
+[ "$RC1" = 0 ] && [ "$RC" = 0 ] && [ "$(js 'd["record"]["discoveries"][0]["kind"]')" = "note" ] \
+  && [ "$(js 'd["record"]["discoveries"][0]["title"]')" = "Track the flaky parser test" ] \
+  && [ "$(js 'd["record"]["discoveries"][0]["location"]')" = "tests/test_parser.py:9" ] \
+  && [ "$(js 'd["record"]["discoveries"][0]["observation"]')" = "passes only on retry" ] \
+  && [ "$(js 'd["record"]["discoveries"][0]["reason"]')" = "covers no criterion" ] \
+  && [ "$(js 'd["record"]["discoveries"][0]["file"]')" = "True" ] \
+  && [ "$(js 'd["record"]["discoveries"][0]["cycle"]')" = "2" ]
+st=$?
+check "S4 discoveries round-trip with scalar kind/title/location/observation/reason fields (rc=$RC1)" "$st"
+DREC="$DI/.git/idd/progress/issue-resolver-45.json"
+BEFORE="$(cat "$DREC")"
+LONG="$(python3 -c 'print("x" * 501)')"
+for label_patch in \
+  'oversized-row|{"discoveries": [{"kind": "note", "observation": "'"$LONG"'"}]}' \
+  'forbidden-field|{"discoveries": [{"kind": "note", "verdict": "clean"}]}' \
+  'non-scalar-field|{"discoveries": [{"kind": "note", "observation": {"text": "x"}}]}'; do
+  patch="${label_patch#*|}"
+  put "$DI" write issue-resolver 45 "$patch"
+  [ "$RC" = 3 ] && [ "$(cat "$DREC")" = "$BEFORE" ]
+  check "S4 discoveries ${label_patch%%|*} exits 3 and writes nothing (rc=$RC)" "$?"
+done
+ROWS="$(python3 -c 'import json; print(json.dumps({"discoveries": [{"kind":"note"} for _ in range(51)]}))')"
+put "$DI" write issue-resolver 45 "$ROWS"
+[ "$RC" = 3 ] && [ "$(cat "$DREC")" = "$BEFORE" ]
+check "S4 more than 50 discoveries exits 3 and writes nothing (rc=$RC)" "$?"
+put "$DI" start issue-pr-review 45 "$DISC"
+[ "$RC" = 3 ] && [ ! -e "$DI/.git/idd/progress/issue-pr-review-45.json" ]
+check "S4 discoveries on a reviewer record is resolver-only and refused (rc=$RC)" "$?"
+
 # ─── p7: the resume re-walk is legal end to end; counters only grow ──────────
 K="$TMP/rewalk"; new_repo "$K" feat/17-rewalk
 walk() {  # walk SKILL N PATCH... — every write must exit 0

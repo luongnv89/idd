@@ -4,7 +4,7 @@ description: "Create an atomic PR closing a GitHub issue end-to-end via a 6-step
 license: MIT
 compatibility: "Requires git and GitHub CLI (gh) with authentication and push access. Self-contained — uses shared agents from shared/agents/."
 metadata:
-  version: 0.25.0
+  version: 0.25.1
   author: "Luong NGUYEN <luongnv89@gmail.com>"
   effort: max
 ---
@@ -216,7 +216,7 @@ If `issue.auto_normalize` is true and the body lacks a `<!-- idd:normalized v1 -
    3. Run `gh issue edit`, then `python3 shared/scripts/gi-issue.py {N} --invalidate`, then re-fetch.
    4. On any failure, **warn** and continue with the original body (`references/error-messages.md` → *Auto-normalization failed*).
 
-**Split check (every run).** Unless `resolve.split_at` is `never`, run *Check* in `references/split.md` before *0e*. `split` and `blocked` end the run `BLOCKED` before a branch, worktree or claim exists; no mode prompts.
+**Split check (every run).** Run *Check* in `references/split.md` before *0e*, even with `resolve.split_at: never`. `split` and `blocked` end the run `BLOCKED` before workspace setup or claim.
 
 ### 0e — Workspace (interactive only)
 
@@ -362,7 +362,7 @@ gh pr create --title "{pr_title}" --body "{pr_body}"
 
 Once the PR is created or adopted, run the claim's *Release* (`docs/plan-and-claim.md`).
 
-**File discovered issues.** Then file what the run saw and did not fix, by `references/discovered-issues.md` with `{N}` this issue: the implementer's *Out of scope* items (`out-of-scope`), the final QA cycle's `pre_existing` (`pre-existing`) and `action: "note"` findings (`note`), and a flaky test that covers no criterion (`flaky-test`). A filing failure never fails the run.
+**File discovered issues.** Then file what the run saw and did not fix, by `references/discovered-issues.md` with `{N}` this issue: the implementer's *Out of scope* items (`out-of-scope`), final QA `pre_existing` (`pre-existing`) and `action: "note"` findings (`note`). Report failures without failing delivery. Include Step 4's `flaky-test` results; never file those twice.
 
 **PR title:** `{type}({scope}): {description} (#{issue_number})` (`docs/naming-conventions.md`)
 

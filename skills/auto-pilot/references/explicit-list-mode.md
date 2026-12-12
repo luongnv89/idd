@@ -282,7 +282,7 @@ When advancing to the next item in `optimized_order`:
    ```
    ○ [Issue {i}/{total}] #{N} — already resolved in batch with #{batch_primary}
    ```
-2. Check `batch_map` — is this issue number part of a batch?
+2. Check `batch_map` — is this issue number part of a batch? Resolve individually instead if any member has children, a plan map or potentially meets the split threshold.
 3. **If yes**: collect all co-batch issue numbers and **run the quarantine gate
    above over that whole set before spawning anything** — every quarantined
    number is dropped from `batch_map` and is never sent to the resolver. Then use
@@ -303,6 +303,8 @@ For batched issues, the resolver subagent receives all issue numbers in the batc
 The batch resolver creates a single branch and PR that addresses all issues in the batch. The PR body includes `Closes #{n1}` and `Closes #{n2}` for each issue in the batch.
 
 **Processing batch resolver results:**
+
+Print `discoveries` once per batch per Step 2.3, even on failure.
 
 - **Full success** (`issues_resolved` contains all batch issues): add all batch issues to the `processed` set. After merge, they are skipped when encountered later in `optimized_order`.
 - **Partial success** (`issues_resolved` is a subset of the batch): the PR addresses some but not all issues. Add only the resolved issues to the `processed` set. For every unresolved issue, **re-queue it for individual resolution** — remove it from `batch_map` and ensure it still has a turn in `optimized_order`. This **includes the batch's primary (spawn-position) issue** if it is unresolved: the primary occupies the batch's own slot in `optimized_order`, which has already been consumed, so a removed-but-not-re-appended primary would never be re-encountered and would silently drop (zero run-log lines — see the fan-out section below). Append any unresolved issue that has no remaining slot (the primary always; any co-batch member whose position was already passed) to the end of `optimized_order` so it is resolved individually:
@@ -394,4 +396,3 @@ Explicit list mode does **not** re-triage between iterations. The analysis deter
 Triage mode triages once, reuses a `fresh` `.idd/triage.json`, and updates that payload in place after each merge. Explicit list mode remains the stronger form of the same property — it never triages at all, so there is no cache to keep current and no pick miss to recover from.
 
 That is why *Step 1.6 — Update the triage cache after a merge* is skipped here, and the step's own note says so: with no payload this run wrote or read, a `.idd/triage.json` that is missing, stale, or absent is not a degrade. Skip it silently — no `⚠ Could not update the triage cache` line, and no `retriage_required` flag, which this mode has no *Step 1.1* to clear. Step 1.6's `Fail-safe: any doubt is "run it."` is a triage-mode rule; the mode is known at invocation, so reaching it here is never a doubt.
-

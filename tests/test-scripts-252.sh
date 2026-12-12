@@ -1350,6 +1350,8 @@ EXPECTED_SITES = {
     # 19 since issue #725: the resolver's split.md invalidates the cache after
     # it writes the parent's ## Children checklist.
     "gi-deps.py": 1, "gi-issue.py": 19,
+    # 5 since issue #725: four split steps in split.md and the discovered filing command.
+    "gi-spinoff.py": 5,
     # 4 since issue #260: parallel failed-lane quarantine and the serialized
     # drain both call --append-once, beside the legacy --append and the
     # --failure-streak read from issue #259.

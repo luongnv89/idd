@@ -11,10 +11,10 @@
           "references/step-reports.md",
           "references/summary-format.md"
         ],
-        "measured": 49371
+        "measured": 49335
       },
       "budget": 467570,
-      "measured": 467452,
+      "measured": 467240,
       "skill_md": {
         "budget": 28644,
         "measured": 28628
@@ -71,7 +71,7 @@
     },
     "issue-pr-review": {
       "always_read": {
-        "budget": 130115,
+        "budget": 130026,
         "files": [
           "references/prepass-tests-ci-mechanics.md",
           "references/progress-record-mechanics.md",
@@ -79,13 +79,13 @@
           "references/review-loop-mechanics.md",
           "references/verification-checks.md"
         ],
-        "measured": 129091
+        "measured": 129002
       },
       "budget": 356843,
-      "measured": 356130,
+      "measured": 356059,
       "skill_md": {
         "budget": 35920,
-        "measured": 34896
+        "measured": 34918
       }
     },
     "issue-resolver": {
@@ -96,13 +96,13 @@
           "references/step-reports.md",
           "references/steps/step-0j-progress-record.md"
         ],
-        "measured": 11634
+        "measured": 11376
       },
       "budget": 493260,
-      "measured": 493248,
+      "measured": 492722,
       "skill_md": {
-        "budget": 37158,
-        "measured": 36134
+        "budget": 37127,
+        "measured": 36103
       }
     },
     "issue-triage": {

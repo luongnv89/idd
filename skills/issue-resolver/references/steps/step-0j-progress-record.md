@@ -4,15 +4,9 @@ One part of `references/pipeline-steps.md` — the index that maps every step to
 
 ## Step 0j — Progress record <!-- a:rs-0j-progress -->
 
-**The single home of the progress record.** `references/scripts/gi-progress.py`
-keeps one record per issue under the git common dir — shared by every worktree,
-never committed, never sent anywhere — so a fresh session can pick up where a
-killed one stopped.
+`references/scripts/gi-progress.py` keeps one local record per issue under the git common dir.
 
-**A record is a hint, never an authority.** It saves repeated work; it never
-satisfies or skips a safety gate, and any doubt is stale, which means starting
-from Step 0. Records are written whatever `compaction.enabled` says, and the
-compaction *Context re-entry* rule never reads one.
+**A record is a hint, never an authority.** Never skip gates. Doubt restarts Step 0. Write even with compaction off; *Context re-entry* never reads it.
 
 ### Writing it <!-- a:rs-0j-writes -->
 
@@ -35,19 +29,16 @@ python3 references/scripts/gi-progress.py --start --skill issue-resolver --numbe
 
 | When | Patch |
 |------|-------|
+| On each producer return and filing result | `discoveries`: up to 50 scalar rows (`producer,kind,title,observation,location,file,reason,status,number` as applicable). Retain out-of-scope and flaky rows; replace QA notes and pre-existing rows. Screen per `references/discovered-issues.md` first. Mark overflow incomplete; never silently truncate. |
 | After *0c — Guards* passes, fresh runs only (a resumed run's only `--start` is the verify-first reset under *Where a resume re-enters*) | `{"step": 0, "base": "<base>", "issue_updated_at": "<0a's updatedAt>", "worktree": <bool>}`, plus `"caller_run_id": "<run_id>"` under `/auto-pilot` (the spawn prompt's `run_id:` line) |
 | Each `[N/5]` start from `[1/5]`, beside the clock read | `{"step": k}` plus what the previous step settled: `profile` and `analysis_reuse` at `[1/5]`, `research` (the researcher's JSON) at `[2/5]` with `"issue_updated_at": "<updatedAt after 0d>"` in the same patch (*research pin*, below), `plan` at `[3/5]`, `repro` once Step 3 returns one |
 | Each Step 4 cycle start, then after it | `{"qa": {"cycle": c, "ceiling": n}}`; after it, `{"qa": {"premise_ledger": [{"kind": "failure", …}], "open_findings": […]}}`; a revision is never written (the script refuses it) |
 | Immediately **before** an effect | `{"effect": {"kind": "…", "state": "intent", "key": {…}}}` — 0d's backup comment and `gh issue edit` (`issue_edit`), Step 1's already-resolved comment (`issue_comment`), the claim label's add and release (`label_edit`, `key.label` and `key.op`), the Step 5 push (`push`, `key.sha` = HEAD) and `gh pr create` (`pr_create`, `key.branch`); once the PR exists, `{"pr": <number>}` |
 | Before the run-log write | `{"step": "closing", "outcome": "<status>", "effect": {"kind": "run_log", "state": "intent", "key": {}}}` |
 
-**Research pin.** The script measures `research_pin` from the patch that
-carries `research`, so that same patch re-sends `issue_updated_at` as the issue
-this session left it: the `updatedAt` 0d's re-fetch returns, after its backup
-comment and `gh issue edit` — 0a's only when 0d edited nothing. A resume's live
-0a reads the normalized issue, so 0c's pre-0d value would never match and the
-seeded Step 1 would always run in full. This is the reverse of 0h's condition 5,
-which compares an analysis against the pre-normalization value.
+**Research pin.** The `research` patch also supplies `issue_updated_at` for
+`research_pin`: use 0d's re-fetch after normalization, else 0a's value.
+Resume compares the live issue; only 0h's analysis check needs the earlier time.
 
 `plan` is a summary, never the synthesizer's whole return. `plan.selected`
 carries the selected option's `number`, `name`, `summary` (at most 2,000

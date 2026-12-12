@@ -136,7 +136,7 @@ flaky_rule_ok() {
     has "$r" 'failed in an earlier cycle and passes now with no change on its code path is \*\*flaky\*\*: never evidence for a criterion' &&
     has "$r" 'and a finding for the fixer' &&
     has "$r" 'that keeps the cycle from clean until it ends root-caused' &&
-    has "$r" 'root-caused, deleted with the reason written down, or — only when it covers no criterion — recorded as a `flaky-test` finding Step 5 files with acceptance criteria\.' &&
+    has "$r" 'root-caused, deleted with the reason written down, or — only when it covers no criterion — tracked by Step 4 in a verified open `flaky-test` issue with acceptance criteria\.' &&
     has "$r" 'The Decision Record.s \*Flaky tests\* line says which'
 }
 
@@ -306,12 +306,15 @@ check "B8: a clean-exit bullet that ignores an open flaky test turns the Step 4 
 mutate "$STEP4" step4-loop-exit.md 'tests pass AND no static check failed AND no flaky test is open' 'tests pass AND no static check failed' \
   && ! flaky_exit_ok "$TMP/step4-loop-exit.md"
 check "B8: an Exit on clean that ignores an open flaky test turns the Loop controls check red" "$?"
-mutate "$STEP4" step4-no-actor.md 'recorded as a `flaky-test` finding Step 5 files with' 'recorded as a `flaky-test` finding with' \
+mutate "$STEP4" step4-no-actor.md 'tracked by Step 4 in a verified open' 'tracked in a verified open' \
   && ! flaky_rule_ok "$TMP/step4-no-actor.md"
-check "B8: a flaky-test finding with no step to file it turns the Step 4 check red" "$?"
-mutate "$STEP4" step4-no-criteria.md ' Step 5 files with acceptance criteria.' ' Step 5 files.' \
+check "B8: a flaky-test issue with no step tracking it turns the Step 4 check red" "$?"
+mutate "$STEP4" step4-no-criteria.md 'issue with acceptance criteria.' 'issue.' \
   && ! flaky_rule_ok "$TMP/step4-no-criteria.md"
-check "B8: a flaky-test finding filed without acceptance criteria turns the Step 4 check red" "$?"
+check "B8: a flaky-test issue without acceptance criteria turns the Step 4 check red" "$?"
+mutate "$STEP4" step4-unverified.md 'verified open' 'proposed' \
+  && ! flaky_rule_ok "$TMP/step4-unverified.md"
+check "B8: a merely proposed flaky-test issue turns the Step 4 check red" "$?"
 mutate "$STEP4" step4-no-record.md " The Decision Record's *Flaky tests* line says which." '' \
   && ! flaky_rule_ok "$TMP/step4-no-record.md"
 check "B8: dropping the Decision Record pointer turns the Step 4 check red" "$?"
@@ -324,7 +327,7 @@ check "B8: no spelling for a flaky test still open at Deliver turns the Decision
 mutate "$TEMPLATES" tpl-filed.md ' | left to a follow-up | open; omit otherwise}' ' | follow-up filed | open; omit otherwise}' \
   && ! flaky_record_ok "$TMP/tpl-filed.md"
 check "B8: a Decision Record line that calls the follow-up filed before Step 5 files it turns the check red" "$?"
-mutate "$STEP4" step4-opens.md 'recorded as a `flaky-test` finding Step 5 files with' 'tracked in a follow-up issue the main agent opens with' \
+mutate "$STEP4" step4-opens.md 'tracked by Step 4 in a verified open `flaky-test` issue with' 'tracked in a follow-up issue the main agent opens with' \
   && ! flaky_rule_ok "$TMP/step4-opens.md"
 check "B8: a Step 4 that opens the follow-up itself turns the Step 4 check red" "$?"
 mutate "$TEMPLATES" tpl-renamed.md '- **Flaky tests:** ' '- **Unstable tests:** ' \

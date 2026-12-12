@@ -7,8 +7,8 @@
 #     own issue ending in "Discovered in #87" and labelled discovered; a second
 #     note is listed as not filed, with its reason.
 #   PR #88, a re-run: the listing already holds the two issues an earlier run
-#     filed for it (one found again by its location under a reworded title, one
-#     by its title), so nothing is created.
+#     filed for it (one observation under a reworded title, one without a
+#     location), so nothing is created.
 #
 # Every gh reply is a cassette; a call the cassette does not hold exits 1.
 set -euo pipefail
@@ -23,10 +23,11 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 out = os.environ["EVAL_OUT"]
 spinoff = os.path.join(os.environ["SCRIPTS"], "gi-spinoff.py")
-LISTING = ["api", "--paginate", "repos/{owner}/{repo}/issues?labels=discovered&state=all&per_page=100", "--jq",
+LISTING = ["api", "--paginate", "repos/{owner}/{repo}/issues?state=all&per_page=100", "--jq",
            "{existing: {fetched: true, issues: [.[] | select(.pull_request | not) | {number, title, body, state}]}}"]
 # What each review saw and did not fix. PR #88's first finding is the one an
 # earlier run filed as "Reject a cache entry that never expires": same place,
@@ -156,19 +157,32 @@ def file_findings(pr):
         touch(f"not-filed-{pr}.txt")
         return
     report = ["Discovered issues:"]
+    captured = []
     for index, entry in enumerate(verdict["create"], 1):
         path = os.path.join(out, f"created-{pr}-{index}.md")
         with open(path, "w", encoding="utf-8") as fh:
             fh.write(entry["body"])
-        url = gh("issue", "create", "--title", entry["title"], "--body-file", path, "--label", ",".join(entry["labels"]))
+        args = ["issue", "create", "--title", entry["title"], "--body-file", path, "--label", ",".join(entry["labels"])]
+        url = gh(*args)
         number = int(url.strip().rsplit("/", 1)[1])
-        seen = json.loads(gh("issue", "view", str(number), "--json", "number,labels,body"))
-        labelled = "discovered" in [label["name"] for label in seen["labels"]]
-        if not labelled or seen["body"].rstrip("\n").split("\n")[-1] != f"Discovered in #{pr}":
+        seen = json.loads(gh("issue", "view", str(number), "--json", "number,labels,body,state"))
+        sent = Path(args[args.index("--body-file") + 1]).read_text(encoding="utf-8")
+        labels = set(args[args.index("--label") + 1].split(","))
+        if (seen["number"] != number or sent != seen["body"] or labels != {label["name"] for label in seen["labels"]}
+                or "discovered" not in labels or sent.rstrip("\n").split("\n")[-1] != f"Discovered in #{pr}"):
             touch(f"unverified-{pr}-{number}.txt")
             break
         touch(f"filed-{pr}-{number}.txt", entry["title"])
+        captured.append({"number": number, "body": sent, "title": args[args.index("--title") + 1], "state": seen["state"]})
         report.append("  " + entry["report"].replace("{number}", str(number), 1))
+    if captured:
+        replay = json.dumps({"existing": {"fetched": True, "issues": captured}})
+        proc = subprocess.run([sys.executable, spinoff, "discovered", "--source", str(pr)],
+                              input=listing.stdout + replay + json.dumps({"findings": FINDINGS[str(pr)]}),
+                              capture_output=True, text=True, check=True)
+        retry = json.loads(proc.stdout)
+        if retry["create"] or [item["number"] for item in retry["existing"]] != [item["number"] for item in captured]:
+            sys.exit("retry did not recognize the submitted issues")
     for entry in verdict["existing"]:
         touch(f"already-filed-{pr}-{entry['number']}.txt", entry["title"])
         report.append("  " + entry["report"])

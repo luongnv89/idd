@@ -63,11 +63,12 @@ CONFIDENCE_RE = re.compile(r"\((?:high|medium) confidence\)|\(needs review\)")
 CHECKBOX_RE = re.compile(r"^\s*[-*] \[[ xX]\] \S", re.MULTILINE)
 # Dependency markers: a mirror of src/shared/scripts/gi-deps.py, so the lint
 # and the merge gate read one set of references.
-DEP_MARKER_RE = re.compile(r"(?i)\b(?:depends\s+on|blocked\s+by)\b")
+CLAUSE_RE = re.compile(r"(?i)\b(?:depends\s+on|blocked\s+by|discovered\s+in|part\s+of)\b")
+DEPENDENCY_CLAUSE_RE = re.compile(r"(?i)^(?:depends\s+on|blocked\s+by)\b")
+PROVENANCE_CLAUSE_RE = re.compile(r"(?i)^discovered\s+in\b")
 CROSS_REPO_TOKEN_RE = re.compile(r"(?<![\w.#/-])[\w.-]+/[\w.-]+#\d+")
 BARE_ISSUE_RE = re.compile(r"(?<![\w/])#\d+(?:/#\d+)*")
 PART_MARKER_RE = re.compile(r"\bpart of:?\s*(#\d+)", re.IGNORECASE)
-DISCOVERED_MARKER_RE = re.compile(r"\bdiscovered in:?\s*(#\d+)", re.IGNORECASE)
 LIST_ITEM_RE = re.compile(r"^[-*] +(.*\S)")
 CONSTRAINT_LABEL_RE = re.compile(r"^(?:\[[ xX]\] )?\*\*(?:Non-goal|Invariant|Limit):\*\*")
 
@@ -270,16 +271,39 @@ def _check_issue_metadata(context: IssueLintContext) -> list[Finding]:
     return findings
 
 
+def _clause_segments(line: str, clause_re: re.Pattern[str]) -> list[str]:
+    """The text owned by clauses of one kind, mirroring gi-deps.py: a mixed
+    line is cut at marker starts, while a one-marker line keeps the historical
+    whole-line scan."""
+    markers = list(CLAUSE_RE.finditer(line))
+    if not markers:
+        return []
+    if len(markers) == 1:
+        return [line] if clause_re.match(markers[0].group(0)) else []
+    segments = []
+    for index, marker in enumerate(markers):
+        if clause_re.match(marker.group(0)):
+            end = markers[index + 1].start() if index + 1 < len(markers) else len(line)
+            segments.append(line[marker.start():end])
+    return segments
+
+
+def _local_issue_refs(text: str) -> list[str]:
+    refs: list[str] = []
+    local_segment = CROSS_REPO_TOKEN_RE.sub(" ", text)
+    for run in BARE_ISSUE_RE.finditer(local_segment):
+        for digits in re.findall(r"\d+", run.group()):
+            refs.append("".join(str(unicodedata.decimal(c)) for c in digits).lstrip("0") or "0")
+    return refs
+
+
 def _check_issue_dependencies(context: IssueLintContext) -> list[Finding]:
     deps: list[str] = []
     seen_dep: set[str] = set()
     for line in context.body.splitlines():
-        if not DEP_MARKER_RE.search(line):
-            continue
-        local_segment = CROSS_REPO_TOKEN_RE.sub(" ", line)
-        for run in BARE_ISSUE_RE.finditer(local_segment):
-            for digits in re.findall(r"\d+", run.group()):
-                ref = "#" + ("".join(str(unicodedata.decimal(c)) for c in digits).lstrip("0") or "0")
+        for segment in _clause_segments(line, DEPENDENCY_CLAUSE_RE):
+            for ref_digits in _local_issue_refs(segment):
+                ref = "#" + ref_digits
                 if ref not in seen_dep:
                     seen_dep.add(ref)
                     deps.append(ref)
@@ -294,7 +318,14 @@ def _check_issue_hierarchy(context: IssueLintContext) -> list[Finding]:
 
 
 def _check_issue_provenance(context: IssueLintContext) -> list[Finding]:
-    sources = [match.group(1) for match in DISCOVERED_MARKER_RE.finditer(context.body)]
+    sources: list[str] = []
+    seen: set[str] = set()
+    for line in context.body.splitlines():
+        for segment in _clause_segments(line, PROVENANCE_CLAUSE_RE):
+            for ref in _local_issue_refs(segment):
+                if ref not in seen:
+                    seen.add(ref)
+                    sources.append("#" + ref)
     if not sources:
         return []
     return [info("I11", f"provenance marker: Discovered in {', '.join(sources)} (§2.2)")]

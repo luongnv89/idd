@@ -301,6 +301,10 @@ path`.
 Explicit-list batch resolution does not consume triage
 `parallel_groups`.
 
+Before allocating lanes, route the anchor through the sequential path if any
+candidate may need Step 0d (children, plan map, threshold reached or unknown).
+Reconsider the rest next pick. Only the resolver decides and performs splits.
+
 Before preparing any worktree, derive every branch/path from the synced base and
 checkpoint the entire surviving set atomically. `lane_id` and `event_id` are
 stable values formed from this run's screened `run_id` plus the issue number;

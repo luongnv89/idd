@@ -75,6 +75,7 @@ Blocked by #N
 
 - The two forms are synonymous. Matching is case-insensitive.
 - Multiple references on one line are allowed: `Depends on #12, #15`.
+- On a line with several markers, each marker owns the references up to the next marker. In `Depends on #7/#8; Discovered in #87`, only #7 and #8 gate the merge.
 - The marker may appear in any list or sentence shape (`- Depends on #12`, `Depends on: #12`, `This depends on #12`), anywhere in the body — typically under `## Metadata` or a `## Dependencies` section.
 - Cross-repo references (`org/repo#N`) are out of scope for v1 and MUST be ignored.
 

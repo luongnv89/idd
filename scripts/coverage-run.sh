@@ -319,7 +319,7 @@ for answers in \
   printf '%s' "$answers" | run "$SCRIPTS/gi-route.py" --comment
 done
 # gi-route asks — render one, skip a repeat, read an answer, record it (issue #723).
-ASK_IN='{"number":5,"ask":{"kind":"review-exhausted","pr":9,"head":"0123456789abcdef0123456789abcdef01234567","cycles":3,"findings":2,"pre_existing":0}}'
+ASK_IN='{"number":5,"ask":{"kind":"review-exhausted","pr":9,"head":"0123456789abcdef0123456789abcdef01234567","cycles":3,"findings":2,"failures":0,"pre_existing":0}}'
 printf '{"number":5,"title":"t","body":"b","labels":[],"comments":[]}' > "$TMP/ask-issue.json"
 printf '%s' "$ASK_IN" | run "$SCRIPTS/gi-route.py" --ask --login octocat --issue "$TMP/ask-issue.json"
 printf '%s' "$ASK_IN" | "$PY" "$SCRIPTS/gi-route.py" --ask --login octocat --issue "$TMP/ask-issue.json" 2>/dev/null \
@@ -398,7 +398,8 @@ SPIN_PARENT='<!-- idd:normalized v1 -->\n## Type\nFeature\n\n## Description\nBig
 SPIN_CHILDREN='[{"title":"Part one","description":"First half.","source_text":"Big.","criteria":[1],"effort":"M"},{"title":"Part two","description":"Second half.","source_text":"Big.","criteria":[2],"effort":"S"}]'
 SPIN_BOUND="$SPIN_PARENT"'\n## Children\n\n- [ ] #8 — Part one\n- [ ] #9 — Part two\n\nDepends on #8, #9\n'
 printf '%s {"findings":[%s,%s]}' "$SPIN_LISTING" "$SPIN_FINDING" "$SPIN_FINDING" | run "$SCRIPTS/gi-spinoff.py" discovered --source 87
-printf '{"existing":{"fetched":true,"issues":[{"number":5,"title":"name the retry limit","body":"Discovered in #87","state":"closed"}]}} {"findings":[%s,{"kind":"note","title":"Rename x","file":false,"reason":"style only"}]}' "$SPIN_FINDING" | \
+SPIN_EXISTING_ISSUE='{"existing":{"fetched":true,"issues":[{"number":5,"title":"name the retry limit","body":"> **Reporter Context**\n> 3 is repeated in two modules\n> Location: `src/a.py:4`\n\nDiscovered in #87","state":"closed"}]}}'
+printf '%s {"findings":[%s,{"kind":"note","title":"Rename x","file":false,"reason":"style only"}]}' "$SPIN_EXISTING_ISSUE" "$SPIN_FINDING" | \
   run "$SCRIPTS/gi-spinoff.py" discovered --source 87
 printf '%s {"findings":[{"kind":"note","title":"Rename x","file":false}]}' "$SPIN_LISTING" | run "$SCRIPTS/gi-spinoff.py" discovered --source 87
 printf '{"findings":[%s]}' "$SPIN_FINDING" | run "$SCRIPTS/gi-spinoff.py" discovered --source 87
@@ -420,10 +421,10 @@ printf '{"existing":{"fetched":true,"issues":[{"number":5,"title":"Part one","bo
   run "$SCRIPTS/gi-spinoff.py" split plan --parent 7
 printf '%s {"parent":{"body":"%s"},"split_at":"XL","children":[{"title":"Part one blocked by #3","description":"First half.","source_text":"Big.","criteria":[1,2],"effort":"M"},{"title":"Part two","description":"Second half.","source_text":"Big.","criteria":[2],"effort":"S"}]}' "$SPIN_LISTING" "$SPIN_PARENT" | \
   run "$SCRIPTS/gi-spinoff.py" split plan --parent 7
-printf '{"body":"%s","children":[{"number":8,"title":"Part one"},{"number":9,"title":"Part two"}]}' "$SPIN_PARENT" | run "$SCRIPTS/gi-spinoff.py" split bind
+printf '{"body":"%s","children":[{"number":8,"title":"Part one"},{"number":9,"title":"Part two"}],"planned":["Part one","Part two"]}' "$SPIN_PARENT" | run "$SCRIPTS/gi-spinoff.py" split bind
 printf '{"body":"no criteria here","children":[{"number":8,"title":"Part one"}]}' | run "$SCRIPTS/gi-spinoff.py" split bind
-printf '{"before":"%s","after":"%s","children":[8,9]}' "$SPIN_PARENT" "$SPIN_BOUND" | run "$SCRIPTS/gi-spinoff.py" split verify
-printf '{"before":"%s","after":"%s","children":[8,9,10]}' "$SPIN_PARENT" "$SPIN_BOUND" | run "$SCRIPTS/gi-spinoff.py" split verify
+printf '{"before":"%s","after":"%s","children":[8,9],"planned":["Part one","Part two"]}' "$SPIN_PARENT" "$SPIN_BOUND" | run "$SCRIPTS/gi-spinoff.py" split verify
+printf '{"before":"%s","after":"%s","children":[8,9,10],"planned":["Part one","Part two"]}' "$SPIN_PARENT" "$SPIN_BOUND" | run "$SCRIPTS/gi-spinoff.py" split verify
 printf '{"before":"no criteria here","after":"x","children":[8]}' | run "$SCRIPTS/gi-spinoff.py" split verify
 printf '\xff' | run "$SCRIPTS/gi-spinoff.py" split gate
 

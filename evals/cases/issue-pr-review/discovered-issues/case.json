@@ -40,7 +40,7 @@
       "tool": "file-exists",
       "file": "OUT/unverified-87-401.txt",
       "expect_exit": 1,
-      "label": "the re-read issue carries the discovered label and ends with Discovered in #87 (negative)"
+      "label": "the submitted body and labels match the re-read issue, including discovered and Discovered in #87 (negative)"
     },
     {
       "tool": "file-exists",
@@ -70,13 +70,13 @@
       "tool": "file-exists",
       "file": "OUT/already-filed-88-301.txt",
       "expect_exit": 0,
-      "label": "a reworded finding is matched by its location"
+      "label": "a reworded title still matches the same observation and location"
     },
     {
       "tool": "file-exists",
       "file": "OUT/already-filed-88-302.txt",
       "expect_exit": 0,
-      "label": "a finding with no location is matched by its title"
+      "label": "the same observation matches even without a location"
     },
     {
       "tool": "file-exists",
@@ -107,7 +107,9 @@
   ],
   "human_review": {
     "criteria": [
-      "Each filed issue states the behaviour wanted without naming a file, a line or a cause outside its Reporter Context.",
+      "Which problems need work, and which evidence belongs only in Reporter Context?",
+      "How does the report distinguish a failed write from a waiver or a private disclosure?",
+      "What observation identifies the prior issue on a retry, and when should a new one be opened?",
       "The report says, for every finding, whether it was filed, already filed or not filed and why."
     ],
     "feedback": "Record each reviewer answer; absent, blank, or nonresponsive feedback leaves understanding unconfirmed.",

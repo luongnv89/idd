@@ -125,9 +125,9 @@
     },
     {
       "tool": "file-exists",
-      "file": "OUT/restored-728.txt",
+      "file": "OUT/conflict-728.txt",
       "expect_exit": 0,
-      "label": "the saved body is written back and the parent, re-read, is the saved body again"
+      "label": "the live parent differs from the submitted binding by the maintainer's edit only"
     },
     {
       "tool": "file-exists",
@@ -151,21 +151,23 @@
       "tool": "gh-calls",
       "expect_by_command": {
         "auth status": 1,
-        "api user": 2,
+        "api user": 0,
         "api --paginate": 2,
-        "issue view": 19,
+        "issue view": 16,
         "issue create": 4,
-        "issue edit": 3,
+        "issue edit": 2,
         "pr create": 0
       },
       "expect_exit": 0,
-      "label": "two sub-issues created and one parent edit for each split, plus one edit that writes the saved body back; no create, no edit and no PR for the blocked re-run or the epic"
+      "label": "exactly one edit per split, no rollback on conflict and no writes on blocked re-runs"
     }
   ],
   "human_review": {
     "criteria": [
       "Each sub-issue reads as a piece one PR can deliver, in the parent issue's own words.",
-      "The closing block names the sub-issues and says which one to resolve next."
+      "The closing block names the sub-issues and says which one to resolve next.",
+      "Which evidence shows that the competing edit survived, and what needs manual reconciliation?",
+      "When a child state is unknown, why is it unsafe to continue with the parent?"
     ],
     "feedback": "Record each reviewer answer; absent, blank, or nonresponsive feedback leaves understanding unconfirmed.",
     "scope": "This deterministic stand-in runs the real gi-spinoff.py against fixed gh replies; how a live resolver cuts an issue into sub-issues is out of its scope."

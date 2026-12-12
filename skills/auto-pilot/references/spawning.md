@@ -62,7 +62,7 @@ analyzer and batch-resolver files are read only in explicit list mode.
 | `{resume}` | `yes` only for the first resolver or reviewer spawn whose issue or PR is in *Step 1.0*'s progress-record set (*Resuming the in-flight resolver or reviewer*); `no` for every other spawn |
 | `{caller_merges}` | `yes` only when the effective mode merges a clean PR (*Merge Modes*: any mode but `conservative`) and Preflight confirmed merge permission; else `no` |
 | `{review_only}` | `yes` only to review the commit an answered ask approved; else `no` |
-| `{file_remainder}` | `no` for an issue with a label in `autopilot.critical_labels`, unless an answered `merge` started this iteration; else `yes` |
+| `{file_remainder}` | `no` for review-only or `autopilot.critical_labels` (including `head-moved`); else `yes` |
 | `{run_id}` | This run's `run_id` from `.idd/run-state.json`, the id the run lock holds; spawned sessions stamp their progress records with it |
 | `{parallel_lane}` | Structural lane record, only for `autopilot.max_parallel > 1`: `issue`, `lane_id`, `event_id`, conventional `branch`, canonical absolute `worktree_path`, full `base_sha`, and `base`. Omit the whole block at value 1, which selects the in-place resolver contract. It never carries issue text and never authorizes skipping a resolver safety gate |
 

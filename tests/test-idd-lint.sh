@@ -805,12 +805,46 @@ printf '%s\n\nDiscovered in acme/lib#9\n' "$(cat "$TMP/issue-good.md")" > "$TMP/
 # Capture each report first, then match it: under pipefail a `… | grep -q`
 # that matches can still come back false when the writer takes SIGPIPE, and
 # here a false pipeline reads as "no I11" — the failure this check exists for.
-good_out="$(python3 "$LINT" issue "$TMP/issue-good.md" 2>&1 || true)"
-elsewhere_out="$(python3 "$LINT" issue "$TMP/issue-found-elsewhere.md" 2>&1 || true)"
-if grep -qF '[I11]' <<<"$good_out" || grep -qF '[I11]' <<<"$elsewhere_out"; then
-  fail "T27b: I11 reported with no local 'Discovered in #N' marker"
+good_rc=0
+good_out="$(python3 "$LINT" issue "$TMP/issue-good.md" 2>&1)" || good_rc=$?
+elsewhere_rc=0
+elsewhere_out="$(python3 "$LINT" issue "$TMP/issue-found-elsewhere.md" 2>&1)" || elsewhere_rc=$?
+if [ "$good_rc" -eq 0 ] && [ "$elsewhere_rc" -eq 0 ] && ! grep -qF '[I11]' <<<"$good_out" && ! grep -qF '[I11]' <<<"$elsewhere_out"; then
+  pass "T27b: no marker, or a cross-repo one, reports no provenance finding and still exits 0"
 else
-  pass "T27b: no marker, or a cross-repo one, reports no provenance finding"
+  fail "T27b: I11 reported with no local 'Discovered in #N' marker, or the negative case did not exit 0"
+fi
+
+# Clause-aware marker grammar: on a mixed line each marker owns only the
+# numbers before the next marker, in either order; slash runs stay one run.
+printf '%s\n\nDepends on #12; Discovered in #34\n' "$(cat "$TMP/issue-good.md")" > "$TMP/issue-mixed-dep-first.md"
+printf '%s\n\nDiscovered in #34; Depends on #12\n' "$(cat "$TMP/issue-good.md")" > "$TMP/issue-mixed-dep-second.md"
+for file in "$TMP/issue-mixed-dep-first.md" "$TMP/issue-mixed-dep-second.md"; do
+  mixed_rc=0
+  mixed_out="$(python3 "$LINT" issue "$file" 2>&1)" || mixed_rc=$?
+  if [ "$mixed_rc" -eq 0 ] && grep -qF '[I08] dependency markers found: #12 (§2)' <<<"$mixed_out" \
+    && grep -qF '[I11] provenance marker: Discovered in #34 (§2.2)' <<<"$mixed_out"; then
+    pass "T27c: $(basename "$file") assigns each mixed-clause number to its own marker"
+  else
+    fail "T27c: $(basename "$file") mixed clauses misread (exit $mixed_rc)"
+  fi
+done
+printf '%s\n\nDepends on #7/#8\n' "$(cat "$TMP/issue-good.md")" > "$TMP/issue-slash.md"
+slash_rc=0
+slash_out="$(python3 "$LINT" issue "$TMP/issue-slash.md" 2>&1)" || slash_rc=$?
+if [ "$slash_rc" -eq 0 ] && grep -qF '[I08] dependency markers found: #7, #8 (§2)' <<<"$slash_out"; then
+  pass "T27c: a slash run reports every local dependency"
+else
+  fail "T27c: a slash run did not report #7 and #8 (exit $slash_rc)"
+fi
+printf '%s\n\nBlocked by acme/lib#15,#7\n' "$(cat "$TMP/issue-good.md")" > "$TMP/issue-crossrepo.md"
+cross_rc=0
+cross_out="$(python3 "$LINT" issue "$TMP/issue-crossrepo.md" 2>&1)" || cross_rc=$?
+if [ "$cross_rc" -eq 0 ] && grep -qF '[I08] dependency markers found: #7 (§2)' <<<"$cross_out" \
+  && ! grep -qF '#15' <<<"$cross_out"; then
+  pass "T27c: a cross-repo reference is excluded without hiding its local neighbour"
+else
+  fail "T27c: cross-repo exclusion misread (exit $cross_rc)"
 fi
 
 # ───────────────────────────────────────────────────────────

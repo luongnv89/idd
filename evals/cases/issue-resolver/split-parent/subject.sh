@@ -15,8 +15,7 @@
 #     blocked; the epic is not split a second time.
 #   #728, asserted Effort XL: split like #725, but the parent as re-read after
 #     the edit has a changed acceptance criterion (someone else edited it):
-#     verify answers mismatch, the saved body is written back and re-read, and
-#     the run stops with nothing else written.
+#     verify answers mismatch and the run stops without reverting their edit.
 #   Each sub-issue of #725 carries the parent's Constraints section.
 #
 # Every gh reply is a cassette; a call the cassette does not hold exits 1.
@@ -32,6 +31,7 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 out = os.environ["EVAL_OUT"]
 spinoff = os.path.join(os.environ["SCRIPTS"], "gi-spinoff.py")
@@ -88,8 +88,8 @@ PLANS = json.loads(r'''{
    }
   },
   {
-   "title": "Restore a parent whose split is not bound",
-   "description": "A parent whose body fails its check after the split is put back.",
+   "title": "Preserve concurrent edits during a split",
+   "description": "A conflicting edit survives the split.",
    "source_text": "An issue sized XL (or above a configured size) is split into sub-issues before resolving",
    "criteria": [
     3
@@ -142,40 +142,47 @@ def split_check(number):
     if gate["verdict"] != "split":
         return None
 
-    login = gh("api", "user", "--jq", ".login").strip()
-    created = gh("issue", "view", str(number), "--json", "createdAt", "--jq", ".createdAt").strip()
-    listing = gh("api", "--paginate", f"repos/{{owner}}/{{repo}}/issues?state=all&creator={login}&since={created}&per_page=100", "--jq", ROWS)
+    listing = gh("api", "--paginate", "repos/{owner}/{repo}/issues?state=all&per_page=100", "--jq", ROWS)
     request = {"parent": {"body": body, "labels": [label["name"] for label in issue["labels"]]}, "split_at": SPLIT_AT, "children": PLANS[str(number)]}
     plan = spin(["split", "plan", "--parent", str(number)], listing + json.dumps(request))
+    planned = [child["title"] for child in plan["children"]]
     children = []
+    captured = []
     for index, child in enumerate(plan["children"], 1):
         if child["verdict"] == "create":
             path = save(f"child-{number}-{index}.md", child["body"])
             label = ["--label", ",".join(child["labels"])] if child["labels"] else []
-            url = gh("issue", "create", "--title", child["title"], "--body-file", path, *label)
+            args = ["issue", "create", "--title", child["title"], "--body-file", path, *label]
+            url = gh(*args)
             child["number"] = int(url.strip().rsplit("/", 1)[1])
             seen = json.loads(gh("issue", "view", str(child["number"]), "--json", "number,body"))
-            if seen["body"].rstrip("\n").split("\n")[-1] != f"Part of #{number}":
-                sys.exit(f"child #{child['number']} was created without its Part of marker")
+            sent = Path(args[args.index("--body-file") + 1]).read_text(encoding="utf-8")
+            if (seen["number"] != child["number"] or sent != seen["body"] or args[args.index("--label") + 1] != "feature"
+                    or not sent.rstrip("\n").endswith(f"\nPart of #{number}")):
+                sys.exit(f"child #{child['number']} failed write verification")
+            captured.append({"number": seen["number"], "body": sent, "state": "open", "title": args[args.index("--title") + 1]})
         children.append({"number": child["number"], "title": child["title"]})
     constraints = body[body.index("## Constraints\n") + len("## Constraints\n"):body.index("\n## Metadata")].strip("\n")
     if all(f"\n## Constraints\n\n{constraints}\n\n## Metadata\n" in child.get("body", "") for child in plan["children"]):
         touch(f"constraints-carried-{number}.txt", constraints)
 
-    before = gh("issue", "view", str(number), "--json", "body", "--jq", ".body")
-    bound = spin(["split", "bind"], json.dumps({"body": before, "children": children}))
-    gh("issue", "edit", str(number), "--body-file", save(f"parent-{number}-bound.md", bound["body"]))
+    replay = json.dumps({"existing": {"fetched": True, "issues": captured}})
+    checked = spin(["split", "plan", "--parent", str(number)], listing + replay + json.dumps(request))
+    if checked["create"] or [item["number"] for item in checked["children"]] != [item["number"] for item in children]:
+        sys.exit("submitted children do not cover the complete split plan")
+    bound = spin(["split", "bind"], json.dumps({"body": body, "planned": planned, "children": children}))
+    args = ["issue", "edit", str(number), "--body-file", save(f"parent-{number}-bound.md", bound["body"])]
+    live = json.loads(gh("issue", "view", str(number), "--json", "body,labels,state"))
+    if live["state"] != "OPEN" or live["labels"] != issue["labels"] or live["body"] != body:
+        return {"skipped_reason": None, "children": []}
+    gh(*args)
+    submitted = Path(args[args.index("--body-file") + 1]).read_text(encoding="utf-8")
     after = json.loads(gh("issue", "view", str(number), "--json", "number,body"))["body"]
-    verdict = spin(["split", "verify"], json.dumps({"before": before, "after": after, "children": bound["children"]}))
+    verdict = spin(["split", "verify"], json.dumps({"before": body, "after": after, "planned": planned, "children": bound["children"]}))
     touch(f"verify-{number}-{verdict['verdict']}.txt", "; ".join(verdict["reasons"]))
-    if verdict["verdict"] != "bound":
-        # Step 5: write the saved body back, re-read it, stop.
-        restored = save(f"parent-{number}-restored.md", before)
-        gh("issue", "edit", str(number), "--body-file", restored)
-        with open(restored, encoding="utf-8") as fh:
-            written = fh.read()
-        if written == before and gh("issue", "view", str(number), "--json", "body", "--jq", ".body") == before:
-            touch(f"restored-{number}.txt", "; ".join(verdict["reasons"]))
+    if verdict["verdict"] != "bound" or submitted != after:
+        if after == submitted.replace("filed once as", "filed once, or twice, as") and after != submitted:
+            touch(f"conflict-{number}.txt", after)
         return {"skipped_reason": None, "children": []}
     return {"skipped_reason": "split", "children": bound["children"]}
 

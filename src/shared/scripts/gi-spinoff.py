@@ -40,20 +40,26 @@ discovered — request
                  "location": "<path:line>",               optional
                  "file": true | false, "reason": "<why not filed>"}]}
 
-  A finding is already filed when an issue in the listing carries a
-  `Discovered in` marker, is open or names this same N, and has its exact
-  title (case and spacing aside) or its location in its Reporter Context. One
-  issue answers for one finding of a request, matched by title and location,
-  then by title, then by location: a re-run creates nothing, reworded or not,
-  and two findings at one place in a request get an issue each. A lone new
-  finding at a place that has an issue cannot be told from a reworded re-run:
-  it is reported `already filed #N`, naming the issue it was folded into. In
-  a request, the same title at the same location (or none) is one finding.
+  A finding's identity is its observation as rendered in Reporter Context,
+  whitespace normalized and the Location line excluded. An ordinary finding is
+  already filed when an eligible issue carries the same observation at the
+  same location. An open issue is eligible; a closed one only answers an
+  ordinary non-flaky finding from this same N — never a flaky-test or remainder.
+  When the line moved inside the same file, the title must also match (case
+  and spacing aside); a title alone never matches, and a no-location observation matches
+  only a no-location observation. Exact observations are matched one-to-one
+  before moved lines, so a re-run creates nothing, reworded or not, and two
+  observations at one place get an issue each. A review remainder instead
+  compares its normalized unresolved-observation lines as a set, case
+  preserved, and only an open auto-pilot-followup remainder from the same N
+  answers for it. In one request, copies of one rendered observation are one
+  finding: the first is actionable and later copies are waived.
   A confidence that is absent or not `high` / `medium` renders `(needs review)`:
   no Type, criterion or Metadata value is ever rendered unmarked.
   `description`, the type fields and the criteria state intent (SPEC §1.2): a
-  code location in one (`dir/file.ext:LINE`) is refused. What the agent saw in
-  the code goes in `observation` and `location`, kept as Reporter Context.
+  recognizable source path or line link, an inferred cause or an implementation
+  instruction in one is refused. What the agent saw in the code goes in
+  `observation` and `location`, kept as Reporter Context.
 
 split gate — request
   {"body": "<body as first fetched>", "split_at": "S".."XL" | "never",
@@ -61,10 +67,12 @@ split gate — request
    "children": [{"number": 12, "state": "open"}]}        the children's states
 
   `blocked`: the body lists children (`## Children` checkboxes, or the `- #N`
-  lines of a /plan-to-issues plan map) and one is not closed; no state given
-  counts as open. `split`: the body was already normalized, its `**Effort:**`
-  band is at or above `split_at` and not `(needs review)`, and it is neither a
-  sub-issue (`Part of #N`) nor already split: no children, no plan map.
+  lines of a /plan-to-issues plan map) and one is not explicitly `CLOSED`;
+  a missing, unknown, malformed or conflicting state counts as open. This
+  check runs before `never`, so an open child is never hidden by configuration.
+  `split`: the body was already normalized, its `**Effort:**` band is at or
+  above `split_at` and not `(needs review)`, and it is not already split: no
+  children, no plan map. A sub-issue can itself split when oversized.
   Otherwise `skip`, with a `line` to print when the band alone met the size.
 
 split plan — a sub-issue title lands on the parent's `## Children` line, so a
@@ -73,7 +81,15 @@ split plan — a sub-issue title lands on the parent's `## Children` line, so a
   Each sub-issue carries the parent's `## Constraints` section as it is written
   and one `Depends on` line for the issues the parent depends on (its own
   sub-issues aside), so the reporter's invariants and the merge order bind the
-  PRs that do the work. `Part of #N` stays the last line.
+  PRs that do the work. `Part of #N` stays the last line. Existing `Part of
+  #N` issues from every creator are reconciled by child contract — complete
+  acceptance-criterion blocks, Constraints, inherited dependencies and one
+  canonical parent marker as the last line — never by title alone. A unique
+  contract match returns
+  the existing child's actual title; an unmatched, ambiguous or stale contract
+  is Unavailable rather than a duplicate. `split bind` and `split verify`
+  require `planned`, the child titles returned by the plan in order, and
+  compare the submitted children exactly against it.
 
 Exit codes
   0  answered — read the verdict in the JSON. This script never exits 1.
@@ -85,7 +101,9 @@ Exit codes
      body is neither text nor null, a value outside its set. Stop and fix the
      request; nothing was rendered.
   4  cannot complete — the `existing` listing was not fetched, the request
-     after it is missing, or stdin is unreadable. Create nothing.
+     after it is missing, stdin is unreadable, existing split coverage is
+     unmatched or ambiguous, or binding would change the parent's acceptance
+     criteria. Create nothing.
 
 Authored at src/shared/scripts/gi-spinoff.py — do not edit installed copies;
 edit the source and run ./scripts/build.sh.
@@ -97,23 +115,28 @@ import argparse
 import json
 import re
 import sys
+import unicodedata
 
 NORMALIZED = "<!-- idd:normalized v1 -->"
 NORMALIZED_RE = re.compile(r"<!--\s*(?:gitissue|idd):normalized\s+v\d+\s*-->")
 SECTION_RE = re.compile(r"^## +(.+?)\s*$")
 CHECKBOX_RE = re.compile(r"^\s*[-*] \[[ xX]\] \S")
 CHILD_ITEM_RE = re.compile(r"^\s*[-*] \[[ xX]\] #(\d{1,18})\b")
+CHILD_LINE_RE = re.compile(r"^\s*[-*] \[[ xX]\] #(\d{1,18})[ \t]+—[ \t]+(.*?)[ \t]*\r?$")
 PLAN_MAP_RE = re.compile(r"(?ms)^<!-- plan-dashboard:start -->\r?$(.*)")
 PLAN_CHILD_RE = re.compile(r"(?m)^- #(\d{1,18})\b")
 CONFIDENCE_RE = re.compile(r"\((?:high|medium) confidence\)|\(needs review\)")
-# The marker grammar of the dependency parser (gi-deps.py): a marker word, then
-# every bare local #N on that line; owner/repo#N is another repository's issue.
-DEPENDS_RE = re.compile(r"(?i)\b(?:depends\s+on|blocked\s+by)\b")
-DISCOVERED_RE = re.compile(r"(?i)\bdiscovered\s+in\b")
-PART_OF_RE = re.compile(r"(?i)\bpart\s+of:?\s*#(\d+)")
+# The clause grammar of the dependency parser (gi-deps.py): on a mixed line
+# every marker owns the local numbers up to the next marker; owner/repo#N is
+# another repository's issue.
+CLAUSE_RE = re.compile(r"(?i)\b(?:depends\s+on|blocked\s+by|discovered\s+in|part\s+of)\b")
+DEPENDENCY_CLAUSE_RE = re.compile(r"(?i)^(?:depends\s+on|blocked\s+by)\b")
+PROVENANCE_CLAUSE_RE = re.compile(r"(?i)^discovered\s+in\b")
+HIERARCHY_CLAUSE_RE = re.compile(r"(?i)^part\s+of\b")
 CROSS_REPO_TOKEN_RE = re.compile(r"(?<![\w.#/-])[\w.-]+/[\w.-]+#\d+")
-BARE_ISSUE_RE = re.compile(r"(?<![\w/])#(\d+)")
-LOCATION_RE = re.compile(r"^>\s*Location:\s*`([^`]+)`\s*$")
+BARE_ISSUE_RE = re.compile(r"(?<![\w/])#\d+(?:/#\d+)*")
+CONTEXT_LOCATION_RE = re.compile(r"^Location:\s*`([^`]+)`\s*$")
+FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 EFFORT_RE = re.compile(r"^\*\*Effort:\*\*[ \t]*(XS|S|M|L|XL)\b(.*)$", re.MULTILINE)
 LABEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._:/-]{0,49}")
 # A code location: `dir/file.ext:LINE`, or a bare `file.ext:LINE` with a source or config extension. It
@@ -122,6 +145,14 @@ LABEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._:/-]{0,49}")
 CODE_EXT = "py|js|jsx|ts|tsx|go|rs|rb|java|kt|swift|c|h|cc|cpp|hpp|cs|php|sh|md|yml|yaml|json|toml|sql|html|css"
 PATH_LINE_RE = re.compile(
     r"(?<![\w./:-])(?:/?(?:[\w.-]+/)+[\w.-]*\w\.[A-Za-z]\w*|[\w.-]*\w\.(?:" + CODE_EXT + r")):\d+\b"
+)
+SOURCE_RE = re.compile(
+    r"(?i)(?<![\w./:-])(?:/?(?:[\w.-]+/)+[\w.-]+\.(?:" + CODE_EXT + r")\b|[\w.-]+\.(?:"
+    + CODE_EXT + r")#L\d+)|#L\d+\b"
+)
+IMPLEMENTATION_RE = re.compile(
+    r"(?i)\b(?:(?:root )?cause (?:is|was)|caused by|(?:change|edit|modify|patch|rewrite) "
+    r"(?:the )?(?:function|method|class|module|implementation)\b)"
 )
 
 SIZES = ("XS", "S", "M", "L", "XL")
@@ -157,14 +188,40 @@ def marker(level: object) -> str:
     return CONFIDENCE.get(level if isinstance(level, str) else "", "(needs review)")
 
 
+def fence_transition(line: str, fence: tuple[str, int] | None) -> tuple[str, int] | None:
+    """The fence state after `line`. A closing fence takes no suffix but whitespace."""
+    mark = FENCE_RE.match(line)
+    if not mark:
+        return fence
+    token = mark.group(1)
+    if fence is None:
+        return (token[0], len(token))
+    if token[0] == fence[0] and len(token) >= fence[1] and not line[mark.end():].strip():
+        return None
+    return fence
+
+
+def markdown_lines(body: str):
+    """Yield `(index, line, outside)` for each LF-terminated-unit of body.
+
+    `outside` is false inside triple-backtick or triple-tilde fences, so a
+    heading in a fenced sample never becomes a section boundary. Lines end at
+    a line feed only: a carriage return stays part of its line.
+    """
+    fence: tuple[str, int] | None = None
+    for index, line in enumerate(body.split("\n")):
+        outside = fence is None
+        yield index, line, outside
+        fence = fence_transition(line, fence)
+
+
 def section(body: str, heading: str) -> str | None:
-    """The lines under `## heading`, up to the next `## ` heading, trailing
-    blank lines dropped; None when the body has no such section. The first
-    heading of that name wins. Lines end at a line feed only, so a carriage
-    return stays part of its line and two sections compare byte for byte."""
+    """The lines under `## heading`, up to the next heading outside a fence,
+    trailing blank lines dropped; None when the body has no such section. The
+    first heading of that name wins. Two sections compare byte for byte."""
     lines: list[str] | None = None
-    for line in body.split("\n"):
-        found = SECTION_RE.match(line)
+    for _, line, outside in markdown_lines(body):
+        found = SECTION_RE.match(line) if outside else None
         if found:
             if lines is not None:
                 break
@@ -179,18 +236,91 @@ def section(body: str, heading: str) -> str | None:
     return "\n".join(lines)
 
 
-def marker_refs(body: str, marker_re: re.Pattern[str]) -> set[int]:
-    """Local issue numbers on the lines that carry the marker."""
-    refs: set[int] = set()
-    for line in body.splitlines():
-        if marker_re.search(line):
-            local = CROSS_REPO_TOKEN_RE.sub(" ", line)
-            refs.update(int(n) for n in BARE_ISSUE_RE.findall(local) if len(n) <= 18)
+def checkbox_blocks(text: str) -> list[str]:
+    """Complete checkbox items outside fences.
+
+    An indented fence that continues a criterion keeps every line through its
+    close, even an unindented heading or checkbox-shaped sample. A separate
+    unindented fenced example is not a criterion and cannot start one.
+    """
+    blocks: list[list[str]] = []
+    continuing = False
+    continuation_fence: tuple[str, int] | None = None
+    fence: tuple[str, int] | None = None
+    for _, line, outside in markdown_lines(text):
+        next_fence = fence_transition(line, fence)
+        closes = fence is not None and next_fence is None
+        opens = fence is None and next_fence is not None
+        if continuation_fence is not None:
+            blocks[-1].append(line)
+            if closes:
+                continuation_fence = None
+        elif CHECKBOX_RE.match(line) and outside:
+            blocks.append([line])
+            continuing = True
+        elif continuing and (line.startswith((" ", "\t")) or not line.strip()):
+            blocks[-1].append(line)
+            if opens and line.startswith((" ", "\t")):
+                continuation_fence = next_fence
+        elif line.strip():
+            continuing = False
+        fence = next_fence
+    items = []
+    for block in blocks:
+        while len(block) > 1 and not block[-1].strip():
+            block.pop()
+        items.append("\n".join(block))
+    return items
+
+
+def _clause_segments(line: str, clause_re: re.Pattern[str]) -> list[str]:
+    """The text owned by clauses of one kind. A mixed line is cut at marker
+    starts; a one-marker line keeps the historical whole-line scan."""
+    markers = list(CLAUSE_RE.finditer(line))
+    if not markers:
+        return []
+    if len(markers) == 1:
+        return [line] if clause_re.match(markers[0].group(0)) else []
+    segments = []
+    for index, marker in enumerate(markers):
+        if clause_re.match(marker.group(0)):
+            end = markers[index + 1].start() if index + 1 < len(markers) else len(line)
+            segments.append(line[marker.start():end])
+    return segments
+
+
+def _local_refs(text: str) -> list[str]:
+    refs: list[str] = []
+    local = CROSS_REPO_TOKEN_RE.sub(" ", text)
+    for run in BARE_ISSUE_RE.finditer(local):
+        for digits in re.findall(r"\d+", run.group()):
+            refs.append("".join(str(unicodedata.decimal(c)) for c in digits).lstrip("0") or "0")
     return refs
 
 
-def part_of_refs(body: str) -> set[int]:
-    return {int(n) for n in PART_OF_RE.findall(body) if len(n) <= 18}
+def clause_refs(body: str, clause_re: re.Pattern[str]) -> list[str]:
+    """Unique normalized local issue numbers owned by clauses of one kind."""
+    found: list[str] = []
+    seen: set[str] = set()
+    for line in body.splitlines():
+        for segment in _clause_segments(line, clause_re):
+            for ref in _local_refs(segment):
+                if ref not in seen:
+                    seen.add(ref)
+                    found.append(ref)
+    return found
+
+
+def dependency_refs(body: str) -> list[str]:
+    return clause_refs(body, DEPENDENCY_CLAUSE_RE)
+
+
+def provenance_refs(body: str) -> list[str]:
+    return clause_refs(body, PROVENANCE_CLAUSE_RE)
+
+
+def hierarchy_refs(body: str) -> list[str]:
+    return clause_refs(body, HIERARCHY_CLAUSE_RE)
 
 
 def title_key(title: str) -> str:
@@ -208,17 +338,16 @@ def _line(obj: dict, key: str, where: str) -> str:
 
 
 def _no_marker(value: str, key: str, where: str) -> None:
-    """Refuse text a marker reader would take a reference from: a Depends on / Blocked by or
-    Discovered in line with a local #N (the grammar of gi-deps.py), or a Part of #N."""
-    for line in value.splitlines():
-        local = CROSS_REPO_TOKEN_RE.sub(" ", line)
-        if PART_OF_RE.search(line) or (
-            (DEPENDS_RE.search(line) or DISCOVERED_RE.search(line)) and BARE_ISSUE_RE.search(local)
-        ):
-            raise InvalidInput(
-                f"{where}: `{key}` reads as a Depends on / Blocked by / Part of / "
-                "Discovered in marker — reword that line"
-            )
+    """Refuse text a marker reader would take a local reference from: Depends on /
+    Blocked by, Discovered in or Part of, using the clause grammar of gi-deps.py."""
+    if any(
+        clause_refs(value, clause)
+        for clause in (DEPENDENCY_CLAUSE_RE, PROVENANCE_CLAUSE_RE, HIERARCHY_CLAUSE_RE)
+    ):
+        raise InvalidInput(
+            f"{where}: `{key}` reads as a Depends on / Blocked by / Part of / "
+            "Discovered in marker — reword that line"
+        )
 
 
 def _prose(obj: dict, key: str, where: str) -> str:
@@ -235,14 +364,16 @@ def _prose(obj: dict, key: str, where: str) -> str:
 
 
 def _intent(obj: dict, key: str, where: str) -> str:
-    """`_prose` that states intent only: no code location (SPEC §1.2)."""
+    """`_prose` that states intent only: no code location, cause or implementation order."""
     value = _prose(obj, key, where)
-    found = PATH_LINE_RE.search(value)
+    found = PATH_LINE_RE.search(value) or SOURCE_RE.search(value)
     if found:
         raise InvalidInput(
             f"{where}: `{key}` names a code location ({found.group(0)}) — state the behaviour wanted "
             "and keep the location in `observation` or `location`"
         )
+    if IMPLEMENTATION_RE.search(value):
+        raise InvalidInput(f"{where}: `{key}` infers a cause or directs implementation — state the behavior wanted")
     return value
 
 
@@ -334,7 +465,11 @@ def _listing_rows(existing: object) -> list[dict]:
         isinstance(row, dict)
         and isinstance(row.get("number"), int)
         and not isinstance(row.get("number"), bool)
+        and row["number"] >= 1
         and isinstance(row.get("title"), str)
+        and "body" in row
+        and isinstance(row.get("state"), str)
+        and row["state"].casefold() in {"open", "closed"}
         for row in rows
     ):
         raise Unavailable("the listing of existing issues is not a list of {number, title, body, state} rows")
@@ -348,7 +483,7 @@ def _fetched(listing: list[dict] | None) -> list[dict]:
 
 
 def _is_open(row: dict) -> bool:
-    return str(row.get("state") or "").casefold() != "closed"
+    return row["state"].casefold() == "open"
 
 
 def _row_body(row: dict) -> str:
@@ -377,6 +512,7 @@ def _finding(raw: object, index: int, source: int) -> dict:
         location = _line(raw, "location", where)
         if "`" in location:
             raise InvalidInput(f"{where}: `location` must not hold a backtick")
+        _no_marker(location, "location", where)
     finding["location"] = location
     file_it = raw.get("file")
     if not isinstance(file_it, bool):
@@ -402,7 +538,10 @@ def _finding(raw: object, index: int, source: int) -> dict:
     if not isinstance(confidence, dict):
         confidence = {}
     labels = [DISCOVERED_LABEL] + ([REMAINDER_LABEL] if kind == "review-remainder" else [])
-    context = _prose(raw, "observation", where).splitlines()
+    observation = _prose(raw, "observation", where)
+    if any(CONTEXT_LOCATION_RE.match(line) for line in observation.splitlines()):
+        raise InvalidInput(f"{where}: `observation` uses the reserved Location line — put the location in `location`")
+    context = observation.splitlines()
     if location:
         context.append(f"Location: `{location}`")
     finding["labels"] = labels
@@ -422,6 +561,58 @@ def _finding(raw: object, index: int, source: int) -> dict:
     return finding
 
 
+def _reporter_context(body: str) -> list[str]:
+    """The generated Reporter Context lines, without their blockquote prefix."""
+    lines = body.split("\n")
+    start = next((i for i, line in enumerate(lines) if line.strip() == "> **Reporter Context**"), None)
+    if start is None:
+        return []
+    context: list[str] = []
+    for line in lines[start + 1:]:
+        if not line.startswith(">"):
+            break
+        text = line[1:]
+        if text.startswith(" "):
+            text = text[1:]
+        context.append(text)
+    return context
+
+
+def context_identity(body: str) -> tuple[bool, object, str | None]:
+    """The stable identity carried by a rendered body.
+
+    An ordinary finding is its whitespace-normalized observation plus its
+    location (or no location). A review remainder is the sorted set of its
+    whitespace-normalized observation lines, case preserved, because those
+    lines are the unresolved findings themselves. The Location line is never
+    part of the observation.
+    """
+    observations: list[str] = []
+    location: str | None = None
+    for line in _reporter_context(body):
+        found = CONTEXT_LOCATION_RE.match(line)
+        if found:
+            location = found.group(1).strip()
+        else:
+            observations.append(line)
+    metadata = section(body, "Metadata") or ""
+    remainder = re.search(r"(?m)^\*\*Labels:\*\*[^\n]*\bauto-pilot-followup\b", metadata) is not None
+    if remainder:
+        payload: object = tuple(sorted(set(line for line in (" ".join(item.split()) for item in observations) if line)))
+    else:
+        payload = " ".join("\n".join(observations).split())
+    return remainder, payload, location
+
+
+def _location_file_line(location: str) -> tuple[str, str | None]:
+    found = re.match(r"^(.*):(\d+)$", location)
+    return (found.group(1), found.group(2)) if found else (location, None)
+
+
+def _int_refs(refs: list[str]) -> set[int]:
+    return {int(ref) for ref in refs if len(ref) <= 18}
+
+
 def discovered(request: dict, listing: list[dict] | None, source: int) -> dict:
     rows = _fetched(listing)
     if "findings" not in request:
@@ -434,25 +625,67 @@ def discovered(request: dict, listing: list[dict] | None, source: int) -> dict:
     filed = []
     for row in rows:
         body = _row_body(row)
-        sources = marker_refs(body, DISCOVERED_RE)
-        if sources and (_is_open(row) or source in sources):
-            locations = {m.group(1).strip() for m in map(LOCATION_RE.match, body.splitlines()) if m}
-            filed.append((row, title_key(row["title"]), locations))
+        identity = context_identity(body)
+        sources = _int_refs(provenance_refs(body))
+        if not sources:
+            continue
+        open_now = _is_open(row)
+        remainder = identity[0]
+        if (remainder and open_now and source in sources) or (not remainder and (open_now or source in sources)):
+            filed.append({"row": row, "identity": identity, "open": open_now})
+    filed.sort(key=lambda candidate: (not candidate["open"], candidate["row"]["number"]))
 
-    # One finding per (title, location); the first of each asks the listing. A filed issue answers for one
-    # finding only. Title and location together are matched first, then titles, then locations, so one
-    # title at two places finds the issue of each and a reworded re-run still finds an issue per finding.
-    keys = [(title_key(f["title"]), f["location"]) for f in findings]
-    asking = [i for i, f in enumerate(findings) if "reason" not in f and keys.index(keys[i]) == i]
+    # Only actionable findings ask the listing, keyed by the identity their own
+    # rendered body carries. Exact observation+location matches are one-to-one
+    # before a line-shift match may reuse an issue.
+    asking: dict[tuple[bool, object, str | None], int] = {}
+    for i, finding in enumerate(findings):
+        if "reason" not in finding:
+            asking.setdefault(context_identity(finding["body"]), i)
+    wanted = {i: key for key, i in asking.items()}
+    asking_indexes = set(wanted)
+
+    def open_or_reusable_closed(finding: dict, candidate: dict) -> bool:
+        return candidate["open"] or finding["kind"] not in {"flaky-test", "review-remainder"}
+
+    def exact(want: tuple[bool, object, str | None], finding: dict, candidate: dict) -> bool:
+        got = candidate["identity"]
+        if not open_or_reusable_closed(finding, candidate) or want[0] != got[0] or want[1] != got[1]:
+            return False
+        return want[0] or want[2] == got[2]
+
+    def line_shifted(want: tuple[bool, object, str | None], finding: dict, candidate: dict) -> bool:
+        got = candidate["identity"]
+        if (
+            not open_or_reusable_closed(finding, candidate)
+            or want[0]
+            or got[0]
+            or want[1] != got[1]
+            or not want[2]
+            or not got[2]
+            or want[2] == got[2]
+        ):
+            return False
+        want_file, want_line = _location_file_line(want[2])
+        got_file, got_line = _location_file_line(got[2])
+        return (
+            want_line is not None
+            and got_line is not None
+            and want_file == got_file
+            and title_key(finding["title"]) == title_key(candidate["row"]["title"])
+        )
+
     matched: dict[int, dict] = {}
     answered: set[int] = set()
-    for by_title, by_place in ((True, True), (True, False), (False, True)):
-        for i in asking:
-            for j, (row, key, locations) in enumerate(filed):
-                same = (not by_title or key == keys[i][0]) and (not by_place or keys[i][1] in locations)
-                if same and i not in matched and j not in answered:
-                    matched[i] = row
+    for matches in (exact, line_shifted):
+        for i, want in wanted.items():
+            if i in matched:
+                continue
+            for j, candidate in enumerate(filed):
+                if j not in answered and matches(want, findings[i], candidate):
+                    matched[i] = candidate["row"]
                     answered.add(j)
+                    break
 
     result: dict = {"source": source, "create": [], "existing": [], "waived": []}
     for i, finding in enumerate(findings):
@@ -461,7 +694,7 @@ def discovered(request: dict, listing: list[dict] | None, source: int) -> dict:
         if "reason" in finding:
             entry.update(reason=finding["reason"], report=f"○ not filed — {title} ({finding['reason']})")
             result["waived"].append(entry)
-        elif i not in asking:
+        elif i not in asking_indexes:
             reason = "listed twice in this run"
             entry.update(reason=reason, report=f"○ not filed — {title} ({reason})")
             result["waived"].append(entry)
@@ -500,6 +733,21 @@ def checklist_children(body: str) -> list[int]:
     return list(dict.fromkeys(numbers))
 
 
+def checklist_child_rows(body: str) -> list[tuple[int, str]]:
+    children = section(body, "Children")
+    return [(int(m.group(1)), m.group(2)) for m in map(CHILD_LINE_RE.match, (children or "").splitlines()) if m]
+
+
+def _planned_titles(request: dict) -> list[str]:
+    raw = request.get("planned")
+    if not isinstance(raw, list) or len(raw) < 2:
+        raise InvalidInput("`planned` must list at least two child titles from the split plan, in order")
+    titles = [_child_title({"title": item}, f"planned[{index}]") for index, item in enumerate(raw)]
+    if len({title_key(title) for title in titles}) != len(titles):
+        raise InvalidInput("`planned` must not repeat a child title")
+    return titles
+
+
 def split_gate(request: dict) -> dict:
     body = _body(request)
     split_at = _split_at(request, allow_never=True)
@@ -509,18 +757,25 @@ def split_gate(request: dict) -> dict:
     states = request.get("children", [])
     if not isinstance(states, list) or not all(isinstance(row, dict) for row in states):
         raise InvalidInput("`children` must be a list of {number, state} objects")
-    closed = {
-        row["number"]
-        for row in states
-        if isinstance(row.get("number"), int) and str(row.get("state") or "").casefold() == "closed"
-    }
+    state_by_number: dict[int, object] = {}
+    states_untrusted = False
+    for row in states:
+        number = row.get("number")
+        state = row.get("state")
+        if isinstance(number, bool) or not isinstance(number, int) or number < 1:
+            states_untrusted = True
+            continue
+        if number in state_by_number and state_by_number[number] != state:
+            states_untrusted = True
+        state_by_number[number] = state
+    closed = {number for number, state in state_by_number.items() if state == "CLOSED"}
 
     effort = EFFORT_RE.search(section(body, "Metadata") or "")
     band = effort.group(1) if effort else None
     plan = PLAN_MAP_RE.search(body)
     mapped = PLAN_CHILD_RE.findall(plan.group(1).rsplit("<!-- plan-dashboard:end -->", 1)[0]) if plan else []
     children = list(dict.fromkeys(checklist_children(body) + [int(n) for n in mapped]))
-    open_children = [n for n in children if n not in closed]
+    open_children = children[:] if states_untrusted and children else [n for n in children if n not in closed]
     result = {"verdict": "skip", "band": band, "line": "", "children": children, "open_children": open_children}
     big = split_at != NEVER and band is not None and SIZES.index(band) >= SIZES.index(split_at)
 
@@ -528,23 +783,31 @@ def split_gate(request: dict) -> dict:
         result.update(reason=reason, line=f"○ Split: skipped ({shown})" if shown and big else "")
         return result
 
-    if split_at == NEVER:
-        return skip("never")
     if open_children:
         result.update(verdict="blocked", reason="children_open")
         return result
+    if split_at == NEVER:
+        return skip("never")
     if children or plan:
         return skip("already_split", "already split")
     if not big:
         return skip("below_size" if band else "no_band")
-    if part_of_refs(body):
-        return skip("sub_issue", "is a sub-issue")
     if normalized_now or not NORMALIZED_RE.search(body):
         return skip("normalized_this_run", "normalized this run")
     if "(needs review)" in effort.group(2):
         return skip("low_confidence", f"Effort {band} is low-confidence")
     result.update(verdict="split", reason="size")
     return result
+
+
+def child_contract(body: str) -> tuple[tuple[str, ...], str, frozenset[str]]:
+    """The reusable part of a sub-issue, independent of its title: complete
+    acceptance-criterion blocks, Constraints, and inherited dependencies."""
+    return (
+        tuple(checkbox_blocks(section(body, "Acceptance Criteria") or "")),
+        section(body, "Constraints") or "",
+        frozenset(dependency_refs(body)),
+    )
 
 
 def split_plan(request: dict, listing: list[dict] | None, parent: int) -> dict:
@@ -561,7 +824,7 @@ def split_plan(request: dict, listing: list[dict] | None, parent: int) -> dict:
     if issue_type not in TYPE_FIELDS:
         raise InvalidInput("the parent's `## Type` is not Bug, Feature or Improvement")
     criteria_text = section(body, "Acceptance Criteria") or ""
-    parent_criteria = [line for line in criteria_text.split("\n") if CHECKBOX_RE.match(line)]
+    parent_criteria = checkbox_blocks(criteria_text)
     if not parent_criteria:
         raise InvalidInput("the parent has no acceptance criteria to hand to its sub-issues")
     metadata = section(body, "Metadata") or ""
@@ -578,17 +841,34 @@ def split_plan(request: dict, listing: list[dict] | None, parent: int) -> dict:
     raw_children = request.get("children")
     if not isinstance(raw_children, list) or len(raw_children) < 2:
         raise InvalidInput("`children` must list at least two sub-issues")
-    bound = {title_key(row["title"]): row for row in reversed(rows) if parent in part_of_refs(_row_body(row))}
+
+    # Every record that already belongs to this parent counts, whoever created
+    # it. A noncanonical or conflicting parent marker is unsafe to ignore: it
+    # would make the retry create a duplicate beside the child it could not read.
+    part_rows = []
+    for row in rows:
+        row_body = _row_body(row)
+        parents = set(hierarchy_refs(row_body))
+        if str(parent) not in parents:
+            continue
+        lines = row_body.splitlines()
+        if parents != {str(parent)} or not lines or lines[-1] != f"Part of #{parent}":
+            raise Unavailable(f"existing issue #{row['number']} has a conflicting or noncanonical Part of marker — nothing rendered")
+        part_rows.append((row, row_body))
+
     # The parent's own dependencies, as gi-deps.py reads them. Its sub-issues are not among them: a bound
-    # parent depends on each, and a sub-issue that inherited that line would wait for itself.
-    own = {parent, *checklist_children(body), *(row["number"] for row in bound.values())}
-    depends = sorted(marker_refs(body, DEPENDS_RE) - own)
+    # parent depends on each, and a sub-issue that inherited that line would wait for itself. References stay
+    # normalized text so an overlong number is never silently dropped or sent through int().
+    own = {str(parent), *(str(n) for n in checklist_children(body)), *(str(row["number"]) for row, _ in part_rows)}
+    depends = [ref for ref in dependency_refs(body) if ref not in own]
+    depends = sorted(depends, key=lambda ref: (len(ref), ref))
     tail = f"Part of #{parent}"
     if depends:
         tail = "Depends on " + ", ".join(f"#{n}" for n in depends) + "\n\n" + tail
+
     claimed: set[int] = set()
     titles: set[str] = set()
-    children = []
+    planned = []
     for index, raw in enumerate(raw_children):
         where = f"children[{index}]"
         if not isinstance(raw, dict):
@@ -624,14 +904,45 @@ def split_plan(request: dict, listing: list[dict] | None, parent: int) -> dict:
             tail,
             "\n".join(line.rstrip("\r") for line in (section(body, "Constraints") or "").split("\n")).strip("\n"),
         )
-        match = bound.get(title_key(title))
-        if match is not None:
-            children.append({"title": title, "verdict": "existing", "number": match["number"]})
-        else:
-            children.append({"title": title, "verdict": "create", "body": rendered, "labels": labels})
+        planned.append({"title": title, "body": rendered, "contract": child_contract(rendered)})
+
     unclaimed = [f"AC{n}" for n in range(1, len(parent_criteria) + 1) if n not in claimed]
     if unclaimed:
         raise InvalidInput("no sub-issue claims parent criterion " + ", ".join(unclaimed))
+    contracts = [item["contract"] for item in planned]
+    if len(set(contracts)) != len(contracts):
+        raise Unavailable("two planned sub-issues have the same contract — retry with distinct coverage")
+
+    matched: dict[int, dict] = {}
+    for row, row_body in part_rows:
+        contract = child_contract(row_body)
+        matches = [index for index, item in enumerate(planned) if item["contract"] == contract]
+        number = row["number"]
+        if not matches:
+            raise Unavailable(f"existing child #{number} does not match the planned coverage — nothing rendered")
+        index = matches[0]
+        if index in matched:
+            raise Unavailable(f"existing child #{number} makes the planned coverage ambiguous — nothing rendered")
+        matched[index] = row
+
+    children = []
+    final_titles: set[str] = set()
+    for index, item in enumerate(planned):
+        row = matched.get(index)
+        if row is not None:
+            try:
+                title = _child_title(row, f"existing issue #{row['number']}")
+            except InvalidInput as exc:
+                raise Unavailable(f"existing child #{row['number']} has an unsafe title — nothing rendered") from exc
+            child = {"title": title, "verdict": "existing", "number": row["number"]}
+        else:
+            title = item["title"]
+            child = {"title": title, "verdict": "create", "body": item["body"], "labels": labels}
+        key = title_key(title)
+        if key in final_titles:
+            raise Unavailable("two planned or existing children share a title — nothing rendered")
+        final_titles.add(key)
+        children.append(child)
     return {
         "parent": parent,
         "children": children,
@@ -642,27 +953,38 @@ def split_plan(request: dict, listing: list[dict] | None, parent: int) -> dict:
 
 def _bound_children(request: dict) -> list[tuple[int, str]]:
     raw = request.get("children")
-    if not isinstance(raw, list) or not raw:
-        raise InvalidInput("`children` must list the sub-issues as {number, title}")
+    if not isinstance(raw, list) or len(raw) < 2:
+        raise InvalidInput("`children` must list at least two sub-issues as {number, title}")
     children = []
     for index, child in enumerate(raw):
         if not isinstance(child, dict):
             raise InvalidInput(f"children[{index}] must be an object")
         where = f"children[{index}]"
         children.append((_number(child.get("number"), f"{where}.number"), _child_title(child, where)))
+    numbers = [number for number, _ in children]
+    if len(set(numbers)) != len(numbers):
+        raise InvalidInput("`children` must not repeat a sub-issue number")
+    if len({title_key(title) for _, title in children}) != len(children):
+        raise InvalidInput("`children` must not repeat a sub-issue title")
     return children
 
 
 def split_bind(request: dict) -> dict:
     body = _body(request)
+    planned = _planned_titles(request)
     children = _bound_children(request)
+    if len(children) != len(planned):
+        raise InvalidInput("`children` must cover every planned child exactly once")
+    for index, ((_, title), expected) in enumerate(zip(children, planned)):
+        if title != expected:
+            raise InvalidInput(f"children[{index}].title does not match the split plan")
     before = section(body, "Acceptance Criteria")
     if before is None:
         raise InvalidInput("the parent body has no `## Acceptance Criteria` section")
     listed = set(checklist_children(body))
     items = [f"- [ ] #{number} — {title}" for number, title in children if number not in listed]
     lines = body.rstrip("\n").split("\n")
-    headings = [i for i, line in enumerate(lines) if SECTION_RE.match(line)]
+    headings = [i for i, line, outside in markdown_lines("\n".join(lines)) if outside and SECTION_RE.match(line)]
     start = next((i for i in headings if SECTION_RE.match(lines[i]).group(1) == "Children"), None)
     if start is None:
         lines += ["", "## Children", ""] + items
@@ -671,7 +993,8 @@ def split_bind(request: dict) -> dict:
         last = max((i for i in range(start, end) if CHILD_ITEM_RE.match(lines[i])), default=start)
         lines[last + 1 : last + 1] = items
     new_body = "\n".join(lines)
-    missing = [number for number, _ in children if number not in marker_refs(new_body, DEPENDS_RE)]
+    depended = set(dependency_refs(new_body))
+    missing = [number for number, _ in children if str(number) not in depended]
     if missing:
         new_body += "\n\nDepends on " + ", ".join(f"#{number}" for number in missing)
     new_body += "\n"
@@ -684,18 +1007,36 @@ def split_verify(request: dict) -> dict:
     before = section(_body(request, "before"), "Acceptance Criteria")
     if before is None:
         raise InvalidInput("`before` has no `## Acceptance Criteria` section")
+    planned = _planned_titles(request)
     after = _body(request, "after")
     raw = request.get("children")
-    if not isinstance(raw, list) or not raw:
-        raise InvalidInput("`children` must list the sub-issue numbers")
+    if not isinstance(raw, list) or len(raw) < 2:
+        raise InvalidInput("`children` must list at least two sub-issue numbers")
     children = [_number(number, f"children[{index}]") for index, number in enumerate(raw)]
+    if len(set(children)) != len(children):
+        raise InvalidInput("`children` must not repeat a sub-issue number")
+    if len(children) != len(planned):
+        raise InvalidInput("`children` must cover every planned child exactly once")
     reasons = []
     if section(after, "Acceptance Criteria") != before:
         reasons.append("the ## Acceptance Criteria section changed")
-    listed = set(checklist_children(after))
-    depended = marker_refs(after, DEPENDS_RE)
+    rows = checklist_child_rows(after)
+    listed = {number for number, _ in rows}
+    readback = {}
+    counts: dict[int, int] = {}
+    for number, title in rows:
+        readback.setdefault(number, title)
+        counts[number] = counts.get(number, 0) + 1
+    depended = set(dependency_refs(after))
+    reasons += [f"## Children lists #{n} more than once" for n in sorted(counts) if counts[n] > 1]
+    reasons += [f"## Children lists unexpected #{n}" for n in sorted(listed) if n not in children]
     reasons += [f"## Children does not list #{n}" for n in children if n not in listed]
-    reasons += [f"no Depends on line names #{n}" for n in children if n not in depended]
+    reasons += [
+        f"## Children lists #{n} with a different title"
+        for n, expected in zip(children, planned)
+        if n in listed and readback.get(n) != expected
+    ]
+    reasons += [f"no Depends on line names #{n}" for n in children if str(n) not in depended]
     return {"verdict": "mismatch" if reasons else "bound", "reasons": reasons}
 
 

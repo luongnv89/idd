@@ -26,33 +26,8 @@
     {
       "argv": [
         "api",
-        "user",
-        "--jq",
-        ".login"
-      ],
-      "stdout": "eval-bot\n",
-      "stderr": "",
-      "exit": 0
-    },
-    {
-      "argv": [
-        "issue",
-        "view",
-        "725",
-        "--json",
-        "createdAt",
-        "--jq",
-        ".createdAt"
-      ],
-      "stdout": "2026-12-07T16:50:17Z\n",
-      "stderr": "",
-      "exit": 0
-    },
-    {
-      "argv": [
-        "api",
         "--paginate",
-        "repos/{owner}/{repo}/issues?state=all&creator=eval-bot&since=2026-12-07T16:50:17Z&per_page=100",
+        "repos/{owner}/{repo}/issues?state=all&per_page=100",
         "--jq",
         "{existing: {fetched: true, issues: [.[] | select(.pull_request | not) | {number, title, body, state}]}}"
       ],
@@ -114,11 +89,9 @@
         "view",
         "725",
         "--json",
-        "body",
-        "--jq",
-        ".body"
+        "body,labels,state"
       ],
-      "stdout": "<!-- idd:normalized v1 -->\n## Type\nFeature\n\n## Description\nWork an agent discovers while resolving or reviewing an issue ends up where nothing picks it up again.\n\nProposed:\n- /issue-resolver and /issue-pr-review file each out-of-scope finding they decide not to fix as its own conforming issue.\n- An issue sized XL (or above a configured size) is split into sub-issues before resolving.\n\n> **Reporter Context**\n> \"File all 4 now, then work on idea 1 first\"\n\n## Acceptance Criteria\n- [ ] A finding the resolver or reviewer leaves unfixed is filed once as a conforming issue\n- [ ] Waived review notes are filed or listed with the reason (medium confidence)\n- [ ] An issue at or above the configured size is split into sub-issues before resolving\n\n## Constraints\n- **Invariant:** Splitting never changes the parent's acceptance criteria.\n\n## Metadata\n**Priority:** P2 (medium confidence)\n**Effort:** XL (medium confidence)\n**Labels:** feature\n",
+      "stdout": "{\"body\": \"<!-- idd:normalized v1 -->\\n## Type\\nFeature\\n\\n## Description\\nWork an agent discovers while resolving or reviewing an issue ends up where nothing picks it up again.\\n\\nProposed:\\n- /issue-resolver and /issue-pr-review file each out-of-scope finding they decide not to fix as its own conforming issue.\\n- An issue sized XL (or above a configured size) is split into sub-issues before resolving.\\n\\n> **Reporter Context**\\n> \\\"File all 4 now, then work on idea 1 first\\\"\\n\\n## Acceptance Criteria\\n- [ ] A finding the resolver or reviewer leaves unfixed is filed once as a conforming issue\\n- [ ] Waived review notes are filed or listed with the reason (medium confidence)\\n- [ ] An issue at or above the configured size is split into sub-issues before resolving\\n\\n## Constraints\\n- **Invariant:** Splitting never changes the parent's acceptance criteria.\\n\\n## Metadata\\n**Priority:** P2 (medium confidence)\\n**Effort:** XL (medium confidence)\\n**Labels:** feature\\n\", \"labels\": [{\"name\": \"feature\"}, {\"name\": \"priority:medium\"}], \"state\": \"OPEN\"}\n",
       "stderr": "",
       "exit": 0
     },
@@ -231,32 +204,6 @@
       "exit": 0
     },
     {
-      "argv": [
-        "issue",
-        "view",
-        "728",
-        "--json",
-        "createdAt",
-        "--jq",
-        ".createdAt"
-      ],
-      "stdout": "2026-12-08T09:00:00Z\n",
-      "stderr": "",
-      "exit": 0
-    },
-    {
-      "argv": [
-        "api",
-        "--paginate",
-        "repos/{owner}/{repo}/issues?state=all&creator=eval-bot&since=2026-12-08T09:00:00Z&per_page=100",
-        "--jq",
-        "{existing: {fetched: true, issues: [.[] | select(.pull_request | not) | {number, title, body, state}]}}"
-      ],
-      "stdout": "{\"existing\": {\"fetched\": true, \"issues\": []}}\n",
-      "stderr": "",
-      "exit": 0
-    },
-    {
       "match": "prefix",
       "argv": [
         "issue",
@@ -286,7 +233,7 @@
         "issue",
         "create",
         "--title",
-        "Restore a parent whose split is not bound"
+        "Preserve concurrent edits during a split"
       ],
       "stdout": "https://github.com/eval/harness/issues/832\n",
       "stderr": "",
@@ -300,7 +247,7 @@
         "--json",
         "number,body"
       ],
-      "stdout": "{\"number\": 832, \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nFeature\\n\\n## Description\\n\\nA parent whose body fails its check after the split is put back.\\n\\n> **Reporter Context**\\n> From #728:\\n> An issue sized XL (or above a configured size) is split into sub-issues before resolving\\n\\n## Acceptance Criteria\\n\\n- [ ] An issue at or above the configured size is split into sub-issues before resolving\\n\\n## Constraints\\n\\n- **Invariant:** Splitting never changes the parent's acceptance criteria.\\n\\n## Metadata\\n\\n**Priority:** P2 (medium confidence)\\n**Effort:** S (medium confidence)\\n**Labels:** feature (high confidence)\\n\\nPart of #728\\n\"}\n",
+      "stdout": "{\"number\": 832, \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nFeature\\n\\n## Description\\n\\nA conflicting edit survives the split.\\n\\n> **Reporter Context**\\n> From #728:\\n> An issue sized XL (or above a configured size) is split into sub-issues before resolving\\n\\n## Acceptance Criteria\\n\\n- [ ] An issue at or above the configured size is split into sub-issues before resolving\\n\\n## Constraints\\n\\n- **Invariant:** Splitting never changes the parent's acceptance criteria.\\n\\n## Metadata\\n\\n**Priority:** P2 (medium confidence)\\n**Effort:** S (medium confidence)\\n**Labels:** feature (high confidence)\\n\\nPart of #728\\n\"}\n",
       "stderr": "",
       "exit": 0
     },
@@ -310,11 +257,9 @@
         "view",
         "728",
         "--json",
-        "body",
-        "--jq",
-        ".body"
+        "body,labels,state"
       ],
-      "stdout": "<!-- idd:normalized v1 -->\n## Type\nFeature\n\n## Description\nA third large issue, whose body is edited by someone else while it is being split.\n\nProposed:\n- /issue-resolver and /issue-pr-review file each out-of-scope finding they decide not to fix as its own conforming issue.\n- An issue sized XL (or above a configured size) is split into sub-issues before resolving.\n\n> **Reporter Context**\n> \"File all 4 now, then work on idea 1 first\"\n\n## Acceptance Criteria\n- [ ] A finding the resolver or reviewer leaves unfixed is filed once as a conforming issue\n- [ ] Waived review notes are filed or listed with the reason (medium confidence)\n- [ ] An issue at or above the configured size is split into sub-issues before resolving\n\n## Constraints\n- **Invariant:** Splitting never changes the parent's acceptance criteria.\n\n## Metadata\n**Priority:** P2 (medium confidence)\n**Effort:** XL (medium confidence)\n**Labels:** feature\n",
+      "stdout": "{\"body\": \"<!-- idd:normalized v1 -->\\n## Type\\nFeature\\n\\n## Description\\nA third large issue, whose body is edited by someone else while it is being split.\\n\\nProposed:\\n- /issue-resolver and /issue-pr-review file each out-of-scope finding they decide not to fix as its own conforming issue.\\n- An issue sized XL (or above a configured size) is split into sub-issues before resolving.\\n\\n> **Reporter Context**\\n> \\\"File all 4 now, then work on idea 1 first\\\"\\n\\n## Acceptance Criteria\\n- [ ] A finding the resolver or reviewer leaves unfixed is filed once as a conforming issue\\n- [ ] Waived review notes are filed or listed with the reason (medium confidence)\\n- [ ] An issue at or above the configured size is split into sub-issues before resolving\\n\\n## Constraints\\n- **Invariant:** Splitting never changes the parent's acceptance criteria.\\n\\n## Metadata\\n**Priority:** P2 (medium confidence)\\n**Effort:** XL (medium confidence)\\n**Labels:** feature\\n\", \"labels\": [{\"name\": \"feature\"}, {\"name\": \"priority:medium\"}], \"state\": \"OPEN\"}\n",
       "stderr": "",
       "exit": 0
     },
@@ -338,7 +283,7 @@
         "--json",
         "number,body"
       ],
-      "stdout": "{\"number\": 728, \"body\": \"<!-- idd:normalized v1 -->\\n## Type\\nFeature\\n\\n## Description\\nA third large issue, whose body is edited by someone else while it is being split.\\n\\nProposed:\\n- /issue-resolver and /issue-pr-review file each out-of-scope finding they decide not to fix as its own conforming issue.\\n- An issue sized XL (or above a configured size) is split into sub-issues before resolving.\\n\\n> **Reporter Context**\\n> \\\"File all 4 now, then work on idea 1 first\\\"\\n\\n## Acceptance Criteria\\n- [ ] A finding the resolver or reviewer leaves unfixed is filed once, or twice, as a conforming issue\\n- [ ] Waived review notes are filed or listed with the reason (medium confidence)\\n- [ ] An issue at or above the configured size is split into sub-issues before resolving\\n\\n## Constraints\\n- **Invariant:** Splitting never changes the parent's acceptance criteria.\\n\\n## Metadata\\n**Priority:** P2 (medium confidence)\\n**Effort:** XL (medium confidence)\\n**Labels:** feature\\n\\n## Children\\n\\n- [ ] #831 — Record a split in the run log\\n- [ ] #832 — Restore a parent whose split is not bound\\n\\nDepends on #831, #832\\n\"}\n",
+      "stdout": "{\"number\": 728, \"body\": \"<!-- idd:normalized v1 -->\\n## Type\\nFeature\\n\\n## Description\\nA third large issue, whose body is edited by someone else while it is being split.\\n\\nProposed:\\n- /issue-resolver and /issue-pr-review file each out-of-scope finding they decide not to fix as its own conforming issue.\\n- An issue sized XL (or above a configured size) is split into sub-issues before resolving.\\n\\n> **Reporter Context**\\n> \\\"File all 4 now, then work on idea 1 first\\\"\\n\\n## Acceptance Criteria\\n- [ ] A finding the resolver or reviewer leaves unfixed is filed once, or twice, as a conforming issue\\n- [ ] Waived review notes are filed or listed with the reason (medium confidence)\\n- [ ] An issue at or above the configured size is split into sub-issues before resolving\\n\\n## Constraints\\n- **Invariant:** Splitting never changes the parent's acceptance criteria.\\n\\n## Metadata\\n**Priority:** P2 (medium confidence)\\n**Effort:** XL (medium confidence)\\n**Labels:** feature\\n\\n## Children\\n\\n- [ ] #831 — Record a split in the run log\\n- [ ] #832 — Preserve concurrent edits during a split\\n\\nDepends on #831, #832\\n\"}\n",
       "stderr": "",
       "exit": 0
     }

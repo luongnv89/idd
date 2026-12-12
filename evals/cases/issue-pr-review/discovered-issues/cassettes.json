@@ -15,7 +15,7 @@
       "argv": [
         "api",
         "--paginate",
-        "repos/{owner}/{repo}/issues?labels=discovered&state=all&per_page=100",
+        "repos/{owner}/{repo}/issues?state=all&per_page=100",
         "--jq",
         "{existing: {fetched: true, issues: [.[] | select(.pull_request | not) | {number, title, body, state}]}}"
       ],
@@ -41,9 +41,9 @@
         "view",
         "401",
         "--json",
-        "number,labels,body"
+        "number,labels,body,state"
       ],
-      "stdout": "{\"number\": 401, \"labels\": [{\"name\": \"discovered\"}], \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nBug (high confidence)\\n\\n## Description\\n\\nThe parser accepts a request with an empty header.\\n\\n**Current behavior:** A request with an empty header is parsed as valid.\\n\\n**Expected behavior:** A request with an empty header is refused with an error.\\n\\n> **Reporter Context**\\n> parse() indexes header[0] without checking its length\\n> Location: `src/parser.py:42`\\n\\n## Acceptance Criteria\\n\\n- [ ] A request with an empty header is refused with an error (high confidence)\\n\\n## Metadata\\n\\n**Priority:** P1 (medium confidence)\\n**Effort:** S (medium confidence)\\n**Labels:** discovered (high confidence)\\n\\nDiscovered in #87\\n\"}\n",
+      "stdout": "{\"number\": 401, \"labels\": [{\"name\": \"discovered\"}], \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nBug (high confidence)\\n\\n## Description\\n\\nThe parser accepts a request with an empty header.\\n\\n**Current behavior:** A request with an empty header is parsed as valid.\\n\\n**Expected behavior:** A request with an empty header is refused with an error.\\n\\n> **Reporter Context**\\n> parse() indexes header[0] without checking its length\\n> Location: `src/parser.py:42`\\n\\n## Acceptance Criteria\\n\\n- [ ] A request with an empty header is refused with an error (high confidence)\\n\\n## Metadata\\n\\n**Priority:** P1 (medium confidence)\\n**Effort:** S (medium confidence)\\n**Labels:** discovered (high confidence)\\n\\nDiscovered in #87\\n\", \"state\": \"OPEN\"}\n",
       "stderr": "",
       "exit": 0
     },
@@ -65,9 +65,9 @@
         "view",
         "402",
         "--json",
-        "number,labels,body"
+        "number,labels,body,state"
       ],
-      "stdout": "{\"number\": 402, \"labels\": [{\"name\": \"discovered\"}], \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nImprovement (medium confidence)\\n\\n## Description\\n\\nThe retry limit is one named setting.\\n\\n**Current state:** The retry limit is a bare number in two modules.\\n\\n**Proposed change:** Both modules read one named setting.\\n\\n> **Reporter Context**\\n> 3 is repeated in client.py and worker.py\\n\\n## Acceptance Criteria\\n\\n- [ ] Changing the setting changes the limit in both modules (medium confidence)\\n\\n## Metadata\\n\\n**Priority:** P3 (needs review)\\n**Effort:** XS (needs review)\\n**Labels:** discovered (high confidence)\\n\\nDiscovered in #87\\n\"}\n",
+      "stdout": "{\"number\": 402, \"labels\": [{\"name\": \"discovered\"}], \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nImprovement (medium confidence)\\n\\n## Description\\n\\nThe retry limit is one named setting.\\n\\n**Current state:** The retry limit is a bare number in two modules.\\n\\n**Proposed change:** Both modules read one named setting.\\n\\n> **Reporter Context**\\n> 3 is repeated in client.py and worker.py\\n\\n## Acceptance Criteria\\n\\n- [ ] Changing the setting changes the limit in both modules (medium confidence)\\n\\n## Metadata\\n\\n**Priority:** P3 (needs review)\\n**Effort:** XS (needs review)\\n**Labels:** discovered (high confidence)\\n\\nDiscovered in #87\\n\", \"state\": \"OPEN\"}\n",
       "stderr": "",
       "exit": 0
     }
