@@ -8,18 +8,16 @@
 #   per-step reference now carries spliced back at its pointer, in reading
 #   order. Use it where an assertion is about the skill's contract; read the
 #   SKILL file itself where the assertion is about that file (its line cap, its
-#   pointers, its frontmatter). The file lives under the ignored tests/tmp/ and
-#   is named for the calling script's PID, so two test runs in one checkout
-#   never share it; files older than two hours are pruned on each call.
+#   pointers, its frontmatter).
+#   Each call gets a fresh file under the ignored tests/tmp/ so later calls
+#   cannot overwrite it. Files older than two hours are pruned on each call.
 #   Returns 1, printing nothing, when the document cannot be built.
 skill_flat() {
-  local dir="$1" lib out tag
-  lib="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  case "$dir" in */src/*) tag=src ;; *) tag=built ;; esac
+  local dir="$1" lib out
+  lib="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || return 1
   mkdir -p "$lib/../tmp/flat" || return 1
-  find "$lib/../tmp/flat" -name '*.md' -mmin +120 -delete 2>/dev/null || true
-  out="$lib/../tmp/flat/$tag-$(basename "$dir").$$.md"
-  python3 "$lib/skill_flat.py" "$dir" >"$out.part" || { rm -f "$out.part"; return 1; }
-  mv -f "$out.part" "$out"
+  find "$lib/../tmp/flat" -type f \( -name '*.md' -o -name 'flat.*' \) -mmin +120 -delete 2>/dev/null || true
+  out="$(mktemp "$lib/../tmp/flat/flat.XXXXXXXX")" || return 1
+  python3 "$lib/skill_flat.py" "$dir" >"$out" || { rm -f "$out"; return 1; }
   printf '%s\n' "$out"
 }
