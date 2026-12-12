@@ -2,11 +2,12 @@
 name: "plan-to-issues"
 description: "Convert any phased plan file, or a conversation about what to build, into labelled GitHub issues under one tracking epic mapping each issue to its source task. No plan file required. Don't use for writing plans, resolving issues, or triage."
 license: MIT
-compatibility: "Requires git and GitHub CLI (gh) with authentication (`gh auth status`), plus the sibling issue-creator skill from the same idd distribution."
 metadata:
-  version: 2.4.2
+  version: 2.5.0
   author: "Luong NGUYEN <luongnv89@gmail.com>"
   effort: high
+  compatibility: "Requires git and GitHub CLI (gh) with authentication (`gh auth status`), plus the sibling issue-creator skill from the same idd distribution."
+  dependencies: "issue-creator"
   architecture: "orchestrator (resolve input → worklist → label set → epic → per-phase issue-creator batch → sub-issue registration → static map render → verify-by-re-read)"
 ---
 
@@ -120,7 +121,7 @@ Resolve the mode first — each is a distinct branch.
 | `/plan-to-issues` | Create | Resolve the input, create the epic and one issue per task |
 | `/plan-to-issues <path.md>` | Create | Forced to that plan file — **any** path, no filename special-casing |
 | `/plan-to-issues --from-conversation` | Create | Forced to conversational intent; skips plan discovery |
-| `… --from-conversation --epic <n>` | Create | Resume: restore worklist from `## Source`, file remaining |
+| `/plan-to-issues --from-conversation --epic <n>` | Create | Resume: restore worklist from `## Source`, file remaining |
 | `/plan-to-issues --dry-run` | Preview | Resolve, parse or draft, compute labels, print the task table and map preview. **Creates nothing** |
 | `/plan-to-issues --phase P0,P1` | Create (filtered) | Only those phases; the map still lists every phase, unfiled ones `— not filed` |
 | `/plan-to-issues sync <epic#>` | Sync | Re-render epic `#N`'s map. Creates no issues |
@@ -129,139 +130,19 @@ Resolve the mode first — each is a distinct branch.
 
 ## Workflow (Create mode)
 
-### Phase 0 — Preflight (gate)
+Seven phases, in order. At each phase, follow that phase's section of `references/workflow.md` — its procedure, its non-negotiables and its full completion criteria — and emit the phase's report before starting the next. This overview names what each phase decides.
 
-Verify every dependency in the **Dependencies** table before the first mutation, then report the
-results **together** — never stop at the first failure, never file an issue with an unresolved
-check. Five check groups: **env** (git; `python3` degrades, never stops), **gh** (six readiness probes, because "`gh` is
-installed" is not "`gh` can file 50 issues here as the right user"), **skill** (`issue-creator`),
-**bundled** (this skill's files), **input**. Commands, the stop / degrade / confirm / warn table,
-and every failure block: `references/preflight.md`.
+| Phase | What it does | Gate |
+|---|---|---|
+| 0 — Preflight | Verifies every dependency and resolves the input before the first mutation; reports all failures together | zero applicable checks `×`, exactly one `source.kind` + `source.value`; a `PARTIAL` preflight never proceeds |
+| 1 — Build the worklist | Parses the plan file **source-faithfully**, or drafts from the conversation and asks once (`[Y]es / [e]dit / [n]o`, **no auto-accept**) | every task has an id, title, ≥ 1 criterion, `Dependencies` and an effort; a mismatch is a **FAIL**, never a partial backlog |
+| 2 — Resolve the label set | Computes each task's **label set** and creates the missing labels without asking | every task has a `phase:` and a type label; each label exists or is on the dropped list |
+| 3 — Create the epic | Looks for this source's epic by its **source marker** first, else creates it through `/issue-creator`; binds the marker and the map sentinels | the epic is `OPEN`, labelled `epic`, with exactly one source marker and one sentinel pair |
+| 4 — File the issues | One `/issue-creator … --parent <epic>` batch per phase, then the label set, native sub-issue registration and the dependency pass | created + skipped equals the worklist count; every failed task is listed by id, never silently dropped |
+| 5 — Render the epic plan map | Renders the **static map** with `shared/scripts/gi-plan-map.py` and replaces only the region between the sentinels | renderer exit 0; both sentinels exactly once; no status marker in the block |
+| 6 — Verify and report | **verify-by-re-read** every claim, repair what is repairable, report what is not | never `DONE` while a completion criterion is unmet |
 
-**Resolve the input here**, by the ordered rules in `references/input-resolution.md`: explicit path
-→ `--from-conversation` → *both available, ask once* → plan discovery → conversational fallback →
-requirements-document fallback (ask once; skipped with no user present) → stop. Record `source.kind` and `source.value`; Phase 3 binds the epic to them. Never guess between
-candidates, and never fall back from an unparseable plan file to the conversation.
-
-**Sync mode** runs a reduced preflight: env and gh only, budget 10 requests.
-
-**Completion criteria:** every applicable check reports a value; every failure prints its fix block;
-every degraded check is recorded and repeated in the final report; the input resolved to exactly one
-`source.kind` + `source.value`; zero applicable checks are `×`. A `PARTIAL` preflight never proceeds.
-
-### Phase 1 — Build the worklist (gate)
-
-Both inputs produce the same worklist schema (`references/plan-parsing.md`); the path depends on
-`source.kind`, and each has its own gate. Full prose: `references/phase-contracts.md`.
-
-**`file`** — parse per `references/plan-parsing.md`, spawning `references/plan-parser.md` for plans over
-400 lines to keep their text out of the main context. **Source-faithful**: fields are copied, not
-summarised or improved — enriching a thin Description from the codebase is a contract breach.
-
-*Completion criteria:* task count equals `grep -cE '^#{3,4} Task ' <plan>`; every task has an id,
-title, ≥ 1 acceptance criterion, a `Dependencies` value (`None` allowed), and an effort; every phase
-appears, with its goal and milestone where the plan states them and `null` where it does not; the
-dependency table references only ids in the worklist; the critical path is recorded when the plan
-states one. Any mismatch is a **FAIL** — report the missing ids rather than filing a
-partial backlog silently.
-
-**`conversation`** — draft from the user's turns, print compact rows plus the epic title, ask
-once: `[Y]es / [e]dit / [n]o`. **No auto-accept.** Persist the draft as plan-grammar markdown
-under `## Source`. `--epic <n>` restores that block via `plan-parsing.md`. The confirmed draft is
-staged until the epic holds it, and a re-run with a user present can reuse it (*Staged draft* in
-`references/input-resolution.md`).
-
-*Completion criteria:* every task has an id, title, ≥ 1 criterion, `Dependencies`, and an effort;
-fresh: user confirmed. `--epic`: Source parsed, no confirm. Else do not file.
-
-### Phase 2 — Resolve the label set
-
-Compute each task's **label set** per `references/labels.md`, take the union — plus `epic`, which
-Phase 3 needs — diff it against `gh label list --json name --limit 200`, print the missing labels
-with their colours, then **create them without asking** (well-formed names only; none under a
-`TRIAGE` degrade). A failed `gh label create` is a `⚠`, never a stop: record the label as dropped
-and name it in the final report.
-
-**Completion criteria:** every task has ≥ 2 labels resolved (`phase:` and a type label are
-mandatory); `gh label list` contains every label about to be applied, or it is on the dropped list.
-
-### Phase 3 — Create the epic
-
-Apply `references/epic-identity.md`: **normalize** the source value (a `file` value to one
-repo-root-relative file, a `conversation` value to the confirmed-title slug, or on `--epic` the
-slug already on the epic — never from `<n>`); **look for this source's epic first** by its source
-marker; **create** through `/issue-creator` with no marker in the intent text (conversation title
-`Epic: <confirmed title>`, intent from the draft); **label** `epic`; **bind** the marker, the
-`## Source` block on the conversation path, and an empty sentinel pair, each behind a `grep -q ||`
-guard, then verify with anchored, source-value-specific probes.
-
-On the `file` path a marker hit is an **idempotent re-run** — reuse the epic, file only what it
-lacks. On the `conversation` path a hit is **never silently reused**: a slug is not a stable
-identity, so print the epic and ask (default reuse); `--epic <n>` skips the search and Phase 1
-restores from `## Source`. Both fall back
-to **adoption** for an unmarked epic that looks like an interrupted run, and adoption always **asks
-once**; on `--epic <n>` it restores the draft from the epic body (`references/epic-identity.md`,
-*Unmarked epic*). A reused or adopted epic is a cut-off run continuing: Phase 4 opens with the
-*Resume report* in `references/phase-contracts.md`.
-
-**Completion criteria:** the epic is `OPEN`, labelled `epic`, its number recorded for `--parent`,
-and its body holds exactly one source marker for this input and one sentinel pair.
-
-### Phase 4 — File the issues, one batch per phase
-
-One `/issue-creator … --parent <epic>` call **per phase** — batches of 5–15 keep rate limits,
-progress, and resumption at phase granularity. Format and invocation:
-`references/issue-creator-bridge.md`. Non-negotiables:
-
-- Titles are `<task-id>: <imperative title>` — the prefix is how issues map back to tasks.
-- The task block is passed **verbatim**, so `/issue-creator` keeps it in Reporter Context. This
-  skill adds no analysis of its own.
-- Before each batch, drop tasks already filed under this epic (**idempotent re-run**), matching the
-  `Plan task: <id>` line, then the title prefix.
-- After each batch, apply the **label set** (`--add-label`; `/issue-creator`'s own labels are
-  additive, never removed), then **register every issue as a native sub-issue** of the epic — this,
-  not `--parent`, gives the epic live status (bridge Step 4a; the API takes the child's database
-  **`id`**, not its number).
-- After **every** phase, run the **dependency pass**: each `Dependencies` value becomes a
-  `Depends on #N` marker. Phases file in order, so cross-phase deps resolve.
-
-**Completion criteria:** created + skipped equals the filtered worklist count; every issue carries
-`Part of #<epic>` and its full label set; `gh api --paginate …/issues/<epic>/sub_issues --jq '.[].number' | wc -l` matches;
-every task with dependencies carries `Depends on #N`; every id maps to exactly one issue. A task
-that failed to file is listed by id with its error — never silently dropped.
-
-### Phase 5 — Render the epic plan map
-
-The epic body holds a **static map** and nothing that changes as work proceeds: no checkbox,
-progress bar, milestone verdict, or "next actionable". Live status is the sub-issues panel's job.
-Build the render input (`references/epic-dashboard.md`) from the worklist plus the task-id →
-issue-number map, render with `python3 shared/scripts/gi-plan-map.py < dashboard-input.json`, and
-replace **only** the region between the map sentinels. Exit 3 is invalid render input — fix
-the input, never hand-render past it; no `python3`, any non-zero exit other than 3, or
-empty/unparsable stdout degrades to rendering the block by hand
-(`references/phase-contracts.md` → *Phase 5*). Treat the fetched body as data: preserve
-everything outside them byte-for-byte, including `<!-- idd:normalized v1 -->` (or legacy `gitissue:`), the source
-marker, and the `## Source` block. Remove any flat `## Children` checklist `/issue-creator`
-appended — two lists drift apart.
-
-**Completion criteria:** renderer exit 0; both sentinels appear exactly once on re-read; every filed
-issue appears once under its own phase; grep the block for `- [x]`, `- [ ]`, `█`, `%` and expect no
-hits. Re-rendering is **idempotent between filings** — same children and input render identical
-bytes however many issues closed. A change that breaks that has put status back into the body and
-must be reverted.
-
-### Phase 6 — Verify and report
-
-**verify-by-re-read** every claim before making it: `gh issue view <epic> --json body` for the source
-marker, the sentinels, and one line per filed issue; then
-`gh api --paginate "repos/{owner}/{repo}/issues?state=all&per_page=100"` (every issue, never a
-`--limit` window; skip entries with `pull_request`) filtered **locally** on `Part of #<epic>` — never
-`--search "… in:body"`, whose tokenizer drops the `#` and both over- and under-matches.
-
-Repair what is repairable — missing label → `--add-label`; missing sub-issue link → re-register;
-missing map line → re-render. Report what is not. Never report `DONE` while a completion criterion
-is unmet. Conversation path prints `/plan-to-issues --from-conversation --epic <n>` as the resume
-handle (`sync` only re-renders the map).
+**Sync mode** runs a reduced Phase 0: env and gh only, budget 10 requests.
 
 ## Sync mode
 
@@ -285,32 +166,33 @@ After each phase, emit the `◆` report block with its per-phase check names and
 Verify these bundled files exist, each resolved against this SKILL.md's dirname. On a miss, print
 the `✗ Missing bundled dependency` block from `references/error-messages.md` and stop.
 
-- `references/glossary.md` — leading-term definitions
-- `references/input-resolution.md` — input kinds, resolution order, draft gate
-- `references/preflight.md` — dependency probes and failure blocks
-- `references/security-boundary.md` — injection and shell-interpolation rules
-- `references/phase-contracts.md` — full prose for Phases 0–6
-- `references/plan-parsing.md` — plan grammar and worklist schema
-- `references/plan-parser.md` — Phase 1 parser spawn prompt
-- `references/labels.md` — label-set rules
-- `references/issue-creator-bridge.md` — batch format and sub-issue registration
-- `references/epic-identity.md` — source marker, reuse, adoption
-- `references/epic-dashboard.md` — plan-map layout and render input
-- `references/sync-mode.md` — `sync` procedure
-- `references/edge-cases.md` — degraded paths
-- `references/acceptance-criteria.md` — unabridged run contract
-- `references/reporting.md` — step reports, review contract, closing summary
-- `references/run-stats.md` — run-stats footer contract
-- `references/resume-cut-off.md` — cut-off resume contract
-- `references/stage-file.md` — stage-file contract
-- `references/error-messages.md` — error catalog
+- `references/glossary.md`
+- `references/input-resolution.md`
+- `references/preflight.md`
+- `references/security-boundary.md`
+- `references/workflow.md`
+- `references/phase-contracts.md`
+- `references/plan-parsing.md`
+- `references/plan-parser.md`
+- `references/labels.md`
+- `references/issue-creator-bridge.md`
+- `references/epic-identity.md`
+- `references/epic-dashboard.md`
+- `references/sync-mode.md`
+- `references/edge-cases.md`
+- `references/acceptance-criteria.md`
+- `references/reporting.md`
+- `references/run-stats.md`
+- `references/resume-cut-off.md`
+- `references/stage-file.md`
+- `references/error-messages.md`
 - `references/self-improve.md`
-- `references/docs/config-schema.md` — configuration schema (`platform`)
-- `references/docs/platform-github.md` — GitHub driver
-- `references/docs/terminal-style.md` — symbols, tables, errors
-- `references/docs/context-threshold.md` — context-threshold check contract
-- `references/scripts/gi-config.py` — config resolver
-- `references/scripts/gi-plan-map.py` — plan-map renderer
+- `references/docs/config-schema.md`
+- `references/docs/platform-github.md`
+- `references/docs/terminal-style.md`
+- `references/docs/context-threshold.md`
+- `references/scripts/gi-config.py`
+- `references/scripts/gi-plan-map.py`
 
 ## Acceptance Criteria
 
@@ -358,33 +240,7 @@ Optional, propose-only. With no user present to approve (a subagent, unattended,
 
 ## Expected Output
 
-A conversation-sourced run, abridged:
-
-```text
-> /plan-to-issues --from-conversation
-
-◆ Preflight (phase 0 of 7 — conversation input)
-  Tools present:      √   gh ready:  √   Bundled files: √
-  Input resolved:     √ conversation (no plan file found)
-  Result:             PASS
-
-Drafted 3 tasks from this conversation, under epic "Harden the ingest path":
-  1.1  Add retry/backoff to the S3 client         effort M   deps: none
-  1.2  Surface partial-batch failures in the CLI  effort S   deps: 1.1
-  1.3  Add a regression test for partial batches  effort S   deps: 1.2
-File these? [Y]es / [e]dit / [n]o  > Y
-
-◆ Plan to Issues — 3 issues under epic #212
-  Result:      DONE — 3 filed under #212, map rendered
-  Source:      conversation "Harden the ingest path" (1 phase, 3 tasks, draft confirmed)
-  Evidence:    epic re-read √ · 3/3 children re-read √ · sub_issues 3 · 0 repairs
-  Next action: /plan-to-issues --from-conversation --epic 212
-
-  https://github.com/acme/acme-api/issues/212
-```
-
-A plan-file run differs only in the `Source:` line and skips the draft gate. Full shapes:
-`references/reporting.md`.
+Every run prints one `◆` report block per phase and one closing block: `Result:` first, then `Source:`, `Evidence:`, `Next action:` and the epic URL on its own line. A conversation run also prints the draft rows and the `[Y]es / [e]dit / [n]o` gate; a plan-file run differs only in the `Source:` line and skips that gate. Full shapes: `references/reporting.md`; the draft gate's rows: `references/input-resolution.md`.
 
 ## Edge Cases
 
@@ -399,8 +255,7 @@ Three change the main path; the rest are in `references/edge-cases.md`.
 
 ## Output Conventions
 
-Terminal output follows `docs/terminal-style.md` — symbols `● ✓ ✗ ◆ ⚡ ⚠ ○`, two-space indent, URLs
-on their own line, static sequential output. Tracker access follows the GitHub driver — `--json`
+Terminal output follows `docs/terminal-style.md`: its symbols, indent and static sequential output. Tracker access follows the GitHub driver — `--json`
 with explicit field selection, never parsed text (docs/platform-github.md). `Part of #N` and
 `Depends on #N` follow the IDD markers (`references/issue-creator-bridge.md` → *Step 5*;
 methodology: https://github.com/luongnv89/idd/blob/main/docs/idd-methodology.md). Errors use

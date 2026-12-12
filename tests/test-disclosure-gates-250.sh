@@ -11,7 +11,7 @@
 #        with √/× checks and a Result line.
 #   AC4: /issue-creator no longer runs a mandatory local rebase for its
 #        remote-only operations.
-#   AC5: skill READMEs live at the skill-creator standard location (docs/README.md)
+#   AC5: skill READMEs live under the source skill's docs/ and never ship in a built skill
 #        and carry the AI-skip notice.
 #
 # Usage: bash tests/test-disclosure-gates-250.sh
@@ -228,13 +228,14 @@ else
   fail "AC5.2: README still at skill root: ${stragglers[*]}"
 fi
 
-# Built packages must ship the README at the same standard location.
+# A built skill folder is what gets installed and loaded, so it holds agent
+# files only (skill-creator "Agent Files Only"): the human README stays in src/.
 for built in "$REPO_ROOT"/skills/*/; do
   name="$(basename "$built")"
-  if [ -f "$built/docs/README.md" ]; then
-    pass "AC5.3: built skills/$name ships docs/README.md"
+  if [ -e "$built/docs" ] || [ -e "$built/README.md" ]; then
+    fail "AC5.3: built skills/$name ships human docs (docs/ or README.md)"
   else
-    fail "AC5.3: built skills/$name has no docs/README.md"
+    pass "AC5.3: built skills/$name ships no human docs"
   fi
 done
 

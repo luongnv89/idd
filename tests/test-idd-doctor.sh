@@ -86,6 +86,9 @@ fi
 # T2: SKILL.md frontmatter and metadata
 # ───────────────────────────────────────────────────────────
 SKILL="$SKILL_DIR/SKILL.source.md"
+# The four checks' procedures live in one reference the body reads before
+# Check 1; T3-T7 assert on that file and on the pointer to it.
+CHECKS="$SKILL_DIR/references/checks.md"
 
 if grep -qE '^name:[[:space:]]+idd-doctor[[:space:]]*$' "$SKILL"; then
   pass "T2.1: frontmatter has 'name: idd-doctor'"
@@ -114,12 +117,17 @@ fi
 # ───────────────────────────────────────────────────────────
 # T3: Pipeline documents four checks in order
 # ───────────────────────────────────────────────────────────
+if grep -qF '**Read `references/checks.md` now**, before Check 1' "$SKILL"; then
+  pass "T3: SKILL reads references/checks.md before Check 1"
+else
+  fail "T3: SKILL does not gate references/checks.md as read-now"
+fi
 for section in \
   "## Check 1 — Stale skill claims" \
   "## Check 2 — Issue-template fields" \
   "## Check 3 — Autopilot mode" \
   "## Check 4 — Merge method"; do
-  if grep -qF "$section" "$SKILL"; then
+  if grep -qF "$section" "$CHECKS"; then
     pass "T3: section '$section' present"
   else
     fail "T3: section '$section' missing"
@@ -127,10 +135,10 @@ for section in \
 done
 
 # Check ordering — Check N's heading must appear before Check N+1
-LN1=$(grep -nF '## Check 1 ' "$SKILL" | head -1 | cut -d: -f1 || echo 0)
-LN2=$(grep -nF '## Check 2 ' "$SKILL" | head -1 | cut -d: -f1 || echo 0)
-LN3=$(grep -nF '## Check 3 ' "$SKILL" | head -1 | cut -d: -f1 || echo 0)
-LN4=$(grep -nF '## Check 4 ' "$SKILL" | head -1 | cut -d: -f1 || echo 0)
+LN1=$(grep -nF '## Check 1 ' "$CHECKS" | head -1 | cut -d: -f1 || echo 0)
+LN2=$(grep -nF '## Check 2 ' "$CHECKS" | head -1 | cut -d: -f1 || echo 0)
+LN3=$(grep -nF '## Check 3 ' "$CHECKS" | head -1 | cut -d: -f1 || echo 0)
+LN4=$(grep -nF '## Check 4 ' "$CHECKS" | head -1 | cut -d: -f1 || echo 0)
 if [ "$LN1" -lt "$LN2" ] && [ "$LN2" -lt "$LN3" ] && [ "$LN3" -lt "$LN4" ]; then
   pass "T3: checks appear in order 1 → 2 → 3 → 4"
 else
@@ -147,14 +155,14 @@ for pattern in \
   "scans the codebase" \
   "predicts affected files" \
   "generates implementation notes"; do
-  if grep -qiF "$pattern" "$SKILL"; then
+  if grep -qiF "$pattern" "$CHECKS"; then
     pass "T4: Check 1 enumerates pattern '$pattern'"
   else
     fail "T4: Check 1 missing pattern '$pattern'"
   fi
 done
 
-if grep -qiE 'negation (marker|guard)' "$SKILL"; then
+if grep -qiE 'negation (marker|guard)' "$CHECKS"; then
   pass "T4: Check 1 documents the negation guard"
 else
   fail "T4: Check 1 does not document the negation guard"
@@ -162,7 +170,7 @@ fi
 
 # Issue #625: Check 1 scans src/skills/issue-creator/docs/README.md, so its
 # exclusion list may name docs/ only with that README carved out.
-excl="$(grep -E 'Do \*\*not\*\* scan' "$SKILL" || true)"
+excl="$(grep -E 'Do \*\*not\*\* scan' "$CHECKS" || true)"
 if [ -n "$excl" ] && { ! printf '%s' "$excl" | grep -qF '`docs/`' || printf '%s' "$excl" | grep -qF 'docs/README.md'; }; then
   pass "T4: Check 1 exclusion keeps the in-scope docs/README.md"
 else
@@ -179,20 +187,20 @@ for pattern in \
   "technical notes" \
   "root cause" \
   "implementation hints"; do
-  if grep -qiF "$pattern" "$SKILL"; then
+  if grep -qiF "$pattern" "$CHECKS"; then
     pass "T5: Check 2 enumerates pattern '$pattern'"
   else
     fail "T5: Check 2 missing pattern '$pattern'"
   fi
 done
 
-if grep -qF 'skills/issue-creator/templates/' "$SKILL"; then
+if grep -qF 'skills/issue-creator/templates/' "$CHECKS"; then
   pass "T5: Check 2 scans skills/issue-creator/templates/"
 else
   fail "T5: Check 2 does not scan skills/issue-creator/templates/"
 fi
 
-if grep -qF '.github/ISSUE_TEMPLATE/' "$SKILL"; then
+if grep -qF '.github/ISSUE_TEMPLATE/' "$CHECKS"; then
   pass "T5: Check 2 scans .github/ISSUE_TEMPLATE/"
 else
   fail "T5: Check 2 does not scan .github/ISSUE_TEMPLATE/"
@@ -201,13 +209,13 @@ fi
 # ───────────────────────────────────────────────────────────
 # T6: Check 3 — .idd.yml autopilot.mode
 # ───────────────────────────────────────────────────────────
-if grep -qF 'autopilot.mode' "$SKILL"; then
+if grep -qF 'autopilot.mode' "$CHECKS"; then
   pass "T6: Check 3 references autopilot.mode"
 else
   fail "T6: Check 3 does not reference autopilot.mode"
 fi
 
-if grep -qE 'skipped[^.]*no \.idd\.yml' "$SKILL"; then
+if grep -qE 'skipped[^.]*no \.idd\.yml' "$CHECKS"; then
   pass "T6: Check 3 documents skip when .idd.yml is absent"
 else
   fail "T6: Check 3 does not document skip-when-missing"
@@ -215,7 +223,7 @@ fi
 
 # Issue #625: autopilot.mode defaults to balanced (docs/config-schema.md);
 # the rationale must not call conservative the default.
-if grep -qiE 'conservative[- ](merge )?default' "$SKILL"; then
+if grep -qiE 'conservative[- ](merge )?default' "$CHECKS"; then
   fail "T6: Check 3 calls conservative the default merge mode (the default is balanced)"
 else
   pass "T6: Check 3 does not call conservative the default merge mode"
@@ -227,7 +235,7 @@ fi
 # AC #4, as changed by issue #564: the doctor judges the repo against the
 # configured review.merge_method instead of requiring squash-only + PR_BODY.
 # This is a WARN, not a FAIL — must be explicit in the spec.
-if grep -qE 'mergeCommitAllowed.*squashMergeAllowed.*rebaseMergeAllowed' "$SKILL"; then
+if grep -qE 'mergeCommitAllowed.*squashMergeAllowed.*rebaseMergeAllowed' "$CHECKS"; then
   pass "T7: Check 4 specifies the gh repo view JSON field selection"
 else
   fail "T7: Check 4 does not specify the gh JSON field selection"
@@ -235,14 +243,14 @@ fi
 
 # The hand-merge message source is not a `gh repo view` field, so it is a
 # second, separate REST read covering both commit-writing methods.
-if grep -qF "gh api repos/{owner}/{repo} --jq '{squash_merge_commit_message, merge_commit_message}'" "$SKILL"; then
+if grep -qF "gh api repos/{owner}/{repo} --jq '{squash_merge_commit_message, merge_commit_message}'" "$CHECKS"; then
   pass "T7: Check 4 reads both message sources via gh api"
 else
   fail "T7: Check 4 does not read the hand-merge message sources"
 fi
 
-if grep -qE 'the `merge_method:` value inside the `review:` block of `\.idd\.yml`' "$SKILL" \
-   && grep -qE 'means the default, `squash`' "$SKILL"; then
+if grep -qE 'the `merge_method:` value inside the `review:` block of `\.idd\.yml`' "$CHECKS" \
+   && grep -qE 'means the default, `squash`' "$CHECKS"; then
   pass "T7: Check 4 reads review.merge_method, defaulting to squash"
 else
   fail "T7: Check 4 does not read review.merge_method with a squash default"
@@ -254,7 +262,7 @@ for line in \
   'method == "squash" AND squashMergeAllowed == true → PASS' \
   'method == "merge"  AND mergeCommitAllowed == true → PASS' \
   'otherwise                                        → WARN  (method not allowed)'; do
-  if grep -qF "$line" "$SKILL"; then
+  if grep -qF "$line" "$CHECKS"; then
     pass "T7: Check 4 classifier has '$line'"
   else
     fail "T7: Check 4 classifier is missing '$line'"
@@ -265,16 +273,16 @@ done
 # pass line only when IDD performs the merge (review.auto_merge: true). With
 # the merge left to a human it is a WARN: SPEC §4.3 lets the message source
 # decide for a merge the tool does not perform.
-if grep -qE 'is not `PR_BODY`, or step 4 did not answer, `review\.auto_merge` decides' "$SKILL" \
-   && grep -qE '`true` → print the \*hand-merge note\* under the pass line' "$SKILL" \
-   && grep -qE 'The note is `○`, never a warn' "$SKILL"; then
+if grep -qE 'is not `PR_BODY`, or step 4 did not answer, `review\.auto_merge` decides' "$CHECKS" \
+   && grep -qE '`true` → print the \*hand-merge note\* under the pass line' "$CHECKS" \
+   && grep -qE 'The note is `○`, never a warn' "$CHECKS"; then
   pass "T7: Check 4 reports a non-PR_BODY or unread message source as a note when IDD merges"
 else
   fail "T7: Check 4 does not document the hand-merge note"
 fi
 
-if grep -qE 'anything else → the check is a WARN, not a pass: print \*Warn — hand merge\*' "$SKILL" \
-   && grep -qE 'Read `auto_merge:` from the same block' "$SKILL" \
+if grep -qE 'anything else → the check is a WARN, not a pass: print \*Warn — hand merge\*' "$CHECKS" \
+   && grep -qE 'Read `auto_merge:` from the same block' "$CHECKS" \
    && grep -qF '### Warn — hand merge' "$SKILL_DIR/references/error-messages.md" \
    && grep -qF '⚠ [4/4] Merge method           {method} allowed · a hand merge will not carry the PR body ({field}: {value})' "$SKILL_DIR/references/error-messages.md" \
    && grep -qF 'To fix: set review.auto_merge: true in .idd.yml, or use /auto-pilot in a mode that merges' "$SKILL_DIR/references/error-messages.md"; then
@@ -284,20 +292,20 @@ else
 fi
 
 # IDD never changes a repository setting: every fix is a .idd.yml edit.
-if grep -qE 'Never print a command that changes a repository setting' "$SKILL" \
-   && ! grep -qE 'gh api -X PATCH' "$SKILL" "$SKILL_DIR/references/error-messages.md"; then
+if grep -qE 'Never print a command that changes a repository setting' "$CHECKS" \
+   && ! grep -qE 'gh api -X PATCH' "$CHECKS" "$SKILL_DIR/references/error-messages.md"; then
   pass "T7: Check 4 prints a .idd.yml fix, never a repo-settings command"
 else
   fail "T7: Check 4 still prints a repo-settings command"
 fi
 
-if grep -qE 'warn \(not fail\)|⚠ \[4/4\]' "$SKILL"; then
+if grep -qE 'warn \(not fail\)|⚠ \[4/4\]' "$CHECKS"; then
   pass "T7: Check 4 explicitly produces a WARN, not a FAIL"
 else
   fail "T7: Check 4 does not document WARN-not-FAIL semantic"
 fi
 
-if grep -qE 'skipped[^.]*gh not (installed|authenticated)' "$SKILL"; then
+if grep -qE 'skipped[^.]*gh not (installed|authenticated)' "$CHECKS"; then
   pass "T7: Check 4 documents skip when gh is missing/unauthenticated"
 else
   fail "T7: Check 4 does not document skip-when-no-gh"
@@ -619,7 +627,7 @@ t14n "T14.16: #597 — merge PR_BODY, squash unread and rebase allowed → both 
 if grep -qF '✓ [4/4] Merge method           {method} allowed · {field}: PR_BODY' "$EM" \
    && grep -qF '### Other-method note (under a pass)' "$EM" \
    && grep -qF '○ a hand merge by {other} will not carry the PR body' "$EM" \
-   && grep -qE 'print \*Pass\* in its `\{field\}: PR_BODY` form, plus an \*other-method note\*' "$SKILL"; then
+   && grep -qE 'print \*Pass\* in its `\{field\}: PR_BODY` form, plus an \*other-method note\*' "$CHECKS"; then
   pass "T14.17: #597 — Check 4 documents the PR_BODY pass form and the other-method note"
 else
   fail "T14.17: #597 — Check 4 does not document the other-method note"

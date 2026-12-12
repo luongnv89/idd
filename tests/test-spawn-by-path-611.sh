@@ -182,7 +182,10 @@ has "$RT" '## PR Body Template (Step 5 — Deliver)' "T7.2: report-templates.md 
 has "$RS/references/closing-summary.md" '## Review contract' "T7.3: closing-summary.md owns the Review contract"
 has "$RS/references/run-log-fields.md" '# Run-log entry — field derivation and suppression' "T7.4: run-log-fields.md owns the derivation"
 has "$RS/references/report-examples.md" '## Expected Inline Pipeline Output' "T7.5: report-examples.md owns the example"
-RSK="$RS/SKILL.source.md"
+# The skill is split across its SKILL body and per-step references; assert on
+# the package in reading order (tests/lib/flat.bash).
+. "$(cd "$(dirname "$0")" && pwd)/lib/flat.bash"
+RSK="$(skill_flat "$RS")"
 has "$RSK" 'Read `references/closing-summary.md` now — its *Review contract* holds for every outcome' "T7.6: the closing summary always reads the contract file, worded so the detector counts it"
 has "$RSK" 'fill *PR Body Template* in `references/report-templates.md`' "T7.7: Deliver reads the PR body file"
 # Every *Section* cited beside one of the four files names a heading it has.

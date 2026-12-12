@@ -20,7 +20,10 @@ fail() { echo "  ✗ $1"; FAIL=$((FAIL + 1)); }
 echo "◆ Issue-Resolver Step 0d Security Guard Tests (issue #186)"
 echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
 
-SKILL="$REPO_ROOT/src/skills/issue-resolver/SKILL.source.md"
+# The skill is split across its SKILL body and per-step references; assert on
+# the package in reading order (tests/lib/flat.bash).
+. "$(cd "$(dirname "$0")" && pwd)/lib/flat.bash"
+SKILL="$(skill_flat "$(dirname "$REPO_ROOT/src/skills/issue-resolver/SKILL.source.md")")"
 README="$REPO_ROOT/src/skills/issue-resolver/docs/README.md"
 ERRORS="$REPO_ROOT/src/skills/issue-resolver/references/error-messages.md"
 

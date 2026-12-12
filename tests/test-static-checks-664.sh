@@ -30,7 +30,10 @@ STEP4="$RES/references/steps/step-4-qa.md"
 BUILT_STEP4="$ROOT/skills/issue-resolver/references/steps/step-4-qa.md"
 TEMPLATES="$RES/references/report-templates.md"
 PREPASS="$REV/references/prepass-tests-ci-mechanics.md"
-REV_SKILL="$REV/SKILL.source.md"
+# The skill is split across its SKILL body and per-step references; assert on
+# the package in reading order (tests/lib/flat.bash).
+. "$(cd "$(dirname "$0")" && pwd)/lib/flat.bash"
+REV_SKILL="$(skill_flat "$REV")"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 PASS=0

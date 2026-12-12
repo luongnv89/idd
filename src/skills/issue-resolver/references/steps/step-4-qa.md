@@ -247,3 +247,15 @@ this sub-step. Only the resolver's deltas are listed here.
   *Update documentation* after them, lands later (`references/report-templates.md`,
   *QA handoff marker*). Nothing recorded ⇒ omit the `@<sha40>` suffix; never
   substitute the head SHA.
+
+### Step 4 — summary
+
+#### Spawning the code reviewer
+
+Spawn a **fresh** reviewer (`shared/agents/code-reviewer.md`) each cycle. On blocking issues, spawn or re-message the fixer (`shared/agents/fixer.md`) with issue context, branch/base branch, findings, failing output, the commit message `fix({scope}): address review feedback (#N)`, and the pre-commit security gate it MUST run before committing — `security_convention` (`references/docs/pre-commit-security.md`), `secscan_script` (`references/scripts/gi-secscan.py`), `secscan_policy_ref` (`origin/${base}`) as spawn variables; paths and a ref only. Read the fixer's JSON result and decide on another cycle — never fix inline when the Agent tool exists.
+
+#### UI/UX review (auto-detected)
+
+UI review is **auto-detected per issue** (no config flag): scan the issue body and diff for UI work before cycling. The **code UI review** always runs; the **browser UI review** runs only when a running app is reachable *and* opted in, else **skips with a warning**. Detection, the `ui-reviewer` spawn and the `ui_review.browser_review` gate: `docs/ui-review.md`; mechanics: *Step 4 — UI/UX review*.
+
+**Verification recipe:** when the base branch commits `.idd-recipe.json` (or legacy `.gitissue-recipe.json`), each cycle also runs it through `shared/scripts/gi-recipe.py`: launch, drive the capabilities the diff maps, keep evidence, tear down the owned instance. Auto mode runs it only when the recipe opts in `resolve` (*Step 4 — QA → Verification recipe*).

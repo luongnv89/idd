@@ -536,3 +536,10 @@ persisted and the lock released on the way out:
 The next run picks up from exactly there — #61 is skipped by its label without
 costing a resolve, and the other 12 are untouched.
 
+## Edge cases
+
+- **Empty backlog** — exit with a green "no work remaining" notice, not an error.
+- **Issue fails every run** — after `autopilot.quarantine_after` consecutive `failed` runs, label it `autopilot.quarantine_label`; the pick skips it until a human removes the label.
+- **Already fixed** — a resolve reporting `already_resolved` records `skipped` and never closes the issue.
+- **Follow-up issue creation fails** — still merge; print a warning and list the missing follow-up under `Uncertainty`.
+- **Merge permission lost mid-run** — skip auto-merge for that PR and move on.

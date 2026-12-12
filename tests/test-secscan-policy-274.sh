@@ -704,7 +704,9 @@ shutil.rmtree(SCRATCH, ignore_errors=True)
 # substrings). A missing substring fails the cell by construction — that is the
 # whole non-vacuity argument for a prose assertion.
 CALLERS = {
-    os.path.join("src", "skills", "issue-pr-review", "SKILL.source.md"): [
+    os.path.join(
+        "src", "skills", "issue-pr-review", "references", "steps", "step-2-prepass.md"
+    ): [
         "--policy-ref",
         "policy_source",
         "scanned",
@@ -714,7 +716,9 @@ CALLERS = {
         "src", "skills", "issue-pr-review", "references",
         "prepass-tests-ci-mechanics.md",
     ): ["--policy-ref", "policy_source", "scanned", "skipped"],
-    os.path.join("src", "skills", "issue-resolver", "SKILL.source.md"): [
+    os.path.join(
+        "src", "skills", "issue-resolver", "references", "steps", "step-5-deliver.md"
+    ): [
         "--policy-ref",
         "policy_source",
         "scanned",
@@ -771,10 +775,11 @@ BINDERS = {
     os.path.join(
         "src", "skills", "issue-resolver", "references", "steps", "step-3-implement.md"
     ): 1,
+    # step-4-qa.md binds it twice: once in its own spawn payload and once in
+    # the Step 4 summary the SKILL body points to.
     os.path.join(
         "src", "skills", "issue-resolver", "references", "steps", "step-4-qa.md"
-    ): 1,
-    os.path.join("src", "skills", "issue-resolver", "SKILL.source.md"): 1,
+    ): 2,
 }
 WINDOW = 1200
 for rel, expected in BINDERS.items():

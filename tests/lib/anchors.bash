@@ -78,8 +78,9 @@
 # which stays correct: a file is a member of its package. Use the file form when
 # the contract's subject genuinely is placement (ordering, adjacency, or a gate
 # that must be restated at each site that applies it — see the T20 discussion in
-# the ADR). Relocation is bounded by the ADR's D3: prose may leave a SKILL body
-# only when it is conditional at run time, never to satisfy a word cap.
+# the ADR). Relocation follows the ADR's D3 as superseded on 2026-12-12: a moved
+# block keeps its anchor, a placement contract stays where it is pinned, and
+# tests/lib/flat.bash reads a split skill back in reading order.
 #
 # CALLER CONTRACT. Define pass() and fail() before calling anchor_check,
 # anchor_check_flat, or anchor_lacks; they are resolved at call time.

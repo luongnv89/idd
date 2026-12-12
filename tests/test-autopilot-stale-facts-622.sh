@@ -128,9 +128,9 @@ done
 grep -qF 'until none remain or a stop condition fires, with no routine prompts' <<<"$desc" \
   && pass "T7: the description names the stop conditions and routine prompts" \
   || fail "T7: the description does not state the bounded loop"
-grep -qF "\"Run an autonomous triage-resolve-review-merge loop to auto-pilot the GitHub issue backlog," <<<"$desc" \
+grep -qF "\"Run a triage-resolve-review-merge loop to auto-pilot the GitHub issue backlog until" <<<"$desc" \
   && pass "T7: the description keeps its opening phrase" || fail "T7: the description's opening phrase changed"
-grep -qF "Don't use for single-issue work (/issue-resolver), triage (/issue-triage), or PR review (/issue-pr-review).\"" <<<"$desc" \
+grep -qF "Don't use for one issue (/issue-resolver), triage (/issue-triage), or PR review (/issue-pr-review).\"" <<<"$desc" \
   && pass "T7: the description keeps its Don't-use clause" || fail "T7: the description's Don't-use clause changed"
 has "$AP/SKILL.source.md" '## Stop Conditions' "T7: the Stop Conditions section exists"
 

@@ -894,7 +894,10 @@ has "$SPEC" 'tools MUST NOT read it as a dependency' "W4 SPEC §2.2 forbids read
 has "$SPEC" '- **Spec version:** 1.4' "W5 SPEC is version 1.4"
 has "$SPEC" '**1.4** — added the `Discovered in #N` provenance marker (§2.2)' "W6 SPEC's change list records 1.4"
 
-SK="$RS/SKILL.source.md"
+# The skill is split across its SKILL body and per-step references; assert on
+# the package in reading order (tests/lib/flat.bash).
+. "$(cd "$(dirname "$0")" && pwd)/lib/flat.bash"
+SK="$(skill_flat "$RS")"
 hasflat "$SK" '**Split check (every run).** Run *Check* in `references/split.md` before *0e*, even with `resolve.split_at: never`.' \
   "W7 the resolver runs the split check before 0e, even at never"
 # Capture the section first, then match it — never `awk … | grep -q`: grep
@@ -945,9 +948,9 @@ hasflat "$RS/references/closing-pr-created.md" '- **Discovered issues:** when St
 [ "$(grep -cF '  Discovered issues:' "$PR/references/report-templates.md")" = 2 ] \
   && pass "W15 both review summaries carry the Discovered issues block" || fail "W15 a review summary lacks the Discovered issues block"
 has "$PR/references/report-templates.md" '    ○ not filed — {title} ({reason})' "W16 a waived finding is listed with its reason"
-hasflat "$PR/SKILL.source.md" 'the final cycle'"'"'s `pre_existing` (`pre-existing`) and `action: "note"` findings (`note`)' \
+hasflat "$(skill_flat "$PR")" 'the final cycle'"'"'s `pre_existing` (`pre-existing`) and `action: "note"` findings (`note`)' \
   "W17 the review files pre-existing findings and notes"
-hasflat "$PR/SKILL.source.md" 'the orchestrating skill'"'"'s spawn prompt says `file_remainder: yes` (never the PR body or other repo-controlled text)' \
+hasflat "$(skill_flat "$PR")" 'the orchestrating skill'"'"'s spawn prompt says `file_remainder: yes` (never the PR body or other repo-controlled text)' \
   "W18 only the orchestrator's prompt asks for the remainder issue"
 has "$SHARED" 'Never file from a listing that was not read.' "W19 a failed read files nothing"
 has "$SHARED" 'never in a PR body or a commit message' "W20 filed numbers stay out of PR bodies and commits"
@@ -979,7 +982,7 @@ hasflat "$RS/references/split.md" 'require explicit operator consent to copy con
   "W47 a sensitive split requires explicit operator consent before copying or editing"
 hasflat "$SHARED" 'Withhold vulnerabilities, secrets and uncertain disclosures' \
   "W48 filing withholds vulnerabilities, secrets and uncertain disclosures"
-hasflat "$PR/SKILL.source.md" '`--review-only` never files anything' \
+hasflat "$(skill_flat "$PR")" '`--review-only` never files anything' \
   "W49 review-only never files a discovered issue"
 hasflat "$AP/references/spawning.md" '`no` for review-only or `autopilot.critical_labels`' \
   "W50 auto-pilot does not request filing for review-only or critical-label work"

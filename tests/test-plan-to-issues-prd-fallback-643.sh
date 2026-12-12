@@ -73,7 +73,7 @@ echo "┄ AC3 no user present"
 has "$IR" "subagent, unattended, or test run), skip this rule." \
   "unattended runs skip rule 6"
 has "$IR" 'stop with the *no input* failure block' "skipping falls through to the no-input stop"
-has "$SRC/SKILL.source.md" "skipped with no user present" "SKILL.md Phase 0 states the skip"
+has "$REF/workflow.md" "skipped with no user present" "Phase 0 states the skip"
 
 echo "┄ AC4 fix block and handoff path"
 has "$PRE" "/tasks-generator path/to/prd.md   (from a PRD)" "No input to convert fix block names /tasks-generator"
@@ -84,7 +84,7 @@ has "$IR" "this skill never runs \`/tasks-generator\`" "the skill never runs /ta
 
 echo "┄ AC5 restatements, dependencies, boundary, report, fence"
 has "$REF/phase-contracts.md" "requirements-document fallback" "phase-contracts names the step"
-has "$SRC/SKILL.source.md" "requirements-document fallback" "SKILL.md Phase 0 names the step"
+has "$REF/workflow.md" "requirements-document fallback" "Phase 0 names the step"
 has "$REF/glossary.md" "requirements document" "glossary input names the document"
 if grep -qF 'requirements document was picked' "$PRE"; then pass "No input at all names the document"; else fail "No input at all names the document"; fi
 has "$PRE" '| `tasks-generator` | optional |' "preflight dependency table lists tasks-generator"
@@ -104,7 +104,7 @@ if [ -d "$BUILT" ]; then
       fail "built $f matches its source (rebuild: bash scripts/build.sh)"
     fi
   done
-  has "$BUILT/SKILL.md" "requirements-document fallback" "built SKILL.md carries the rule"
+  has "$BUILT/references/workflow.md" "requirements-document fallback" "built workflow.md carries the rule"
 else
   fail "built skills/plan-to-issues exists"
 fi

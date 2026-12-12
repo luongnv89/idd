@@ -80,6 +80,9 @@ echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄�
 
 SKILL="$REPO_ROOT/src/skills/issue-triage/SKILL.source.md"
 PERSIST="$REPO_ROOT/src/skills/issue-triage/references/output-and-persist.md"
+# Steps 3-7 (the scripted run and the payload it persists) live in the step
+# reference the body points to at Step 3.
+ORDER="$REPO_ROOT/src/skills/issue-triage/references/order-and-priority.md"
 
 # --- T1: both sources exist -------------------------------------------------
 if [ -f "$SKILL" ]; then
@@ -103,8 +106,9 @@ has "$PERSIST" ".idd/triage.json" "T2: persist reference names .idd/triage.json"
 # defines the JSON body + field-reference table. Assert the SAME key set is
 # named in BOTH places, so a future divergence fails here (not a
 # word-appears-somewhere pass).
+has "$SKILL" "references/order-and-priority.md" "T3: SKILL points Step 3 at the scripted-run reference"
 for key in version updated source analyzed_count issues summary history; do
-  has "$SKILL"   "$key" "T3: SKILL names top-level key '$key'"
+  has "$ORDER"   "$key" "T3: SKILL names top-level key '$key'"
   has "$PERSIST" "$key" "T3: schema names top-level key '$key'"
 done
 
@@ -114,7 +118,7 @@ done
 # field table. Assert the same sub-key set in both sources.
 for subkey in parallel_groups stale_count stale_threshold_days \
               potentially_fixed_count suggested_order circular_deps; do
-  has "$SKILL"   "$subkey" "T4: SKILL names summary sub-key '$subkey'"
+  has "$ORDER"   "$subkey" "T4: SKILL names summary sub-key '$subkey'"
   has "$PERSIST" "$subkey" "T4: schema names summary sub-key '$subkey'"
 done
 
@@ -133,7 +137,7 @@ done
 # never grep the quoted "stale" against the SKILL (it isn't there).
 for state in ready blocked stale maybe-fixed; do
   has "$PERSIST" "\"$state\"" "T6: schema status enum includes quoted \"$state\""
-  has "$SKILL"   "$state"     "T6: SKILL Step 5 status list names '$state'"
+  has "$ORDER"   "$state"     "T6: SKILL Step 5 status list names '$state'"
 done
 
 # --- T7: single consistent `summary` key (no drift back to a renamed key) ---
@@ -171,21 +175,25 @@ has "$SKILL" "--auto"                       "T10: SKILL documents the --auto mod
 has "$SKILL" "docs/auto-mode.md"            "T10: SKILL cites the authoritative auto-mode doc"
 has "$SKILL" "references/docs/auto-mode.md" "T10: auto-mode doc is in the precheck list"
 
-has_near "$SKILL" "Sync now? [Y/n]" "Auto mode" 40 \
+# The sync procedure runs only before an update, so it lives in the repo-sync
+# reference the body points to.
+SYNC_REF="$REPO_ROOT/src/skills/issue-triage/references/repo-sync.md"
+has "$SKILL" "references/repo-sync.md" "T10: SKILL points the update sync at its reference"
+has_near "$SYNC_REF" "Sync now? [Y/n]" "Auto mode" 40 \
   "T10: repo-sync gate has an auto-mode carve-out"
-has_near "$SKILL" "Sync now? [Y/n]" \
+has_near "$SYNC_REF" "Sync now? [Y/n]" \
   "⚠ Auto mode: sync confirmation skipped" 40 \
   "T10: sync carve-out logs a ⚠ instead of prompting"
-has_near "$SKILL" "Sync now? [Y/n]" "stash-first sync immediately" 40 \
+has_near "$SYNC_REF" "Sync now? [Y/n]" "stash-first sync immediately" 40 \
   "T10: auto mode syncs without asking (interactive default is Y)"
 
 # Interactive behavior unchanged (#244 AC4). Anchor on the prompt BLOCK, not on
 # the prompt string: `Sync now? [Y/n]` now also appears quoted inside the
 # carve-out ("Do not show the `Sync now? [Y/n]` prompt"), so a bare whole-file
 # grep would stay green even if the interactive gate were deleted.
-has_near "$SKILL" "Your branch may be behind the remote" "Sync now? [Y/n]" 10 \
+has_near "$SYNC_REF" "Your branch may be behind the remote" "Sync now? [Y/n]" 10 \
   "T10: interactive sync prompt still in its recommendation block"
-has "$SKILL" "If the user declines the prompt, proceed without syncing." \
+has "$SYNC_REF" "If the user declines the prompt, proceed without syncing." \
   "T10: interactive decline path unchanged"
 
 # --- T11: examples show the current report shape (#631) ----------------------

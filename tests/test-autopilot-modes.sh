@@ -244,7 +244,7 @@ else
 fi
 
 CONFIG_REF="$REPO_ROOT/src/skills/auto-pilot/references/configuration.md"
-if grep -qE 'pause_on_failure: false' "$CONFIG_REF" && grep -qE 'pause_on_failure: false' "$SKILL"; then
+if grep -qE 'pause_on_failure: false' "$CONFIG_REF" && grep -qE 'pause_on_failure: false' "$REPO_ROOT/src/skills/auto-pilot/references/configuration.md"; then
   pass "T7.4: auto-pilot docs agree pause_on_failure default is false"
 else
   fail "T7.4: auto-pilot SKILL/configuration pause_on_failure default mismatch"

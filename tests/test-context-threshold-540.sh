@@ -301,7 +301,7 @@ if [ -n "$STOPS" ] && ! printf '%s\n' "$STOPS" | grep -qiE 'context|compact'; th
 else
   fail "T6g Stop Conditions mentions the context threshold (or the section is gone)"
 fi
-grep -qF 'Outcome:  {merged | left_open | partial_followup | blocked_by_dependency | failed | skipped}' "$AP/SKILL.md" \
+grep -qF 'Outcome:  {merged | left_open | partial_followup | blocked_by_dependency | failed | skipped}' "$AP/references/step-reports.md" \
   && pass "T6h the six-outcome vocabulary is unchanged" || fail "T6h outcome vocabulary changed"
 NEWRESULT="$(grep -rhoE 'Result: [A-Z][A-Z ]*(CONTEXT|COMPACT)[A-Z ]*' "$AP" || true)"
 [ -z "$NEWRESULT" ] && pass "T6i no context/compaction Result value anywhere in auto-pilot" || fail "T6i $NEWRESULT"

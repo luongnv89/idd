@@ -342,7 +342,7 @@ grep -q 'python3 shared/scripts/gi-backlog.py --limit 100' "$TRI" \
 grep -q 'appends `--refresh`' "$TRI" && grep -q 'auto mode appends `--ttl 0`' "$TRI" \
   && pass "T8: triage update refreshes and auto mode never reads a cached list" \
   || fail "T8: triage refresh/auto freshness rule"
-grep -q 'gi-dup-score.py --snapshot' "$CRE" && grep -q 'python3 shared/scripts/gi-backlog.py --invalidate' "$CRE" \
+grep -q 'gi-dup-score.py --snapshot' "$REPO_ROOT/src/skills/issue-creator/references/duplicate-check.md" && grep -q 'python3 shared/scripts/gi-backlog.py --invalidate' "$CRE" \
   && pass "T8: creator scores through the snapshot and invalidates it after create" \
   || fail "T8: creator wiring"
 for skill in issue-triage issue-creator; do

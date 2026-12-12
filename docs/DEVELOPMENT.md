@@ -215,7 +215,7 @@ The tool undoes the fix in a temp copy of the tree and expects exit 1 there. It 
 
 ### Anchor markers (assert on contracts, not on sentences)
 
-The anchor convention (regions, spans, helpers, polarity-bearing stems) is defined in the header of `tests/lib/anchors.bash`.
+The anchor convention (regions, spans, helpers, polarity-bearing stems) is defined in the header of `tests/lib/anchors.bash`. A skill split across its body and per-step references is read back in reading order with `tests/lib/flat.bash` (`skill_flat`); `tests/lib/skill_flat.py` holds the splice map and changes in the same commit as a move (`docs/decisions/shared-contract-pin-artifact.md`, *D3 superseded*).
 
 Migrated onto `tests/lib/anchors.bash` (heading extracts are `anchor_span` /
 `anchor_region`; remaining assertions are machine tokens, polarity-bearing

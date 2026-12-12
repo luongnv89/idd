@@ -23,7 +23,10 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 RV="$ROOT/src/skills/issue-pr-review"
-SKILL="$RV/SKILL.source.md"
+# The skill is split across its SKILL body and per-step references; assert on
+# the package in reading order (tests/lib/flat.bash).
+. "$(cd "$(dirname "$0")" && pwd)/lib/flat.bash"
+SKILL="$(skill_flat "$RV")"
 VC="$RV/references/verification-checks.md"
 RT="$RV/references/report-templates.md"
 CASE="$ROOT/evals/cases/issue-pr-review/regression-green-at-base"
@@ -122,7 +125,7 @@ has "$CASE/subject.sh" 'git("worktree", "add", "-q", "--detach", wt, git("merge-
   "T4.4: the case runs the base leg in a scratch worktree"
 DIST="$ROOT/skills/issue-pr-review"
 if grep -qF 'a:rvc-bug-proof' "$DIST/references/verification-checks.md" 2>/dev/null \
-   && grep -qF '`red→green` *Bug proof*' "$DIST/SKILL.md" 2>/dev/null; then
+   && grep -qF '`red→green` *Bug proof*' "$(skill_flat "$DIST")" 2>/dev/null; then
   pass "T4.5: the built bundle carries the proof and the floor clause"
 else
   fail "T4.5: the built bundle lacks the proof — rebuild skills/"

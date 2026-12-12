@@ -148,7 +148,7 @@ All documentation lives in top-level `docs/`. Two kinds coexist there:
 
 When in doubt: if a skill source needs to read it at runtime, it is a runtime doc and goes at the top level of `docs/`. Otherwise it is a project doc.
 
-One deliberate exception: each skill package carries its own human-facing `README.md` at `src/skills/<name>/docs/README.md` (and `src/internal-skills/idd-doctor/docs/README.md`). That is the skill-creator standard location — a README under the skill's `docs/` is never auto-loaded into agent context, so it costs zero runtime tokens — and it carries the `DO NOT READ THIS FILE` AI-skip notice. These are skill-package files, not entries in the top-level `docs/` tree.
+One deliberate exception: each skill's human-facing `README.md` lives at `src/skills/<name>/docs/README.md` (and `src/internal-skills/idd-doctor/docs/README.md`) and carries the `DO NOT READ THIS FILE` AI-skip notice. It is a source-tree file only: the build never copies a skill's `docs/` into the built skill, because an installed skill folder holds agent files only (skill-creator's *Agent Files Only* rule; `tests/test-disclosure-gates-250.sh` AC5.3). These are skill-source files, not entries in the top-level `docs/` tree.
 
 ### Scripts placement rule
 
@@ -230,7 +230,7 @@ Examples:
 - `.idd.yml` loaded ONCE at skill start, not re-read at each step
 
 ### Skills
-- Each skill follows the skill-creator standard (frontmatter with name/description, progressive disclosure)
+- Each skill follows the skill-creator standard (frontmatter with name/description, progressive disclosure). Only `name`, `description`, `license` and `metadata` sit at the top level of the frontmatter; `effort`, `compatibility` and `dependencies` go under `metadata` (`tests/test-skill-frontmatter-keys-307.sh`)
 - Shared agents live in `src/shared/agents/` — skills reference them by path, not by external agent types
 - Shared scripts live in `src/shared/scripts/` — skills reference them by the bare `shared/scripts/<name>.py` token and run the bundled copy as `python3 references/scripts/<name>.py`, always with a documented prose fallback (see *Scripts placement rule*)
 - All subagents use the default general-purpose agent (no `subagent_type` parameter)
@@ -256,4 +256,5 @@ Several tests pin skill wording. When a rewrite drops a pinned phrase, update th
 ### Testing
 - The automated suite is `tests/*.sh` — shell scripts that assert on `src/`, `docs/`, and the built `skills/`. They need no GitHub repo, no token, and no setup. Run one with `bash tests/<name>.sh`; run them all with `git ls-files 'tests/*.sh' | xargs -n1 bash`
 - `.github/workflows/dist-check.yml` is the authoritative list of the suite: one named step per script, in the order CI runs them. `tests/test-build-script.sh` (T9) fails if a tracked `tests/*.sh` is missing from it, so the list cannot silently fall behind
+- A skill body may keep a step's lead and point at a per-step reference for the rest (`docs/decisions/shared-contract-pin-artifact.md`, *D3 superseded*). Move a block verbatim with its anchor, add the splice to `tests/lib/skill_flat.py` in the same commit, and have contract tests read the skill through `skill_flat` (`tests/lib/flat.bash`); a test about the SKILL file itself reads that file
 - `tests/README.md`, `tests/README-sprint2.md`, and `tests/README-sprint3.md` are something else: manual, human-driven test cases that do need a scratch GitHub repo

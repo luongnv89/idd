@@ -111,10 +111,10 @@ named() {
 }
 RESOLVER_ROLES="codebase-researcher synthesizer implementer code-reviewer ui-reviewer fixer"
 # shellcheck disable=SC2086
-named "T3a resolver SKILL.md"        "$OUT/issue-resolver/SKILL.md" $RESOLVER_ROLES
+named "T3a resolver SKILL.md"        "$OUT/issue-resolver/references/pipeline-steps.md" $RESOLVER_ROLES
 # shellcheck disable=SC2086
 named "T3b resolver pipeline-steps"  "$OUT/issue-resolver/references/pipeline-steps.md" $RESOLVER_ROLES
-named "T3c pr-review SKILL.md"       "$OUT/issue-pr-review/SKILL.md" code-reviewer fixer ui-reviewer
+named "T3c pr-review SKILL.md"       "$OUT/issue-pr-review/references/steps/step-3-analyze.md" code-reviewer fixer ui-reviewer
 site "T3d pr-review loop mechanics" "$OUT/issue-pr-review/references/review-loop-mechanics.md" code-reviewer fixer
 site "T3e analysis subagent-steps"  "$OUT/issue-analysis/references/subagent-steps.md" codebase-researcher synthesizer
 site "T3f triage detection"         "$OUT/issue-triage/references/detection.md" issue-relationship-scanner
@@ -199,9 +199,9 @@ else
 fi
 
 # ─── T5: the subagent_type prohibition text is unchanged ────────────────────
-has "T5a resolver prohibition"       "$OUT/issue-resolver/SKILL.md" 'Role, description and prompt file change per step. **Do NOT set `subagent_type`**:'
-has "T5b resolver call comment"      "$OUT/issue-resolver/SKILL.md" '  # never subagent_type — the default general-purpose agent, not "code-reviewer"'
-has "T5c pr-review prohibition"      "$OUT/issue-pr-review/SKILL.md" 'both spawn with the default general-purpose agent (do NOT set `subagent_type`)'
+has "T5a resolver prohibition"       "$OUT/issue-resolver/references/pipeline-steps.md" 'Role, description and prompt file change per step. **Do NOT set `subagent_type`**:'
+has "T5b resolver call comment"      "$OUT/issue-resolver/references/pipeline-steps.md" '  # never subagent_type — the default general-purpose agent, not "code-reviewer"'
+has "T5c pr-review prohibition"      "$OUT/issue-pr-review/references/steps/step-3-analyze.md" 'both spawn with the default general-purpose agent (do NOT set `subagent_type`)'
 RLM="$OUT/issue-pr-review/references/review-loop-mechanics.md"
 [ "$(grep -cF -- '# do NOT set subagent_type — default general-purpose agent, not a custom "code-reviewer" type' "$RLM")" -eq 2 ] \
   && pass "T5d loop mechanics: both reviewer comments" || fail "T5d reviewer prohibition comments changed"

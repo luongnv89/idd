@@ -87,7 +87,10 @@ fi
 
 # T7: issue-resolver references the projects sync utility (in SKILL.md or
 # pipeline-steps.md — the in-progress transition lives in the latter since #35).
-RESOLVER="$REPO_ROOT/src/skills/issue-resolver/SKILL.source.md"
+# The skill is split across its SKILL body and per-step references; assert on
+# the package in reading order (tests/lib/flat.bash).
+. "$(cd "$(dirname "$0")" && pwd)/lib/flat.bash"
+RESOLVER="$(skill_flat "$(dirname "$REPO_ROOT/src/skills/issue-resolver/SKILL.source.md")")"
 . "$(cd "$(dirname "$0")" && pwd)/lib/spec.bash"  # spec_concat — split reference specs read as one file (#323)
 RESOLVER_PIPELINE="$(spec_concat "$REPO_ROOT/src/skills/issue-resolver/references/pipeline-steps.md")"
 if grep -q "github-projects-sync.md" "$RESOLVER" 2>/dev/null; then

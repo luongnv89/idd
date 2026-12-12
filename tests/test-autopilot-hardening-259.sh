@@ -754,9 +754,9 @@ fi
 #      write side, both degrades, and explicit-list mode
 # ───────────────────────────────────────────────────────────
 expect_grep "AC1: SKILL.md documents autopilot.quarantine_after with its default" \
-  'autopilot.quarantine_after: 3' "$AP_SKILL"
+  'autopilot.quarantine_after: 3' "$REPO_ROOT/skills/auto-pilot/references/configuration.md"
 expect_grep "AC1: SKILL.md documents autopilot.quarantine_label with its default" \
-  'autopilot.quarantine_label: "auto-pilot-quarantined"' "$AP_SKILL"
+  'autopilot.quarantine_label: "auto-pilot-quarantined"' "$REPO_ROOT/skills/auto-pilot/references/configuration.md"
 expect_grep_re "AC1: the bundled config schema carries quarantine_after: 3" \
   '^  quarantine_after: 3$' "$AP_SCHEMA"
 expect_grep_re "AC1: the bundled config schema carries quarantine_label" \
@@ -766,7 +766,7 @@ expect_grep_re "AC1: the bundled config schema carries quarantine_label" \
 # joins the effective skip_labels set. Without this one sentence the label is
 # inert and quarantine does nothing across runs.
 expect_grep "AC1: the label is appended to the effective skip_labels set at config load" \
-  'add it to the effective `skip_labels` at config load' "$AP_SKILL"
+  'add it to the effective `skip_labels` at config load' "$REPO_ROOT/skills/auto-pilot/references/configuration.md"
 expect_grep "AC1: phases.md states quarantine is honored through that set, not a second gate" \
   'Quarantine is honored here, and only because the label is in the set.' "$AP_PHASES"
 
@@ -915,7 +915,7 @@ fi
 # reset-aware selector is the precondition for the whole of AC2.
 JQ="gh api rate_limit --jq '{remaining: .rate.remaining, reset: .rate.reset}'"
 expect_grep "AC2: Prerequisite 8's probe reads remaining AND reset in one call" \
-  "$JQ" "$AP_SKILL"
+  "$JQ" "$REPO_ROOT/skills/auto-pilot/references/startup.md"
 expect_grep "AC2: the driver reference selects both fields too" "$JQ" "$AP_PLATFORM"
 expect_grep "AC2: the pause procedure pipes that same probe into the script" \
   "$JQ" "$AP_PREFLIGHT"
@@ -1012,15 +1012,15 @@ expect_grep "AC2: preflight's stop row picks the form by this line's resume_at" 
 # T8 (AC3): the runtime budget stops the run cleanly, with a report
 # ───────────────────────────────────────────────────────────
 expect_grep "AC3: SKILL.md documents autopilot.max_runtime_minutes with its default" \
-  'autopilot.max_runtime_minutes: 0' "$AP_SKILL"
+  'autopilot.max_runtime_minutes: 0' "$REPO_ROOT/skills/auto-pilot/references/configuration.md"
 expect_grep_re "AC3: the bundled config schema carries max_runtime_minutes: 0" \
   '^  max_runtime_minutes: 0$' "$AP_SCHEMA"
 expect_grep "AC3: Stop Conditions carries the runtime-budget row" \
   '| Runtime budget reached (`autopilot.max_runtime_minutes`) | `○ Runtime budget reached ({max} min) — stopping cleanly`' \
-  "$AP_SKILL"
+  "$REPO_ROOT/skills/auto-pilot/references/stop-conditions.md"
 # The row count is the invariant: a table row deleted in a later edit is exactly
 # the failure this pin exists to catch.
-stop_rows="$(awk '/^## Stop Conditions/{f=1} f && /^\| /' "$AP_SKILL" | grep -cv '^| Condition' || true)"
+stop_rows="$(awk '/^\| /' "$REPO_ROOT/skills/auto-pilot/references/stop-conditions.md" | grep -cv '^| Condition' || true)"
 if [ "$stop_rows" = "14" ]; then
   pass "AC3: Stop Conditions has 14 condition rows"
 else
@@ -1055,7 +1055,7 @@ expect_grep "AC3: the Result line enumerates the budget stop alongside the other
 expect_grep "AC3: the budget stop persists the final summary with --report" \
   '--report' "$AP_SKILL"
 expect_grep "AC3: the stop-condition row names both the persisted report and the lock release" \
-  'the final summary is persisted with `--report`, and the lock is released' "$AP_SKILL"
+  'the final summary is persisted with `--report`, and the lock is released' "$REPO_ROOT/skills/auto-pilot/references/stop-conditions.md"
 expect_grep "AC3: summary-format.md ties the budget stop to the persisted report" \
   'Runtime budget check' "$AP_SUMMARY_VAR"
 expect_grep "AC3: configuration.md explains why the budget is a start gate, not a kill switch" \
@@ -1297,9 +1297,9 @@ expect_block "AC2: mid-run behavior is restated so the scoping cannot be read as
 # All three files have to tell the same story — SKILL.md makes the promise, the
 # catalog prints the stop, preflight.md owns the procedure.
 expect_grep "AC2: Prerequisite 8 says the fit is measured from the clock" \
-  'The fit is measured from the clock here' "$AP_SKILL"
+  'The fit is measured from the clock here' "$REPO_ROOT/skills/auto-pilot/references/startup.md"
 expect_grep "AC2: Prerequisite 8 says no run lock is held at that site" \
-  '**no run lock yet**' "$AP_SKILL"
+  '**no run lock yet**' "$REPO_ROOT/skills/auto-pilot/references/startup.md"
 expect_grep "AC2: the fatal block scopes its lock release to the mid-run case" \
   '**At Prerequisite 8 there is no lock yet**' "$AP_ERRORS"
 expect_grep "AC2: the fatal block still requires the persisted report at both sites" \
@@ -1358,9 +1358,9 @@ else
   fail "AC2: the pin is not between the deadline derivation and the wait row (${deadline_ln:-?}/${pin_ln:-?}/${wait_row_ln:-?})"
 fi
 expect_grep "AC2: Prerequisite 8 in SKILL.md says the clock is read once" \
-  'that clock is read **once**, at the first probe' "$AP_SKILL"
+  'that clock is read **once**, at the first probe' "$REPO_ROOT/skills/auto-pilot/references/startup.md"
 expect_grep "AC2: SKILL.md names the shared-deadline property the pin buys" \
-  'every consecutive pause shares one deadline instead of pushing it forward' "$AP_SKILL"
+  'every consecutive pause shares one deadline instead of pushing it forward' "$REPO_ROOT/skills/auto-pilot/references/startup.md"
 
 # The Result: vocabulary declares itself exhaustive, so a stop with no value is
 # a hole in it — and the preflight variant reports zero iterations, which none of
@@ -1409,9 +1409,9 @@ expect_grep "AC3: the persisted-report paragraph covers the rate-limit stop too"
   'stopped by the rate-limit **`stop` verdict** ends early too and reports' "$AP_SUMMARY_VAR"
 expect_grep "AC3: Stop Conditions carries the rate-limit stop alongside the budget stop" \
   '| API rate budget too low to wait out | `✗ Insufficient GitHub API rate budget for auto-pilot`' \
-  "$AP_SKILL"
+  "$REPO_ROOT/skills/auto-pilot/references/stop-conditions.md"
 expect_grep "AC3: that stop row names the persisted report and its Result value" \
-  'the summary is persisted with `--report` and reports `Result: RATE LIMITED`' "$AP_SKILL"
+  'the summary is persisted with `--report` and reports `Result: RATE LIMITED`' "$REPO_ROOT/skills/auto-pilot/references/stop-conditions.md"
 expect_grep "AC3: preflight's stop branch names the same Result value" \
   'zero-iteration summary reporting `Result: RATE LIMITED`' "$AP_PREFLIGHT"
 expect_grep "AC3: the fatal error block names the same Result value" \
@@ -1437,12 +1437,12 @@ expect_grep "AC3: the mid-run case says what happens to work already done" \
 AP_P0="$AP/references/phases/phase-0-lock-resume.md"
 AP_P1="$AP/references/phases/phase-1-triage-pick.md"
 expect_grep "#570: SKILL.md documents autopilot.max_open_prs with its default" \
-  'autopilot.max_open_prs: 0' "$AP_SKILL"
+  'autopilot.max_open_prs: 0' "$REPO_ROOT/skills/auto-pilot/references/configuration.md"
 expect_grep "#570: SKILL.md validates the cap's range at config load" \
-  'and `autopilot.max_open_prs` (`0..50`); anything else is invalid config' "$AP_SKILL"
+  'and `autopilot.max_open_prs` (`0..50`); anything else is invalid config' "$REPO_ROOT/skills/auto-pilot/references/configuration.md"
 expect_grep "#570: Stop Conditions names the cap stop in the widened limit row" \
   '| Iteration limit or open PR cap (`autopilot.max_open_prs`) reached | `○ Limit reached ({max} iterations)` · `○ Open PR cap reached ({count}/{max}) — stopping cleanly` |' \
-  "$AP_SKILL"
+  "$REPO_ROOT/skills/auto-pilot/references/stop-conditions.md"
 expect_grep_re "#570: the bundled config schema carries max_open_prs: 0" \
   '^  max_open_prs: 0$' "$AP_SCHEMA"
 expect_grep "#570: the bundled Defaults Table carries the max_open_prs row" \

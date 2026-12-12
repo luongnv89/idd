@@ -78,9 +78,11 @@ RESOLVER_SRC="$REPO_ROOT/src/skills/issue-resolver/SKILL.source.md"
 RESOLVER_REFS="$REPO_ROOT/src/skills/issue-resolver/references"
 
 check_pointer() {
-  local label="$1" pointer="$2" owner="$3" heading="$4"
-  if ! grep -qE "$pointer" "$RESOLVER_SRC"; then
-    fail "T4: $label — SKILL.source.md lost its pointer (/$pointer/)"
+  # $5: the per-step file that now carries the pointer, when the SKILL body
+  # reaches the block through that step file.
+  local label="$1" pointer="$2" owner="$3" heading="$4" where="${5:-$RESOLVER_SRC}"
+  if ! grep -qE "$pointer" "$where"; then
+    fail "T4: $label — ${where#"$REPO_ROOT"/} lost its pointer (/$pointer/)"
     return
   fi
   if ! grep -qE "$heading" "$RESOLVER_REFS/$owner"; then
@@ -93,7 +95,8 @@ check_pointer() {
 check_pointer "run-log field derivation + suppression rule" \
   'references/run-log-fields\.md.*Run-log entry' \
   "run-log-fields.md" \
-  '^# Run-log entry — field derivation and suppression'
+  '^# Run-log entry — field derivation and suppression' \
+  "$RESOLVER_REFS/steps/step-5-deliver.md"
 
 check_pointer "missing-bundled-dependency error block" \
   'Missing bundled dependency.*references/error-messages\.md' \
@@ -103,12 +106,14 @@ check_pointer "missing-bundled-dependency error block" \
 check_pointer "PR-already-targets-issue guard block" \
   'PR already targets issue.*references/error-messages\.md' \
   "error-messages.md" \
-  '^### PR already targets issue'
+  '^### PR already targets issue' \
+  "$RESOLVER_REFS/steps/step-0-preflight.md"
 
 check_pointer "security-label skip warning" \
   'Skipping auto-normalization.*references/error-messages\.md' \
   "error-messages.md" \
-  '^### Security-labeled issue \(skip\)'
+  '^### Security-labeled issue \(skip\)' \
+  "$RESOLVER_REFS/steps/step-0-preflight.md"
 
 check_pointer "expected inline pipeline output" \
   'references/report-examples\.md.*Expected Inline Pipeline Output' \

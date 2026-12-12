@@ -58,8 +58,11 @@ TEMPLATE="$REPO_ROOT/src/skills/init-idd/templates/idd-template.yml"
 DIST_TEMPLATE="$REPO_ROOT/skills/init-idd/templates/idd-template.yml"
 DIST_INIT_SCHEMA="$REPO_ROOT/skills/init-idd/references/docs/config-schema.md"
 
-SRC_SKILL="$REPO_ROOT/src/skills/issue-pr-review/SKILL.source.md"
-DIST_SKILL="$REPO_ROOT/skills/issue-pr-review/SKILL.md"
+# The skill is split across its SKILL body and per-step references; assert on
+# the package in reading order (tests/lib/flat.bash).
+. "$(cd "$(dirname "$0")" && pwd)/lib/flat.bash"
+SRC_SKILL="$(skill_flat "$(dirname "$REPO_ROOT/src/skills/issue-pr-review/SKILL.source.md")")"
+DIST_SKILL="$(skill_flat "$(dirname "$REPO_ROOT/skills/issue-pr-review/SKILL.md")")"
 SRC_REF="$REPO_ROOT/src/skills/issue-pr-review/references"
 DIST_REF="$REPO_ROOT/skills/issue-pr-review/references"
 

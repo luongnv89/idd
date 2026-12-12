@@ -432,3 +432,23 @@ in the high-complexity tier, present the same `[Y/n]` prompt before implementing
 mode, log the auto-selection and proceed. The sensitive-change gate also still applies,
 with the non-independent challenge rule above, as do the *Criteria coverage gate* and *Design sketches*: author
 each option's `design_sketch` inline under the same contract, then check and adjudicate it.
+
+### Step 2 — summary
+
+**Design sketches:** when the change adds or reshapes a domain type, state or transition and the repo has a static checker, options differ in structure instead, each carrying caller code the repo's checker type-checks, never runs; `references/scripts/gi-sketch.py` rejects designs that accept an invalid transition and may switch the selection (*Step 2 — Plan → Design sketches*).
+
+**Profiles.** `light` — see the profile table in *Step 0g*. `analysis_reuse = fresh` (*0h*) skips the same spawn but **wins Step 2 when both apply** — a replacement, not an addition: lift `options[]`, `recommended_option`, `overall_complexity`, `overall_risk` from the analysis, each `rejection_reason` from `decision_record.options_rejected[]` (*→ `reuse`*).
+
+**Plan comment.** Every profile first reads the issue for a plan comment, posts one when `resolver.require_plan` is true or `resolver.plan_approval` is `human` and none is current, and holds the run until a `human` plan is approved (*Step 2 — Plan → Plan comment*).
+
+#### Criteria coverage gate (every profile, every mode)
+
+Every option lists `criteria_covered` (IDs from `references/scripts/gi-ready.py --criteria`); a selected option with a `gap` stops planning, naming each uncovered criterion, auto mode included (*Step 2 — Plan → Criteria coverage gate*).
+
+#### Sensitive-change gate (every profile, every mode)
+
+Size never exempts a change. Once an option is selected, `references/scripts/gi-sensitive.py --classify` checks the labels and planned paths; when sensitive, run falsifiable load-bearing probes, a **fresh** code-reviewer challenge, and adjudication where one unrebutted blocker at any confidence holds the plan. `--adjudicate` decides; `stop` is a safety stop in auto mode (*Step 2 — Plan → Sensitive-change gate*).
+
+#### Design-confirm checkpoint (high-complexity, interactive only)
+
+**Exactly one** extra agreement point before code is written, when **both** hold: `overall_complexity: L`/`XL` or `overall_risk: High`, **and** interactive mode (`--auto`/`IDD_AUTO_MODE=1` never pauses). Accept (default) → Step 3; decline → stop, recorded in the PR Decision Record (*Step 2 — Plan → Design-confirm checkpoint*).

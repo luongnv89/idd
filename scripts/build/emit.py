@@ -12,6 +12,7 @@ from .closure import _scan_logical_refs
 from .common import (
     BANNER_TMPL,
     BuildError,
+    HUMAN_DOCS_DIR,
     OUTPUT_SKILL_MD,
     SHARED_REFERENCE_CITE_RE,
     SHARED_REFERENCE_NAME_RE,
@@ -48,6 +49,10 @@ def _emit_flattened_skill(
     # Copy authored content (rewriting text files).
     for f in _walk_files(skill_root):
         rel = f.relative_to(skill_root)
+        # The skill folder is what gets installed and loaded, so it holds agent
+        # files only: the human README under docs/ stays in the source tree.
+        if rel.parts[0] == HUMAN_DOCS_DIR:
+            continue
         dst_rel = Path(OUTPUT_SKILL_MD) if rel == Path(SOURCE_SKILL_MD) else rel
         dst = out_dir / dst_rel
         if _is_text_file(f):

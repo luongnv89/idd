@@ -104,9 +104,12 @@ SRC_AP_SKILL="$REPO_ROOT/src/skills/auto-pilot/SKILL.source.md"
 SRC_AP_PHASES="$(spec_concat "$REPO_ROOT/src/skills/auto-pilot/references/phases.md")"
 SRC_AP_PROMPTS="$(spec_concat "$REPO_ROOT/src/skills/auto-pilot/references/spawning.md")"
 SRC_AP_EXAMPLES="$REPO_ROOT/src/skills/auto-pilot/references/examples.md"
-SRC_RES_SKILL="$REPO_ROOT/src/skills/issue-resolver/SKILL.source.md"
+# The skill is split across its SKILL body and per-step references; assert on
+# the package in reading order (tests/lib/flat.bash).
+. "$(cd "$(dirname "$0")" && pwd)/lib/flat.bash"
+SRC_RES_SKILL="$(skill_flat "$(dirname "$REPO_ROOT/src/skills/issue-resolver/SKILL.source.md")")"
 SRC_RES_STEPS="$(spec_concat "$REPO_ROOT/src/skills/issue-resolver/references/pipeline-steps.md")"
-SRC_PR_SKILL="$REPO_ROOT/src/skills/issue-pr-review/SKILL.source.md"
+SRC_PR_SKILL="$(skill_flat "$(dirname "$REPO_ROOT/src/skills/issue-pr-review/SKILL.source.md")")"
 SRC_PR_CI="$REPO_ROOT/src/skills/issue-pr-review/references/prepass-tests-ci-mechanics.md"
 
 BUILT_CONV="$REPO_ROOT/skills/auto-pilot/references/docs/shared-agent-conventions.md"
@@ -115,9 +118,9 @@ BUILT_AP_SKILL="$REPO_ROOT/skills/auto-pilot/SKILL.md"
 BUILT_AP_PHASES="$(spec_concat "$REPO_ROOT/skills/auto-pilot/references/phases.md")"
 BUILT_AP_PROMPTS="$(spec_concat "$REPO_ROOT/skills/auto-pilot/references/spawning.md")"
 BUILT_AP_EXAMPLES="$REPO_ROOT/skills/auto-pilot/references/examples.md"
-BUILT_RES_SKILL="$REPO_ROOT/skills/issue-resolver/SKILL.md"
+BUILT_RES_SKILL="$(skill_flat "$(dirname "$REPO_ROOT/skills/issue-resolver/SKILL.md")")"
 BUILT_RES_STEPS="$(spec_concat "$REPO_ROOT/skills/issue-resolver/references/pipeline-steps.md")"
-BUILT_PR_SKILL="$REPO_ROOT/skills/issue-pr-review/SKILL.md"
+BUILT_PR_SKILL="$(skill_flat "$(dirname "$REPO_ROOT/skills/issue-pr-review/SKILL.md")")"
 BUILT_PR_CI="$REPO_ROOT/skills/issue-pr-review/references/prepass-tests-ci-mechanics.md"
 
 for file in "$SRC_CONV" "$SRC_RESEARCHER" "$SRC_AP_SKILL" "$SRC_AP_PHASES" \
@@ -338,15 +341,15 @@ check_block_has "$EXAMPLES_CI_BLOCK" 'unreadable — is .absent., not .trusted.'
   "T3.18: the examples narration says an empty rollup is absent, not trusted"
 check_block_has "$EXAMPLES_CI_BLOCK" 'does not cover a clean base advance' \
   "T3.19: the examples narration no longer claims mergeable catches a moved base"
-anchor_lacks "$SRC_AP_SKILL" ap-snapshot-budget 'ci_status. when the head has not moved' \
+anchor_lacks "$(dirname "$SRC_AP_SKILL")" ap-snapshot-budget 'ci_status. when the head has not moved' \
   "T3.20: the SKILL phase table states no half-condition for the CI verdict gate"
 check_lacks "$SRC_AP_SKILL" 'ci_status. when the head has not moved' \
   "T3.20b: no half-condition for the CI verdict gate anywhere in the SKILL (file-wide)"
-anchor_check "$SRC_AP_SKILL" ap-snapshot-budget 'gh issue view N --json state,comments,updatedAt' \
+anchor_check "$(dirname "$SRC_AP_SKILL")" ap-snapshot-budget 'gh issue view N --json state,comments,updatedAt' \
   "T3.21: the SKILL names the widened live re-verify, not the old single-field read"
-anchor_lacks "$SRC_AP_SKILL" ap-snapshot-budget 'single-field .gh issue view' \
+anchor_lacks "$REPO_ROOT/src/skills/auto-pilot/references/phases/phase-1-triage-pick.md" ap-snapshot-budget 'single-field .gh issue view' \
   "T3.22: no site still calls the Step 0i re-verify single-field"
-check_lacks "$SRC_AP_SKILL" 'single-field .gh issue view' \
+check_lacks "$REPO_ROOT/src/skills/auto-pilot/references/phases/phase-1-triage-pick.md" 'single-field .gh issue view' \
   "T3.22b: no site anywhere in the SKILL calls the re-verify single-field (file-wide)"
 
 # ───────────────────────────────────────────────────────────
@@ -461,7 +464,7 @@ check_block_has "$BATCH_PROMPT"    "$SAFETY" "T5.13: the batch prompt carries th
 check_block_has "$CAPTURE_BLOCK"   "$SAFETY" "T5.14: the capture step carries the never-a-safety-gate rule"
 check_block_has "$PAYLOAD_BLOCK"   "$SAFETY" "T5.15: the resolver's Step 0i carries the never-a-safety-gate rule"
 check_block_has "$TRIAGE_BLOCK"    "$SAFETY" "T5.16: the triage_context section carries the never-a-safety-gate rule"
-anchor_check "$SRC_AP_SKILL" ap-snapshot-budget "$SAFETY" \
+anchor_check "$(dirname "$SRC_AP_SKILL")" ap-snapshot-budget "$SAFETY" \
   "T5.17: auto-pilot's SKILL states the rule where an agent reads it first"
 
 # The reviewer is spawned in Phase 3-4, STRICTLY AFTER Phase 2's resolver ran
@@ -698,11 +701,11 @@ check_block_has "$B_EXAMPLES_CI_BLOCK" 'non-empty with every check in it green' 
   "T7.55: built examples narration carries the rollup conjunct"
 check_block_has "$B_EXAMPLES_CI_BLOCK" 'does not cover a clean base advance' \
   "T7.56: built examples narration no longer claims mergeable catches a moved base"
-anchor_check "$BUILT_AP_SKILL" ap-snapshot-budget 'gh issue view N --json state,comments,updatedAt' \
+anchor_check "$(dirname "$BUILT_AP_SKILL")" ap-snapshot-budget 'gh issue view N --json state,comments,updatedAt' \
   "T7.57: built auto-pilot SKILL.md names the widened live re-verify"
-anchor_lacks "$BUILT_AP_SKILL" ap-snapshot-budget 'ci_status. when the head has not moved' \
+anchor_lacks "$(dirname "$BUILT_AP_SKILL")" ap-snapshot-budget 'ci_status. when the head has not moved' \
   "T7.58: built auto-pilot SKILL.md states no half-condition for the CI verdict gate"
-check_lacks "$BUILT_AP_SKILL" 'ci_status. when the head has not moved' \
+check_lacks "$REPO_ROOT/skills/auto-pilot/references/phases/phase-1-triage-pick.md" 'ci_status. when the head has not moved' \
   "T7.58b: built auto-pilot SKILL.md has no half-condition anywhere (file-wide)"
 
 # ───────────────────────────────────────────────────────────

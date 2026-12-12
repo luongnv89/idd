@@ -83,3 +83,68 @@ If the user asks for another format (for example a Markdown table or a diff agai
 the previous file), produce it from the same values and keep the `Result`,
 `Evidence`, `Uncertainty`, and `Decision` rows. If the host cannot render the
 requested format, say so and print the terminal block.
+
+## Row variations
+
+The *Step 4 — Report* block in SKILL.md shows every row passing. Replace a row
+with its variant below when its condition holds.
+
+**No framework detected** — show:
+```
+  Framework:         ○ skip (not detected)
+```
+
+**No language detected** — show:
+```
+  Language:          ⚠ warn (unknown — using generic defaults)
+```
+And earlier in the flow, print:
+```
+○ Could not detect project language. Using generic defaults.
+  Tip: add a package.json, requirements.txt, or go.mod to help detection.
+```
+
+**No test runner detected** — show:
+```
+  Test runner:       ⚠ warn (none — auto_test disabled)
+```
+And earlier in the flow, print:
+```
+○ Could not detect test runner. Setting resolve.auto_test: false.
+  Tip: configure your test command in .idd.yml after setup.
+```
+
+**Validation could not run** — no YAML parser available; show:
+```
+  Validation:        ⚠ warn (skipped — no YAML parser available)
+```
+and set `Result: PARTIAL — config written; parse check skipped`.
+
+**No issue templates** — show:
+```
+  Templates:         ○ skip (none found)
+```
+
+**Existing issue templates** — show:
+```
+  Templates:         ✓ .github/ISSUE_TEMPLATE/ ({N} templates)
+```
+
+**Merge mode** — change Config line:
+```
+  Config:            ✓ merged into existing .idd.yml ({N} new, {M} preserved)
+```
+
+**Overwrite mode** — change Config line:
+```
+  Config:            ✓ replaced .idd.yml with new config
+```
+
+**Ignore rule** — `○ already ignored` when nothing was added; `⚠ warn (write failed)` after *Could not update .gitignore*.
+
+## Edge cases
+
+- **Config already exists** (or only legacy `.gitissue.yml`) — interactive runs show an overwrite / merge / cancel prompt; auto mode skips it, takes cancel, and prints the `⚠ Auto mode:` line. Neither prints a diff of detected vs current values, and neither skips the *Ignore Rule*.
+- **Unrecognized language** — writes the full template with generic defaults; the Language row prints its `⚠ warn` variant.
+- **Not a git repository** — prints the exact error from `references/error-messages.md` and stops; no file is written.
+- **Empty repo (no source files)** — writes the full template with the small-repo defaults; the Language and Test runner rows print their `⚠ warn` variants.

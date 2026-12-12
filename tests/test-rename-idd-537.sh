@@ -261,7 +261,7 @@ for f in src/skills/issue-resolver/references/steps/step-3-implement.md \
 done
 
 # ── B7: prose degrade paths and gates name the legacy file ───────────────
-for f in src/skills/auto-pilot/SKILL.source.md \
+for f in src/skills/auto-pilot/references/configuration.md \
          src/skills/issue-analysis/SKILL.source.md \
          src/skills/issue-creator/SKILL.source.md \
          src/skills/issue-pr-review/SKILL.source.md \
@@ -269,20 +269,20 @@ for f in src/skills/auto-pilot/SKILL.source.md \
          src/skills/issue-resolver/SKILL.source.md \
          src/skills/issue-triage/SKILL.source.md \
          src/skills/plan-to-issues/SKILL.source.md \
-         src/internal-skills/idd-doctor/SKILL.source.md \
+         src/internal-skills/idd-doctor/references/checks.md \
          docs/pre-commit-security.md; do
   grep -qE '\.idd\.yml.*\.gitissue\.yml' "$REPO_ROOT/$f"
   check "B7: $f reads .idd.yml, else legacy .gitissue.yml" "$?"
 done
-for f in src/skills/issue-pr-review/SKILL.source.md \
-         src/skills/issue-resolver/SKILL.source.md \
+for f in src/skills/issue-pr-review/references/steps/step-4-tests.md \
+         src/skills/issue-resolver/references/steps/step-4-qa.md \
          src/skills/issue-resolver/references/report-templates.md \
          docs/ui-review.md; do
   grep -qF '.gitissue-recipe.json' "$REPO_ROOT/$f"
   check "B7: $f gates the recipe on .idd-recipe.json or legacy .gitissue-recipe.json" "$?"
 done
-grep -qF "awk '/^autopilot:/{f=1;next} /^[^[:space:]#]/{f=0} f' \"\$cfg\"" "$REPO_ROOT/src/internal-skills/idd-doctor/SKILL.source.md" \
-  && grep -qF 'cfg=.idd.yml; [ -f "$cfg" ] || cfg=.gitissue.yml' "$REPO_ROOT/src/internal-skills/idd-doctor/SKILL.source.md"
+grep -qF "awk '/^autopilot:/{f=1;next} /^[^[:space:]#]/{f=0} f' \"\$cfg\"" "$REPO_ROOT/src/internal-skills/idd-doctor/references/checks.md" \
+  && grep -qF 'cfg=.idd.yml; [ -f "$cfg" ] || cfg=.gitissue.yml' "$REPO_ROOT/src/internal-skills/idd-doctor/references/checks.md"
 check "B7: idd-doctor's awk reads .idd.yml, else the legacy file" "$?"
 
 # File-level invariant: a read site for the config, the policy ref, or the
@@ -321,9 +321,10 @@ check "Q3: one marker of each namespace is two matches — stale by the >1 rule"
 check "Q3: normalized markers are not QA markers (vacuity guard)" "$?"
 
 PR_SKILL="$REPO_ROOT/src/skills/issue-pr-review/SKILL.source.md"
-grep -F 'ends a clean QA loop by writing' "$PR_SKILL" | grep -qF 'gitissue:qa'
+PR_STEPS="$REPO_ROOT/src/skills/issue-pr-review/references/steps"
+grep -hF 'ends a clean QA loop by writing' "$PR_SKILL" "$PR_STEPS"/*.md | grep -qF 'gitissue:qa'
 check "Q3: the QA handoff gate names the legacy gitissue:qa marker" "$?"
-grep -F 'any trailing `<!-- idd:qa v1' "$PR_SKILL" | grep -qF 'gitissue:qa'
+grep -hF 'any trailing `<!-- idd:qa v1' "$PR_SKILL" "$PR_STEPS"/*.md | grep -qF 'gitissue:qa'
 check "Q3: the Closes-body re-check accepts a legacy gitissue:qa marker" "$?"
 
 # idd-lint I01 accepts either normalized marker; neither fails I01 itself.
@@ -365,7 +366,7 @@ for tpl in bug feature improvement; do
   [ "$(head -1 "$REPO_ROOT/src/skills/issue-creator/templates/$tpl.md")" = '<!-- idd:normalized v1 -->' ]
   check "Q3: the $tpl template's first line is the idd normalized marker" "$?"
 done
-for f in src/skills/issue-resolver/SKILL.source.md src/skills/issue-resolver/references/report-templates.md; do
+for f in src/skills/issue-resolver/references/steps/step-5-deliver.md src/skills/issue-resolver/references/report-templates.md; do
   grep -qF '<!-- idd:qa v1 head={head_sha} ' "$REPO_ROOT/$f" && ! grep -qF 'gitissue:qa' "$REPO_ROOT/$f"
   check "Q3: $f writes the QA marker as idd:qa only" "$?"
 done
@@ -384,9 +385,9 @@ grep -F 'Look for `<!-- idd:normalized v1 -->`' "$REPO_ROOT/src/skills/issue-cre
 check "Q3: issue-creator's already-normalized detection accepts the legacy marker" "$?"
 grep -F '**Trigger:** Issue body contains `<!-- idd:normalized v1 -->`' "$REPO_ROOT/src/skills/issue-creator/references/error-messages.md" | grep -qF 'gitissue:normalized'
 check "Q3: issue-creator's already-normalized message triggers on the legacy marker" "$?"
-grep -F 'the body lacks a `<!-- idd:normalized v1 -->` marker' "$REPO_ROOT/src/skills/issue-resolver/SKILL.source.md" | grep -qF 'gitissue:normalized'
+grep -F 'the body lacks a `<!-- idd:normalized v1 -->` marker' "$REPO_ROOT/src/skills/issue-resolver/references/steps/step-0-preflight.md" | grep -qF 'gitissue:normalized'
 check "Q3: the resolver's auto_normalize check counts a legacy marker as normalized" "$?"
-for f in src/skills/plan-to-issues/SKILL.source.md \
+for f in src/skills/plan-to-issues/references/workflow.md \
          src/skills/plan-to-issues/references/phase-contracts.md \
          src/skills/plan-to-issues/references/epic-dashboard.md; do
   grep -F '<!-- idd:normalized v1 -->' "$REPO_ROOT/$f" | grep -qF 'legacy `gitissue:`'
@@ -460,29 +461,41 @@ PROSE = {
     "README.md", "SPEC.md", "docs.html", "docs/DEVELOPMENT.md",
     "docs/config-schema.md", "docs/pre-commit-security.md", "docs/ui-review.md",
     "src/internal-skills/idd-doctor/SKILL.source.md",
+    "src/internal-skills/idd-doctor/references/checks.md",
     "src/skills/auto-pilot/SKILL.source.md",
+    "src/skills/auto-pilot/references/configuration.md",
     "src/skills/auto-pilot/references/phases/phase-0-lock-resume.md",
     "src/skills/auto-pilot/references/preflight.md",
     "src/skills/init-idd/SKILL.source.md", "src/skills/init-idd/docs/README.md",
     "src/skills/init-idd/references/error-messages.md",
     "src/skills/init-idd/references/examples.md",
+    "src/skills/init-idd/references/existing-config.md",
     "src/skills/init-idd/references/review-contract.md",
     "src/skills/issue-analysis/SKILL.source.md",
     "src/skills/issue-analysis/references/error-messages.md",
+    "src/skills/issue-analysis/references/plan-comment.md",
     "src/skills/issue-creator/SKILL.source.md",
     "src/skills/issue-creator/references/error-messages.md",
     "src/skills/issue-creator/references/modes.md",
     "src/skills/issue-pr-review/SKILL.source.md",
     "src/skills/issue-pr-review/references/prepass-tests-ci-mechanics.md",
     "src/skills/issue-pr-review/references/review-loop-mechanics.md",
+    "src/skills/issue-pr-review/references/steps/step-1-gates.md",
+    "src/skills/issue-pr-review/references/steps/step-2-prepass.md",
+    "src/skills/issue-pr-review/references/steps/step-4-tests.md",
+    "src/skills/issue-pr-review/references/steps/step-6-fix.md",
     "src/skills/issue-resolver/SKILL.source.md",
     "src/skills/issue-resolver/references/error-messages.md",
     "src/skills/issue-resolver/references/report-templates.md",
+    "src/skills/issue-resolver/references/steps/step-0-preflight.md",
     "src/skills/issue-resolver/references/steps/step-3-implement.md",
+    "src/skills/issue-resolver/references/steps/step-4-qa.md",
+    "src/skills/issue-resolver/references/steps/step-5-deliver.md",
     "src/skills/issue-triage/SKILL.source.md",
     "src/skills/plan-to-issues/SKILL.source.md",
     "src/skills/plan-to-issues/references/epic-dashboard.md",
     "src/skills/plan-to-issues/references/phase-contracts.md",
+    "src/skills/plan-to-issues/references/workflow.md",
 }
 SAME_LINE = re.compile(r"legacy|\.idd|idd:|init-idd|/idd\b|gitissue\|idd", re.I)
 def source_of(path):
@@ -597,19 +610,19 @@ anchor_check "$INIT_SRC/SKILL.source.md" init-gitignore '`BLOCKED` stop' "Q7: th
 anchor_check "$INIT_SRC/SKILL.source.md" init-gitignore '\*\*never\*\* `git check-ignore`' "Q7: the presence check is literal, never git check-ignore"
 awk '/^## Ignore Rule$/{i=NR} /^## Configuration Check$/{c=NR} END{exit !(i && c && i < c)}' "$INIT_SRC/SKILL.source.md"
 check "Q7: the Ignore Rule section precedes the Configuration Check" "$?"
-grep -qF -- '- **cancel** — make no change to the config (the *Ignore Rule* already ran).' "$INIT_SRC/SKILL.source.md" \
-  && grep -qF 'take **cancel**, the safe default (the *Ignore Rule* still ran).' "$INIT_SRC/SKILL.source.md"
+grep -qF -- '- **cancel** — make no change to the config (the *Ignore Rule* already ran).' "$INIT_SRC/references/existing-config.md" \
+  && grep -qF 'take **cancel**, the safe default (the *Ignore Rule* still ran).' "$INIT_SRC/references/existing-config.md"
 check "Q7: the cancel and auto-mode cancel bullets no longer say make no change without the exemption" "$?"
 grep -qF '### Could not update .gitignore' "$INIT_SRC/references/error-messages.md"
 check "Q7: init-idd's error catalog carries the non-fatal .gitignore write failure" "$?"
 
 # ── Q8: a legacy-only .gitissue.yml is the existing config ───────────────
-anchor_check "$INIT_SRC/SKILL.source.md" init-legacy-config '\*\*never\*\* create a fresh file' "Q8: init-idd never creates a fresh config over a legacy-only one"
-anchor_check "$INIT_SRC/SKILL.source.md" init-legacy-config 'Auto mode takes cancel' "Q8: auto mode cancels on a legacy-only config"
-anchor_check "$INIT_SRC/SKILL.source.md" init-legacy-config 'no `\.idd\.yml` is written' "Q8: the auto-mode cancel writes no .idd.yml"
-anchor_check "$INIT_SRC/SKILL.source.md" init-legacy-config '⚠ legacy \.gitissue\.yml found — rename to \.idd\.yml \(git mv \.gitissue\.yml \.idd\.yml\)' "Q8: the auto-mode cancel prints the rename hint"
-anchor_check "$INIT_SRC/SKILL.source.md" init-legacy-config '`security:` included' "Q8: merge keeps every legacy key, security: included"
-anchor_check "$INIT_SRC/SKILL.source.md" init-legacy-config 'git rm \.gitissue\.yml' "Q8: a legacy merge or overwrite ends with git rm .gitissue.yml"
+anchor_check "$INIT_SRC" init-legacy-config '\*\*never\*\* create a fresh file' "Q8: init-idd never creates a fresh config over a legacy-only one"
+anchor_check "$INIT_SRC" init-legacy-config 'Auto mode takes cancel' "Q8: auto mode cancels on a legacy-only config"
+anchor_check "$INIT_SRC" init-legacy-config 'no `\.idd\.yml` is written' "Q8: the auto-mode cancel writes no .idd.yml"
+anchor_check "$INIT_SRC" init-legacy-config '⚠ legacy \.gitissue\.yml found — rename to \.idd\.yml \(git mv \.gitissue\.yml \.idd\.yml\)' "Q8: the auto-mode cancel prints the rename hint"
+anchor_check "$INIT_SRC" init-legacy-config '`security:` included' "Q8: merge keeps every legacy key, security: included"
+anchor_check "$INIT_SRC" init-legacy-config 'git rm \.gitissue\.yml' "Q8: a legacy merge or overwrite ends with git rm .gitissue.yml"
 # The auto-mode-cancel contract itself is pinned by the init-legacy-config
 # prose checks above. The effect check below runs only the Ignore Rule (the
 # one shell step that cancel path executes): it guards that the rule leaves

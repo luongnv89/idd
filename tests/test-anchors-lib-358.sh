@@ -292,10 +292,10 @@ fi
 
 # P8: against the real repo — a package root resolves both trees.
 capture anchor_package_file "$REPO_ROOT/src/skills/issue-pr-review" rv-step5-ci
-if [ "$RC" -eq 0 ] && [ "$OUT" = "$REPO_ROOT/src/skills/issue-pr-review/SKILL.source.md" ]; then
-  pass "P8.1: real src package resolves rv-step5-ci to SKILL.source.md"
+if [ "$RC" -eq 0 ] && [ "$OUT" = "$REPO_ROOT/src/skills/issue-pr-review/references/steps/step-5-ci.md" ]; then
+  pass "P8.1: real src package resolves rv-step5-ci to its step file"
 else
-  fail "P8.1: real src package should resolve rv-step5-ci to the body (rc=$RC, out=$OUT)"
+  fail "P8.1: real src package should resolve rv-step5-ci to references/steps/step-5-ci.md (rc=$RC, out=$OUT)"
 fi
 capture anchor_package_file "$REPO_ROOT/skills/issue-pr-review" rvm-trusted-skips
 if [ "$RC" -eq 0 ] && [ "$OUT" = "$REPO_ROOT/skills/issue-pr-review/references/review-loop-mechanics.md" ]; then

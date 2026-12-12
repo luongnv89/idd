@@ -285,7 +285,7 @@ got="$(field "$TMP/out.json" 'json.dumps([d["plan"], d["approved"], d["plan_hash
 [ "$got" = '["stale", false, true]' ] \
   && pass "P7 test_prenormalization_hash_is_stale: a pre-normalization plan reads stale on the normalized body" \
   || fail "P7 test_prenormalization_hash_is_stale: got $got"
-has "$IA/SKILL.source.md" 'A body without `<!-- idd:normalized v1 -->` (a legacy `gitissue:normalized` one counts) prints *Plan refused — issue not normalized* and posts nothing.' \
+has "$IA/references/plan-comment.md" 'A body without `<!-- idd:normalized v1 -->` (a legacy `gitissue:normalized` one counts) prints *Plan refused — issue not normalized* and posts nothing.' \
   "P7 /issue-analysis --plan refuses an un-normalized body"
 
 # P8 — remove plan-approved, confirm it is gone, only then post.
@@ -310,9 +310,9 @@ p8_order "$DOC" && pass "P8 test_remove_confirm_post_order (doc): remove → con
 p8_order "$ROOT/skills/issue-resolver/references/docs/plan-and-claim.md" \
   && pass "P8 test_remove_confirm_post_order: the resolver's bundled doc keeps the order" \
   || fail "P8 the resolver's bundled doc lost the order"
-has "$IA/SKILL.source.md" '`plan-approved` removed and confirmed gone first, then the comment, then `planned`' \
+has "$IA/references/plan-comment.md" '`plan-approved` removed and confirmed gone first, then the comment, then `planned`' \
   "P8 test_remove_confirm_post_order (analysis): the --plan post removes and confirms first"
-has "$IA/SKILL.source.md" 'A removal that cannot be confirmed prints *Plan approval label not removed* and posts nothing' \
+has "$IA/references/plan-comment.md" 'A removal that cannot be confirmed prints *Plan approval label not removed* and posts nothing' \
   "P8 (analysis): an unconfirmed removal posts nothing"
 has "$IA/references/error-messages.md" 'gh issue edit N --remove-label plan-approved' \
   "P8 (analysis): the error names the exact removal command"
@@ -608,9 +608,12 @@ has "$DOC" 'nothing takes one over automatically' "T4.7 no automatic expiry"
 has "$RS/references/error-messages.md" 'skipped_reason: claimed_elsewhere`. <!-- auto:no -->' "T4.8 Claimed elsewhere takes No in auto"
 has "$RS/references/error-messages.md" 'skipped_reason: plan_awaiting_approval`. <!-- auto:no -->' "T4.9 Plan awaiting approval takes No in auto"
 has "$RS/references/error-messages.md" 'gh issue edit N --remove-label "{claim_label}"' "T4.10 the foreign-claim stop prints the fix command"
-has "$RS/SKILL.source.md" '`claimed_elsewhere`' "T4.11 the 0c guard lists claimed_elsewhere"
-has "$RS/SKILL.source.md" 'run the *Claim write* in `docs/plan-and-claim.md` before *0g*' "T4.12 the claim is written after the branch, before 0g"
-has "$RS/SKILL.source.md" 'Once the PR is created or adopted, run the claim'"'"'s *Release*' "T4.13 the claim is released on PR open"
+# The skill is split across its SKILL body and per-step references; assert on
+# the package in reading order (tests/lib/flat.bash).
+. "$(cd "$(dirname "$0")" && pwd)/lib/flat.bash"
+has "$(skill_flat "$RS")" '`claimed_elsewhere`' "T4.11 the 0c guard lists claimed_elsewhere"
+has "$(skill_flat "$RS")" 'run the *Claim write* in `docs/plan-and-claim.md` before *0g*' "T4.12 the claim is written after the branch, before 0g"
+has "$(skill_flat "$RS")" 'Once the PR is created or adopted, run the claim'"'"'s *Release*' "T4.13 the claim is released on PR open"
 hasflat "$RS/references/steps/step-5-deliver.md" 'Right after the PR exists — `gh pr create` just succeeded, or a resume'"'"'s `pr_create` reconcile adopted the open PR and skipped it — release the claim' \
   "T4.13b test_release_on_adopted_pr: Step 5 releases after a created or an adopted PR"
 has "$RS/references/steps/step-0j-resume.md" 'adopt its number, skip `gh pr create`, then release the claim (*Claim release*' \
@@ -619,7 +622,7 @@ hasflat "$DOC" 'When the read'"'"'s `claim_login` is `$login`, close the marker 
   "T4.13d test_dead_own_marker_closed_first: No expiry closes a dead own marker before the label goes"
 hasflat "$RS/references/error-messages.md" 'A dead run'"'"'s marker under ten minutes old: close it first (docs/plan-and-claim.md → No expiry).' \
   "T4.13e Claimed elsewhere points to the No expiry rule"
-has "$RS/SKILL.source.md" 'An outcome without a PR first runs the claim'"'"'s *Release*' "T4.14 the claim is released at every no-PR outcome"
+has "$(skill_flat "$RS")" 'An outcome without a PR first runs the claim'"'"'s *Release*' "T4.14 the claim is released at every no-PR outcome"
 has "$RS/references/steps/step-0j-resume.md" '| `label_edit` (claim, release) | `gh issue view {N} --json labels` |' "T4.15 label_edit has a Reconciling row"
 has "$RS/references/run-log-fields.md" '`claimed_elsewhere`, `plan_awaiting_approval`' "T4.16 run-log-fields lists both skip reasons"
 has "$ROOT/docs/run-log-schema.md" '`claimed_elsewhere`, `plan_awaiting_approval`' "T4.17 run-log-schema lists both skip reasons"
@@ -636,12 +639,12 @@ git -C "$REPO" checkout -q -b feat/648-x
 rc=0; (cd "$REPO" && printf '{"step": 0}' | python3 "$PROGRESS" --start --skill issue-resolver --number 648 >/dev/null 2>&1 \
   && python3 "$PROGRESS" --write --skill issue-resolver --number 648 < "$TMP/patch.json" >/dev/null 2>&1) || rc=$?
 [ "$rc" = 0 ] && pass "T4.20 gi-progress records a label_edit release intent" || fail "T4.20 rc=$rc"
-has "$AP/SKILL.source.md" '**Claim label:** add `resolver.claim_label` (default `agent:working`; nothing when `""`) to the effective `skip_labels` at config load' \
+has "$AP/references/configuration.md" '**Claim label:** add `resolver.claim_label` (default `agent:working`; nothing when `""`) to the effective `skip_labels` at config load' \
   "T4.21 auto-pilot appends the claim label to skip_labels"
-has "$AP/SKILL.source.md" 'An issue in *Step 1.0*'"'"'s resume set is exempt' "T4.22 the resume set is exempt from the claim skip"
+has "$AP/references/configuration.md" 'An issue in *Step 1.0*'"'"'s resume set is exempt' "T4.22 the resume set is exempt from the claim skip"
 hasflat "$AP/references/phases/phase-1-triage-pick.md" 'The claim label (`resolver.claim_label`) is appended at the same load' "T4.23 the pick phase reads the claim label through skip_labels"
 has "$AP/references/explicit-list-mode.md" 'The claim label (`resolver.claim_label`) is kept only for an issue in' "T4.24 explicit lists keep only a resumed claim"
-has "$RV/SKILL.source.md" '--fields number,title,body,labels,comments --refresh' "T4.25 pr-review's Step 1 snapshot carries comments"
+has "$(skill_flat "$RV")" '--fields number,title,body,labels,comments --refresh' "T4.25 pr-review's Step 1 snapshot carries comments"
 has "$RV/references/verification-checks.md" 'Findings only: each is `action: note`' "T4.26 plan conformance never blocks"
 has "$RV/references/verification-checks.md" 'python3 shared/scripts/gi-plan.py check --login "$login" --claim-label ""' "T4.27 pr-review reads the plan without a claim"
 has "$IA/SKILL.source.md" '| `/issue-analysis <N> --plan` |' "T4.28 /issue-analysis documents --plan"

@@ -29,7 +29,10 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SCHEMA="$REPO_ROOT/docs/config-schema.md"
 TEMPLATE="$REPO_ROOT/src/skills/init-idd/templates/idd-template.yml"
-PR_REVIEW_SKILL="$REPO_ROOT/src/skills/issue-pr-review/SKILL.source.md"
+# The skill is split across its SKILL body and per-step references; assert on
+# the package in reading order (tests/lib/flat.bash).
+. "$(cd "$(dirname "$0")" && pwd)/lib/flat.bash"
+PR_REVIEW_SKILL="$(skill_flat "$(dirname "$REPO_ROOT/src/skills/issue-pr-review/SKILL.source.md")")"
 INIT_SKILL="$REPO_ROOT/src/skills/init-idd/SKILL.source.md"
 
 PASS=0

@@ -169,7 +169,7 @@ fi
 has "$AP/references/preflight.md" '## Auto-stash and branch sync' "T2.7: the pointed-at preflight section exists"
 
 # AP-17: the run-lock fallback keeps its stop on a fresh lock.
-lockline="$(grep -F 'print `⚠ gi-state unavailable`' "$AP/SKILL.source.md" || true)"
+lockline="$(grep -F 'print `⚠ gi-state unavailable`' "$AP/references/startup.md" || true)"
 if printf '%s' "$lockline" | grep -qF 'younger than an hour' && printf '%s' "$lockline" | grep -qF 'stop rule'; then
   pass "T2.8: SKILL.md's run-lock fallback stops on a lock younger than an hour"
 else
@@ -188,7 +188,7 @@ has "$AP/references/preflight.md" '✗ Rebase failed — rebase aborted, nothing
 # ── T3 — built skill and CI ──────────────────────────────────────────────────
 has "$DIST/references/phases/phase-5-merge.md" '**A failed read is never an empty body.**' "T3.1: the built phase file carries the fail-closed gate"
 has "$DIST/references/error-messages.md" 'merge floor, dependency, CI and merge identity' "T3.2: the built catalog names the four gates"
-has "$DIST/SKILL.md" 'younger than an hour is a live holder' "T3.3: the built SKILL.md keeps the run-lock stop"
+has "$DIST/references/startup.md" 'younger than an hour is a live holder' "T3.3: the built startup reference keeps the run-lock stop"
 lacks "$DIST/references/preflight.md" 'resetting to remote' "T3.4: the built preflight no longer claims a reset"
 grep -qF 'run: bash tests/test-merge-gate-copies-619.sh' "$WORKFLOW" \
   && pass "T3.5: the CI step exists" || fail "T3.5: dist-check.yml lacks this test"

@@ -163,7 +163,10 @@ has "$VC" 'never change a status it returns' "T4.9 the script's verdict is final
 lacks "$VC" 'one-line description' "T4.10 a one-line description no longer counts as pass evidence"
 lacks "$VC" 'MUST cite the Decision Record' "T4.11 a bug pass no longer reads the PR body's Reproduction line"
 has "$VC" 'the Decision Record **Reproduction** line is traceability check 3' "T4.12 the Reproduction line stays a traceability check"
-has "$RV/SKILL.source.md" '**never the PR title, body or comments**' "T4.13 SKILL.md Step 3 isolates the judge"
+# The skill is split across its SKILL body and per-step references; assert on
+# the package in reading order (tests/lib/flat.bash).
+. "$(cd "$(dirname "$0")" && pwd)/lib/flat.bash"
+has "$(skill_flat "$RV")" '**never the PR title, body or comments**' "T4.13 SKILL.md Step 3 isolates the judge"
 spawn="$(grep -F '1. **Judge in isolation.**' "$VC")"
 case "$spawn" in
   *pr_context*|*'PR body'*) fail "T4.14 the judge spawn line binds PR context" ;;
@@ -205,7 +208,7 @@ done
 grep -qF "and to run the repository's own tests" "$ROOT/.pi/agents/criteria-judge.md" \
   && ! grep -qF "and to run the repository's own tests" "$ROOT/.pi/agents/code-reviewer.md" \
   && pass "T5.5 only the judge's pi preamble allows running tests" || fail "T5.5 pi test-runner preamble"
-grep -qF 'references/scripts/gi-criteria.py' "$B/SKILL.md" \
+grep -qF 'references/scripts/gi-criteria.py' "$(skill_flat "$B")" \
   && pass "T5.4 the built SKILL.md precheck names the script" || fail "T5.4 precheck lacks the script"
 
 # ── T6: CI ───────────────────────────────────────────────────────────────

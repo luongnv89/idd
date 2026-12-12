@@ -35,8 +35,23 @@ Main Agent (orchestrator)
 
 ## Orchestrating the agents
 
-Full detail for SKILL.md *Subagent Architecture → Orchestrating the agents*, which owns
-the four duties. This section carries the per-agent shapes and the audited fields.
+### Spawning a subagent (canonical pattern)
+
+Role, description and prompt file change per step. **Do NOT set `subagent_type`**:
+
+```python
+Agent(
+  description="{role} — {action} issue #N",
+  prompt=<{agent-file}.md prompt with {variables} replaced>,
+  # never subagent_type — the default general-purpose agent, not "code-reviewer"
+)
+```
+
+**Per-role overrides:** at every spawn apply `docs/agent-overrides.md` — the resolved `agents.model.<role>` / `agents.effort.<role>` for the spawned role (`codebase-researcher`, `synthesizer`, `implementer`, `code-reviewer`, `ui-reviewer`, `fixer`); `null` (the default) passes nothing.
+
+### Orchestrating the agents
+
+Name the role in `description`, size model/effort per `docs/agent-model-effort.md`, and read each return before advancing: a missing or blocking return stops (interactive) or takes the auto behavior.
 
 **Required return shape, checked before the next step starts.** A step that advances on
 a malformed return carries the damage forward silently, so treat the shape as the
@@ -90,6 +105,16 @@ SKILL.md or another reference resolves here:
 
 The cross-step material — the orchestration shapes above, the auto-mode table
 and the edge cases below — stays in this file.
+
+## Auto-Pilot Mode
+
+With `--auto` (or under `/auto-pilot`) no step prompts. Invariants:
+
+- **Environment:** export `IDD_AUTO_MODE=1` before any shell snippet consulting it (`docs/pre-commit-security.md`).
+- **Workspace:** in-place is the default resolution path. Skip Step 0e and allow no `git worktree add` on the default resolution path; run mandatory Repo Sync, then *0f*. With `max_parallel > 1` a resolver may receive `IDD_CALLER_WORKTREE=1` and use that workspace, never creating or cleaning it up.
+- **Never blocks:** every decision point has an auto behavior (*Auto-mode behavior by step*); every terminal outcome runs borrow teardown. No `[y/N]`, `Choose:` or `Continue?` prompts: a default-No gate takes No and records its `skipped_reason`.
+- **Never closes an issue:** an already-resolved issue gets a close recommendation comment and `already_resolved`.
+- **Deliver:** create the PR; never merge (`/auto-pilot`'s or `/issue-pr-review`'s job). Under `/auto-pilot` the `profile` is **returned** in telemetry; a standalone `--auto` run writes it.
 
 ## Auto-mode behavior by step
 

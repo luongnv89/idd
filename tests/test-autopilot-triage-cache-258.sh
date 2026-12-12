@@ -136,7 +136,10 @@ SCHEMA="$REPO_ROOT/docs/config-schema.md"
 # of its own files, and the shared conventions state the staleness rule once for
 # every skill.
 SRC_RES_STEPS="$(spec_concat "$REPO_ROOT/src/skills/issue-resolver/references/pipeline-steps.md")"
-SRC_RES_SKILL="$REPO_ROOT/src/skills/issue-resolver/SKILL.source.md"
+# The skill is split across its SKILL body and per-step references; assert on
+# the package in reading order (tests/lib/flat.bash).
+. "$(cd "$(dirname "$0")" && pwd)/lib/flat.bash"
+SRC_RES_SKILL="$(skill_flat "$(dirname "$REPO_ROOT/src/skills/issue-resolver/SKILL.source.md")")"
 SRC_CONV="$REPO_ROOT/docs/shared-agent-conventions.md"
 
 BUILT_PHASES="$(spec_concat "$REPO_ROOT/skills/auto-pilot/references/phases.md")"
@@ -149,7 +152,7 @@ BUILT_EXAMPLES="$REPO_ROOT/skills/auto-pilot/references/examples.md"
 BUILT_SUMMARY="$REPO_ROOT/skills/auto-pilot/references/step-reports.md"
 BUILT_PERSIST="$REPO_ROOT/skills/issue-triage/references/output-and-persist.md"
 BUILT_RES_STEPS="$(spec_concat "$REPO_ROOT/skills/issue-resolver/references/pipeline-steps.md")"
-BUILT_RES_SKILL="$REPO_ROOT/skills/issue-resolver/SKILL.md"
+BUILT_RES_SKILL="$(skill_flat "$(dirname "$REPO_ROOT/skills/issue-resolver/SKILL.md")")"
 
 for file in "$SRC_PHASES" "$SRC_CONFIG" "$SRC_ERRORS" "$SRC_SKILL" "$SRC_PROMPTS" \
             "$SRC_EXPLICIT" "$SRC_EXAMPLES" \
@@ -757,8 +760,8 @@ check_has "$SRC_SKILL" '\*Step 1\.1a\* reuses a .fresh. one' \
 # ...and the loop diagram, which labels the phase an iteration repeats.
 check_lacks "$SRC_SKILL" '^  Phase 1 — Triage +\(skipped in explicit list mode\)' \
   "T11.6: the loop diagram no longer labels the repeated phase 'Triage'"
-check_has "$SRC_SKILL" '^  Phase 1 — Triage/Pick  \(triage once at start;' \
-  "T11.7: the loop diagram separates the once-per-run triage from the pick"
+check_has "$SRC_SKILL" '^\| 1 \| Triage and Pick \| Pick from the triage order' \
+  "T11.7: the phase table names Phase 1 for the pick, with triage once per run in Mode Detection"
 
 # G2 — the resolver's Step 0i is the second home of THIS loop's payload
 # provenance. It described a bulk Phase 1 list that no longer exists, including
@@ -1024,7 +1027,7 @@ check_has "$SRC_SUMMARY" 'a cache \*Step 1\.1a\* read as .fresh.' \
 # #257's own references must NOT have been renamed with it.
 check_has "$SRC_ERRORS" '\*Step 1\.0\*.s gate resolved to .resumable.' \
   "T13.8: #257's resume-gate reference is untouched"
-check_has "$SRC_SKILL" 'The resume entry gate, the run lock, and the checkpoints' \
+check_has "$REPO_ROOT/src/skills/auto-pilot/references/startup.md" 'The resume entry gate, the run lock, and the checkpoints' \
   "T13.9: SKILL.md still points at Step 1.0 for the resume gate"
 # Exactly one `### Step 1.0` heading in the file — the collision is what R1 fixed.
 STEP10_HEADINGS="$(grep -cE '^### Step 1\.0 — ' "$SRC_PHASES" || true)"

@@ -59,7 +59,10 @@ CONFIG="$REPO_ROOT/docs/config-schema.md"
 # Issue #249: the runs.jsonl schema now has its own runtime doc so a skill that
 # only appends a telemetry line never reads the full configuration schema.
 RUNLOG="$REPO_ROOT/docs/run-log-schema.md"
-RESOLVER="$REPO_ROOT/src/skills/issue-resolver/SKILL.source.md"
+# The skill is split across its SKILL body and per-step references; assert on
+# the package in reading order (tests/lib/flat.bash).
+. "$(cd "$(dirname "$0")" && pwd)/lib/flat.bash"
+RESOLVER="$(skill_flat "$(dirname "$REPO_ROOT/src/skills/issue-resolver/SKILL.source.md")")"
 AUTOPILOT="$REPO_ROOT/src/skills/auto-pilot/SKILL.source.md"
 AUTOPILOT_DIR="$REPO_ROOT/src/skills/auto-pilot"
 DOCTOR="$REPO_ROOT/src/internal-skills/idd-doctor/SKILL.source.md"
@@ -97,8 +100,8 @@ fi
 # --- T3: auto-pilot writes one line per processed issue incl. skips ---------
 has "$AUTOPILOT" "runs.jsonl" "T3: auto-pilot source references runs.jsonl"
 has "$AUTOPILOT" "every processed issue including skips" "T3: auto-pilot logs skipped issues too"
-has "$AUTOPILOT" "skipped_reason" "T3: auto-pilot records skipped_reason on skips"
-has "$AUTOPILOT" "non-fatal" "T3: auto-pilot documents non-fatal write"
+has "$REPO_ROOT/src/skills/auto-pilot/references/run-log.md" "skipped_reason" "T3: auto-pilot records skipped_reason on skips"
+has "$REPO_ROOT/src/skills/auto-pilot/references/run-log.md" "non-fatal" "T3: auto-pilot documents non-fatal write"
 
 # --- T4: idd-doctor run-log summary -----------------------------------------
 has "$DOCTOR" "Run-log summary" "T4: idd-doctor has a Run-log summary section"
@@ -135,7 +138,7 @@ has "$SUBAGENT" "complexity" "T6: auto-pilot subagent prompt collects complexity
 has "$SUBAGENT" "duration_s" "T6: auto-pilot subagent prompt collects duration_s for the enriched line"
 
 # Auto-pilot SKILL documents that it is the single writer and enriches its line.
-has "$AUTOPILOT" "--no-run-log" "T6: auto-pilot documents suppressing the resolver via --no-run-log"
+has "$REPO_ROOT/src/skills/auto-pilot/references/run-log.md" "--no-run-log" "T6: auto-pilot documents suppressing the resolver via --no-run-log"
 has_skill "$AUTOPILOT_DIR" "single line" "T6: auto-pilot documents writing the single enriched line per issue"
 has "$AUTOPILOT_DIR/references/run-log.md" "Parallel resolver lanes" \
   "T6 (#260): run-log contract has a parallel-lane section"
@@ -251,10 +254,10 @@ has "$RUNLOG" "writes nothing" "T8: run-log-schema documents the --echo no-write
 # its own form so a half-applied rewrite cannot pass both ways.
 has "$RESOLVER" "shared/scripts/gi-runlog.py" "T8: issue-resolver source cites the gi-runlog script"
 has "$RESOLVER" "gi-runlog.py --echo" "T8: issue-resolver uses --echo on the --no-run-log path"
-has "$AUTOPILOT" "shared/scripts/gi-runlog.py" "T8: auto-pilot source cites the gi-runlog script"
+has "$(dirname "$AUTOPILOT")/references/run-log.md" "shared/scripts/gi-runlog.py" "T8: auto-pilot source cites the gi-runlog script"
 
 # --- T5: generated install surface carries the behavior through -------------
-GEN_RESOLVER="$REPO_ROOT/skills/issue-resolver/SKILL.md"
+GEN_RESOLVER="$(skill_flat "$(dirname "$REPO_ROOT/skills/issue-resolver/SKILL.md")")"
 GEN_AUTOPILOT="$REPO_ROOT/skills/auto-pilot/SKILL.md"
 GEN_CONFIG="$REPO_ROOT/skills/issue-resolver/references/docs/run-log-schema.md"
 
@@ -265,7 +268,7 @@ else
 fi
 if [ -f "$GEN_AUTOPILOT" ]; then
   has "$GEN_AUTOPILOT" "runs.jsonl" "T5: generated auto-pilot SKILL.md has runs.jsonl"
-  has "$GEN_AUTOPILOT" "--no-run-log" "T5: generated auto-pilot SKILL.md carries the --no-run-log suppression"
+  has "$(dirname "$GEN_AUTOPILOT")/references/run-log.md" "--no-run-log" "T5: generated auto-pilot run-log reference carries the --no-run-log suppression"
 else
   fail "T5: generated skills/auto-pilot/SKILL.md not found — run scripts/build.py"
 fi
@@ -423,7 +426,7 @@ has_skill "$REPO_ROOT/src/skills/issue-resolver" "**\`agent_overrides\`**" \
   "T11g: resolver run-log step derives agent_overrides"
 has_skill "$REPO_ROOT/src/skills/issue-resolver" "Omit the field when no spawned role had an" \
   "T11g: resolver omits agent_overrides when nothing is configured"
-has "$AUTOPILOT" "agent_overrides" "T11g: auto-pilot run-log entry lists agent_overrides"
+has "$REPO_ROOT/src/skills/auto-pilot/references/run-log.md" "agent_overrides" "T11g: auto-pilot run-log entry lists agent_overrides"
 has "$REPO_ROOT/src/skills/auto-pilot/references/run-log.md" "Omit the field" \
   "T11g: auto-pilot omits agent_overrides when nothing is configured"
 has "$SUBAGENT" "- agent_overrides:" \
@@ -500,7 +503,7 @@ has_skill "$REPO_ROOT/src/skills/issue-resolver" 'step that never started' \
 has "$RESOLVER" 'as each `[N/5]` step starts' "T12g: resolver captures a clock at each step boundary"
 has "$REPO_ROOT/src/skills/issue-resolver/references/run-log-fields.md" '`duration_s`, `phases`) in the' \
   "T12g: resolver returns phases under --no-run-log"
-has "$AUTOPILOT" '`duration_s` / `phases` when present' "T12h: auto-pilot folds phases into its line"
+has "$REPO_ROOT/src/skills/auto-pilot/references/run-log.md" '`duration_s` / `phases` when present' "T12h: auto-pilot folds phases into its line"
 has "$REPO_ROOT/src/skills/auto-pilot/references/run-log.md" '`breach_reason` / `phases` through unchanged' \
   "T12h: auto-pilot folds resolver phases through unchanged"
 has "$SUBAGENT" "- phases:" \
@@ -684,7 +687,7 @@ has "$AP_RUNLOG_REF" 'never derived, estimated or `0`' "T14j: auto-pilot never d
 has "$AP_RUNLOG_REF" 'is written to no row, so rows never sum to it' \
   "T14j: auto-pilot's loop-wide footer is written to no row"
 has "$AP_RUNLOG_REF" "is auto-pilot's own" "T14j: auto-pilot writes its own skill_version"
-has "$AUTOPILOT" "\`tokens\` / \`agents\` / \`model\` / \`effort\` as the resolver's footer reported them" \
+has "$REPO_ROOT/src/skills/auto-pilot/references/run-log.md" "\`tokens\` / \`agents\` / \`model\` / \`effort\` as the resolver's footer reported them" \
   "T14j: auto-pilot run-log entry lists the cost fields"
 has "$SUBAGENT" "- tokens: the token count your Run Stats Footer printed" \
   "T14k: resolver subagent returns its footer's token count"
@@ -856,7 +859,7 @@ if [ "$(grep -cF -e '- rules_hit: your run-log rules_hit' "$SUBAGENT")" = "2" ];
 else
   fail "T17l: rules_hit is not in both resolver report-back lists"
 fi
-has "$AUTOPILOT" "merges the resolver's \`rules_hit\` with the review's" "T17m: auto-pilot run-log entry names rules_hit"
+has "$REPO_ROOT/src/skills/auto-pilot/references/run-log.md" "merges the resolver's \`rules_hit\` with the review's" "T17m: auto-pilot run-log entry names rules_hit"
 
 # --- T18: the first review verdict (issue #724) ------------------------------
 # `first_review` is `pass` or `fail`, on an auto-pilot row that names its PR.

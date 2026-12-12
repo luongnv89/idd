@@ -287,7 +287,10 @@ printf '#!/bin/sh\necho "$LC_ALL" >> "%s/log"\nexit 1\n' "$STUBDIR" > "$STUBDIR/
 check "G7: git runs with LC_ALL=C whatever the caller's locale (#605)" "$?"
 
 DELIVER="$SRC_PKG/references/steps/step-5-deliver.md"
-PR_SRC="$REPO_ROOT/src/skills/issue-pr-review/SKILL.source.md"
+# The skill is split across its SKILL body and per-step references; assert on
+# the package in reading order (tests/lib/flat.bash).
+. "$(cd "$(dirname "$0")" && pwd)/lib/flat.bash"
+PR_SRC="$(skill_flat "$(dirname "$REPO_ROOT/src/skills/issue-pr-review/SKILL.source.md")")"
 PR_RVM="$REPO_ROOT/src/skills/issue-pr-review/references/review-loop-mechanics.md"
 anchor_check "$DELIVER" rs-deliver-tier 'gi-sensitive\.py --classify' \
   "G7: the resolver's Deliver classifies the delivered diff (AC1)"
@@ -301,7 +304,7 @@ anchor_check_flat "$DELIVER" rs-deliver-tier '`reasons` name any path Step 2.s c
   "G7: Deliver gates a delivered sensitive path Step 2 did not plan, even when Step 2 was sensitive"
 anchor_check_flat "$DELIVER" rs-deliver-tier 'or the classify could not run' \
   "G7: a Deliver classify that cannot run triggers the gate whatever Step 2 found"
-grep -q 'Deliver-time risk tier' "$SRC_PKG/SKILL.source.md"
+grep -q 'Deliver-time risk tier' "$(skill_flat "$SRC_PKG")"
 check "G7: resolver SKILL.md Step 5 points at the Deliver-time risk tier" "$?"
 anchor_check "$PR_SRC" rv-depth-gate-refresh 'gi-sensitive\.py --classify' \
   "G7: pr-review's Depth gate classifies the PR diff (AC1)"
@@ -636,9 +639,9 @@ anchor_check_flat "$STEP2" rs-sensitive-gate 'independent: false' \
   "G5: the no-Agent fallback records a non-independent challenge"
 anchor_check "$STEP2" rs-light-plan 'sensitive-change gate still applies' \
   "G5: the light path keeps the gate"
-grep -qE '^\| 2 — Plan \|.*sensitive-change gate \*\*still runs\*\*' "$SRC_PKG/SKILL.source.md"
+grep -qE '^\| 2 — Plan \|.*sensitive-change gate \*\*still runs\*\*' "$(skill_flat "$SRC_PKG")"
 check "G5: the 0g light table (the single home) keeps the gate" "$?"
-grep -qE 'design-confirm checkpoint \*\*does\*\* apply' "$SRC_PKG/SKILL.source.md"
+grep -qE 'design-confirm checkpoint \*\*does\*\* apply' "$(skill_flat "$SRC_PKG")"
 check "G5: the 0g row keeps its fresh-analysis carve-out" "$?"
 grep -qE '^\| \*Step 2\* — Plan \|.*sensitive-change gate.*safety stop' "$SRC_PKG/references/pipeline-steps.md"
 check "G5: the auto-mode table names the gate's stop a safety stop" "$?"
@@ -671,14 +674,14 @@ cmp -s "$SCRIPT" "$BUILT/references/scripts/gi-sensitive.py"
 check "G6: the bundled script is byte-identical to the source" "$?"
 grep -q 'references/scripts/gi-sensitive.py' "$BUILT/references/steps/step-2-plan.md"
 check "G6: the built Step 2 invokes the bundled path" "$?"
-grep -qx 'references/scripts/gi-sensitive.py' "$BUILT/SKILL.md"
+grep -qx 'references/scripts/gi-sensitive.py' "$(skill_flat "$BUILT")"
 check "G6: the built precheck list names the script" "$?"
 PR_BUILT="$REPO_ROOT/skills/issue-pr-review"
 cmp -s "$SCRIPT" "$PR_BUILT/references/scripts/gi-sensitive.py"
 check "G6: issue-pr-review ships the script byte-identically" "$?"
-grep -qx 'references/scripts/gi-sensitive.py' "$PR_BUILT/SKILL.md"
+grep -qx 'references/scripts/gi-sensitive.py' "$(skill_flat "$PR_BUILT")"
 check "G6: issue-pr-review's precheck list names the script" "$?"
-grep -q 'python3 references/scripts/gi-sensitive.py --classify' "$PR_BUILT/SKILL.md"
+grep -q 'python3 references/scripts/gi-sensitive.py --classify' "$(skill_flat "$PR_BUILT")"
 check "G6: the built pr-review Depth gate invokes the bundled path" "$?"
 
 echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"

@@ -50,7 +50,10 @@ has_flat() {
 }
 
 SHARED_UI="docs/ui-review.md"
-RESOLVER_SKILL="src/skills/issue-resolver/SKILL.source.md"
+# The skill is split across its SKILL body and per-step references; assert on
+# the package in reading order (tests/lib/flat.bash).
+. "$(cd "$(dirname "$0")" && pwd)/lib/flat.bash"
+RESOLVER_SKILL="$(skill_flat "$(dirname "src/skills/issue-resolver/SKILL.source.md")")"
 . "$(cd "$(dirname "$0")" && pwd)/lib/spec.bash"  # spec_concat — split reference specs read as one file (#323)
 RESOLVER_PIPELINE="$(spec_concat "src/skills/issue-resolver/references/pipeline-steps.md")"
 PR_SKILL="src/skills/issue-pr-review/SKILL.source.md"
@@ -266,14 +269,17 @@ fi
 # ───────────────────────────────────────────────────────────
 # T8 (AC1): triage cached-view rendering has one home
 # ───────────────────────────────────────────────────────────
-triage_tables=$(count_matches '───┼────' "$TRIAGE_SKILL")
-if [ "$triage_tables" -eq 1 ]; then
-  pass "T8.1: cached triage table rendered once in SKILL.md"
+# The cached view is conditional at run time, so its one home is the view-mode
+# reference the body points to; the body itself renders no second copy.
+TRIAGE_VIEW="src/skills/issue-triage/references/view-mode.md"
+triage_tables=$(( $(count_matches '───┼────' "$TRIAGE_SKILL") + $(count_matches '───┼────' "$TRIAGE_VIEW") ))
+if [ "$triage_tables" -eq 1 ] && grep -qF 'references/view-mode.md' "$TRIAGE_SKILL"; then
+  pass "T8.1: cached triage table rendered once, in the view-mode reference SKILL.md points to"
 else
   fail "T8.1: cached triage table rendered $triage_tables times — expected 1"
 fi
 
-if grep -qF 'Render the cached report' "$TRIAGE_SKILL"; then
+if grep -qF 'Render the cached report' "$TRIAGE_VIEW"; then
   pass "T8.2: *Step 3 — Render the cached report* is the rendering home"
 else
   fail "T8.2: triage lost its cached-render home section"

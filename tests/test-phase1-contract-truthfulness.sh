@@ -35,8 +35,12 @@ check_not_contains() {
 RESOLVER="$(spec_concat "$REPO_ROOT/src/skills/issue-resolver/references/pipeline-steps.md")"
 ANALYSIS="$REPO_ROOT/src/skills/issue-analysis/SKILL.source.md"
 ANALYSIS_STEPS="$REPO_ROOT/src/skills/issue-analysis/references/subagent-steps.md"
+ANALYSIS_EDGE="$REPO_ROOT/src/skills/issue-analysis/references/edge-cases.md"
 ANALYSIS_OUTPUT="$REPO_ROOT/src/skills/issue-analysis/references/output-and-persist.md"
-REVIEW="$REPO_ROOT/src/skills/issue-pr-review/SKILL.source.md"
+# The skill is split across its SKILL body and per-step references; assert on
+# the package in reading order (tests/lib/flat.bash).
+. "$(cd "$(dirname "$0")" && pwd)/lib/flat.bash"
+REVIEW="$(skill_flat "$(dirname "$REPO_ROOT/src/skills/issue-pr-review/SKILL.source.md")")"
 REVIEW_REPORTS="$REPO_ROOT/src/skills/issue-pr-review/references/report-templates.md"
 CONFIG="$REPO_ROOT/docs/config-schema.md"
 TRIAGE_SKILL="$REPO_ROOT/src/skills/issue-triage/SKILL.source.md"
@@ -46,7 +50,8 @@ TEMPLATE="$REPO_ROOT/src/skills/init-idd/templates/idd-template.yml"
 DIST_RESOLVER="$(spec_concat "$REPO_ROOT/skills/issue-resolver/references/pipeline-steps.md")"
 DIST_ANALYSIS="$REPO_ROOT/skills/issue-analysis/SKILL.md"
 DIST_ANALYSIS_STEPS="$REPO_ROOT/skills/issue-analysis/references/subagent-steps.md"
-DIST_REVIEW="$REPO_ROOT/skills/issue-pr-review/SKILL.md"
+DIST_ANALYSIS_EDGE="$REPO_ROOT/skills/issue-analysis/references/edge-cases.md"
+DIST_REVIEW="$(skill_flat "$(dirname "$REPO_ROOT/skills/issue-pr-review/SKILL.md")")"
 DIST_TRIAGE="$REPO_ROOT/skills/issue-triage/references/detection.md"
 DIST_TRIAGE_SCANNER="$REPO_ROOT/skills/issue-triage/references/agents/issue-relationship-scanner.md"
 DIST_TEMPLATE="$REPO_ROOT/skills/init-idd/templates/idd-template.yml"
@@ -79,9 +84,9 @@ check_contains "$DIST_RESOLVER" 'git branch -D "\$branch_name"' \
 
 check_contains "$ANALYSIS" 'IDD_AUTO_MODE=1.*auto-pilot|auto-pilot.*IDD_AUTO_MODE=1' \
   "F2 source identifies automated empty-body analysis"
-check_contains "$ANALYSIS" 'Continuing with title-only analysis \(limited confidence\)' \
+check_contains "$ANALYSIS_EDGE" 'Continuing with title-only analysis \(limited confidence\)' \
   "F2 source continues title-only without an automated prompt"
-check_contains "$DIST_ANALYSIS" 'Continuing with title-only analysis \(limited confidence\)' \
+check_contains "$DIST_ANALYSIS_EDGE" 'Continuing with title-only analysis \(limited confidence\)' \
   "F2 generated analysis preserves title-only continuation"
 check_contains "$ANALYSIS_STEPS" '`"auto"` when `IDD_AUTO_MODE=1` or the analysis was delegated by `/auto-pilot`' \
   "F2 source sends noninteractive synthesis mode under auto delegation"

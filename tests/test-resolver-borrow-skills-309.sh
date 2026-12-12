@@ -17,7 +17,10 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 STATE="$REPO_ROOT/src/shared/scripts/gi-state.py"
 SCHEMA="$REPO_ROOT/docs/config-schema.md"
 TEMPLATE="$REPO_ROOT/src/skills/init-idd/templates/idd-template.yml"
-RESOLVER="$REPO_ROOT/src/skills/issue-resolver/SKILL.source.md"
+# The skill is split across its SKILL body and per-step references; assert on
+# the package in reading order (tests/lib/flat.bash).
+. "$(cd "$(dirname "$0")" && pwd)/lib/flat.bash"
+RESOLVER="$(skill_flat "$(dirname "$REPO_ROOT/src/skills/issue-resolver/SKILL.source.md")")"
 . "$(cd "$(dirname "$0")" && pwd)/lib/spec.bash"  # spec_concat — split reference specs read as one file (#323)
 STEPS="$(spec_concat "$REPO_ROOT/src/skills/issue-resolver/references/pipeline-steps.md")"
 ERR="$REPO_ROOT/src/skills/issue-resolver/references/error-messages.md"

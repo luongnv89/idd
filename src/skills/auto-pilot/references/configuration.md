@@ -29,3 +29,34 @@ behavior.
 - `resolver.claim_label: "agent:working"` — the label `/issue-resolver` holds while it works on an issue (`""` turns the claim off). *Configuration* appends it to the effective `skip_labels` like the quarantine label, so the loop never picks an issue another run is resolving; *Step 1.2b* records it `blocked_label`. A claim never expires, so an issue a killed run left claimed waits for a person to remove the label — except an issue in *Step 1.0*'s resume set, whose resolver this run spawns with the same `run_id` and so reads the claim as its own; that issue alone is exempt from the claim-label skip.
 - `triage.route.label_prefix: "route:"` — *Configuration* appends `{prefix}needs-human`, `{prefix}needs-info` and `{prefix}duplicate` to the effective `skip_labels`, the same one-time append as the quarantine label, so an issue `/issue-triage --route` held back is never picked or resolved; *Step 1.2b* records it `blocked_label`. Consumers read only these restrictive labels: `{prefix}agent-ready` is not an allow-list and grants nothing, so an issue with no route label goes through the ordinary pick rules. The gate is label-only: with `triage.route.label: false` (the default) nothing is held back.
 - All `resolve.*` and `triage.*` settings are inherited by the sub-skills.
+
+## At config load
+
+- **Validate `autopilot.max_parallel`** (integer `1..8`) and `autopilot.max_open_prs` (`0..50`); anything else is invalid config. `1` runs sequentially.
+- **Quarantine label:** add it to the effective `skip_labels` at config load, so picks skip quarantined issues.
+- **Route labels:** add `{prefix}needs-human`, `{prefix}needs-info` and `{prefix}duplicate` (`{prefix}` = `triage.route.label_prefix`, default `route:`) to the effective `skip_labels` at config load, so picks and explicit lists skip what `/issue-triage --route` held back. `{prefix}agent-ready` grants nothing and is never read.
+- **Claim label:** add `resolver.claim_label` (default `agent:working`; nothing when `""`) to the effective `skip_labels` at config load, so picks and explicit lists skip an issue another resolver holds. An issue in *Step 1.0*'s resume set is exempt: the resolver this run resumes reads that claim as its own.
+
+## Defaults
+
+`autopilot.mode: balanced` · `autopilot.merge_partial: false` · `autopilot.max_iterations: 10` · `autopilot.max_parallel: 1` · `autopilot.review_cycles: 3` · `autopilot.auto_merge: true` (legacy) · `autopilot.pause_on_failure: false` · `autopilot.skip_labels: ["wontfix", "blocked", "do-not-merge"]` · `autopilot.critical_labels: ["critical", "priority:critical"]` · `autopilot.respect_dependencies: true` · `autopilot.triage_cache_max_age_minutes: 60` · `autopilot.retriage_every: 0` (never) · `autopilot.quarantine_after: 3` · `autopilot.quarantine_label: "auto-pilot-quarantined"` · `autopilot.max_runtime_minutes: 0` (unbounded) · `autopilot.max_open_prs: 0` (no cap) · `compaction.enabled: true` · `compaction.threshold.auto-pilot: 15` (*Context threshold check*, `references/phases/phase-0-lock-resume.md`).
+
+## Resolution rules
+
+- `autopilot.mode` set: it wins; legacy `autopilot.auto_merge` is ignored.
+- Neither key in `.idd.yml`: `balanced`.
+- Only `autopilot.auto_merge` **explicitly present**: `auto_merge: true` ≈ `aggressive` + `merge_partial: true`; `auto_merge: false` ≈ `conservative`.
+
+## Loading
+
+The config load in SKILL.md classifies its outcomes this way:
+
+- **Working directory:** the repo root (elsewhere it reports `first_run: true` and discards the real config). **Script path:** relative to this SKILL.md, not the working directory.
+- **Exit 0:** use the printed `config`; if `first_run` is `true`, print the `○ First run` line below.
+- **Exit 3:** `.idd.yml` is invalid — apply the stop rule with *Invalid config*.
+- **Script file absent:** a broken install and not a degrade — stop with `✗ Missing bundled dependency`.
+- **Anything else:** print `⚠ gi-config unavailable — using the inline defaults below`, load `.idd.yml` (else legacy `.gitissue.yml`, printing `⚠ legacy .gitissue.yml found — rename to .idd.yml`) once, and fill missing keys from *Defaults* in `references/configuration.md`. With neither file, print:
+
+```
+○ First run — using default config. Run /init-idd to customize.
+```

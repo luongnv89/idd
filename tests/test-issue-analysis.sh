@@ -43,6 +43,10 @@ echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄�
 
 SKILL="$REPO_ROOT/src/skills/issue-analysis/SKILL.source.md"
 PERSIST="$REPO_ROOT/src/skills/issue-analysis/references/output-and-persist.md"
+# View mode and the edge cases are conditional at run time, so their detail
+# lives in references the body points to.
+VIEW="$REPO_ROOT/src/skills/issue-analysis/references/view-mode.md"
+EDGE="$REPO_ROOT/src/skills/issue-analysis/references/edge-cases.md"
 
 # --- T1: both sources exist -------------------------------------------------
 if [ -f "$SKILL" ]; then
@@ -105,14 +109,16 @@ has "$SKILL" "git_state" "T6: SKILL documents git_state pinning"
 # These are the corrected prerequisites the test must pin.
 has "$SKILL" "view"                  "T7: SKILL documents view mode"
 has "$SKILL" "no gh required"        "T7: view mode needs only local file access (no gh)"
-has "$SKILL" "skip the entire analysis pipeline" "T7: view mode skips the analysis pipeline"
+has "$SKILL" "instead of Steps 1-9" "T7: view mode skips the analysis pipeline"
+has "$SKILL" "references/view-mode.md" "T7: SKILL points view mode at its reference"
+has "$VIEW" "replaces the analysis pipeline" "T7: the view-mode reference replaces the pipeline"
 has "$SKILL" "never writes"          "T7: view mode never writes to the file"
 has "$SKILL" "makes API calls"       "T7: view mode makes no API calls"
 # View mode re-reads the cached per-issue JSON.
 has "$SKILL" "cached analysis"       "T7: view mode renders the cached analysis"
 
 # --- T8: full analysis overwrites the cache silently ------------------------
-has "$SKILL" "overwrite it silently" "T8: a fresh full analysis overwrites the cache silently"
+has "$EDGE" "overwrite it silently" "T8: a fresh full analysis overwrites the cache silently"
 
 # --- T9: the documented JSON example satisfies its consumer relationships ---
 if python3 - "$PERSIST" <<'PY'
@@ -179,7 +185,7 @@ else
 fi
 has "$PERSIST" "Atomically replace" "T10: new analysis replaces cache only after validation"
 has "$PERSIST" 'Do not print `Saved:`' "T10: failed persistence cannot claim a saved result"
-has "$SKILL" "Validate analysis data" "T10: view mode validates cached data before rendering"
+has "$VIEW" "Validate analysis data" "T10: view mode validates cached data before rendering"
 
 # --- T11: examples show the current report shape (#631) ----------------------
 # Examples set the output shape more strongly than prose, so the full-flow

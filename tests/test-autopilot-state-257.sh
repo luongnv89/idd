@@ -1049,7 +1049,7 @@ expect_grep "AC1: the invocation table documents --fresh" \
 expect_grep "AC3: the invocation table documents --force-unlock" \
   "\-\-force-unlock" "$AP_SKILL"
 expect_grep "AC4: --resume is documented as incompatible with --dry-run" \
-  "cannot combine with \`--dry-run\`" "$AP_SKILL"
+  "cannot combine with \`--dry-run\`" "$REPO_ROOT/skills/auto-pilot/references/startup.md"
 
 . "$(cd "$(dirname "$0")" && pwd)/lib/spec.bash"  # spec_concat — split reference specs read as one file (#323)
 AP_PHASES="$(spec_concat "$SKILLS/auto-pilot/references/phases.md")"
@@ -1180,7 +1180,7 @@ fi
 # asserted explicitly rather than filtered by an `if grep`: a guard that skips
 # the file it cannot match asserts nothing the day that file stops naming the
 # script, which is exactly when it should fail.
-for f in "$AP_SKILL" "$AP_PHASES" "$AP_PREFLIGHT"; do
+for f in "$(dirname "$AP_SKILL")/references/startup.md" "$AP_PHASES" "$AP_PREFLIGHT"; do
   base="$(basename "$f")"
   if ! grep -q "gi-state.py" "$f"; then
     fail "AC3: $base no longer invokes gi-state.py — the fallback check below would assert nothing"
@@ -1242,7 +1242,10 @@ fi
 # T6 (AC2): no issue is closed behind an unreviewed, unmerged PR
 # ───────────────────────────────────────────────────────────
 RES_STEPS="$(spec_concat "$SKILLS/issue-resolver/references/pipeline-steps.md")"
-RES_SKILL="$SKILLS/issue-resolver/SKILL.md"
+# The skill is split across its SKILL body and per-step references; assert on
+# the package in reading order (tests/lib/flat.bash).
+. "$(cd "$(dirname "$0")" && pwd)/lib/flat.bash"
+RES_SKILL="$(skill_flat "$(dirname "$SKILLS/issue-resolver/SKILL.md")")"
 RESEARCHER="$SKILLS/issue-resolver/references/agents/codebase-researcher.md"
 AP_PROMPTS="$(spec_concat "$SKILLS/auto-pilot/references/spawning.md")"
 

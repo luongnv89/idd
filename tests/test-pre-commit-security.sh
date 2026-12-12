@@ -822,7 +822,8 @@ fi
 #     the block and would make the check noise rather than signal.
 #
 #     Today's subjects (both gated, verified by T3):
-#       src/skills/issue-resolver/SKILL.source.md          (Step 5 — push + PR)
+#       src/skills/issue-resolver/references/steps/
+#         step-5-deliver.md                                (Step 5 — push + PR)
 #       src/skills/issue-pr-review/references/
 #         prepass-tests-ci-mechanics.md                    (Step 3 — auto-fixes)
 #
@@ -832,7 +833,7 @@ fi
 # ───────────────────────────────────────────────────────────
 EXPECTED_SUBJECT_FILES=(
   "src/skills/issue-pr-review/references/prepass-tests-ci-mechanics.md"
-  "src/skills/issue-resolver/SKILL.source.md"
+  "src/skills/issue-resolver/references/steps/step-5-deliver.md"
 )
 
 # One repo-relative path per subject, sorted — absolute paths would make the
@@ -1381,7 +1382,7 @@ fi
 NAMED_FILES=(
   "src/shared/agents/implementer.md"
   "src/skills/issue-pr-review/SKILL.source.md"
-  "src/skills/issue-resolver/SKILL.source.md"
+  "src/skills/issue-resolver/references/steps/step-5-deliver.md"
 )
 
 for rel in "${NAMED_FILES[@]}"; do
