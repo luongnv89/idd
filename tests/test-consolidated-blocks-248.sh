@@ -11,6 +11,8 @@
 #   #552 — the unattended *Merge floor* has one home (T11)
 #   #560 — no authored file is byte-identical in two skills (T12); the
 #          Self-Improve rules have one home and each skill keeps a pointer (T13)
+#   #738 — each skill_flat call gets its own file, so a source and a built
+#          document under /src/ or reached relatively stay independent (T14)
 #   AC2 — UI-review mechanics live in one shared doc bundled into BOTH
 #         issue-resolver and issue-pr-review
 
@@ -545,6 +547,35 @@ for d in skills/*/; do
 done
 [ "$si_built" -eq 8 ] && pass "T13.5: all eight built skills bundle the rules byte-identical" \
   || fail "T13.5: $si_built of 8 built skills bundle $SI_RULES byte-identical — rebuild skills/"
+
+# ───────────────────────────────────────────────────────────
+# T14 (#738): read both documents only after the second call could overwrite the first.
+# ───────────────────────────────────────────────────────────
+check_flat_pair() {
+  local source_doc built_doc
+  source_doc="$(skill_flat "$1")" || return 1
+  built_doc="$(skill_flat "$2")" || return 1
+  [ "$source_doc" != "$built_doc" ] &&
+    cmp -s "$source_doc" "$1/SKILL.source.md" &&
+    cmp -s "$built_doc" "$2/SKILL.md"
+}
+flat_tmp="$(mktemp -d)" || exit 1
+checkout="$flat_tmp/src/checkout"
+mkdir -p "$checkout/src/skills/sample" "$checkout/skills/sample" || exit 1
+printf 'source\n' > "$checkout/src/skills/sample/SKILL.source.md"
+printf 'built\n' > "$checkout/skills/sample/SKILL.md"
+if check_flat_pair "$checkout/src/skills/sample" "$checkout/skills/sample"; then
+  pass "T14.1: separate source and built documents under /src/"
+else
+  fail "T14.1: source and built documents collide or differ from input under /src/"
+fi
+if (cd "$checkout" && check_flat_pair src/skills/sample skills/sample); then
+  pass "T14.2: relative source path retains source content"
+else
+  fail "T14.2: relative source and built documents collide or differ from input"
+fi
+rm -f "$checkout/src/skills/sample/SKILL.source.md" "$checkout/skills/sample/SKILL.md"
+rmdir "$checkout/src/skills/sample" "$checkout/src/skills" "$checkout/src" "$checkout/skills/sample" "$checkout/skills" "$checkout" "$flat_tmp/src" "$flat_tmp"
 
 # ───────────────────────────────────────────────────────────
 # T9 (AC3): no skill regressed past the 500-line cap
