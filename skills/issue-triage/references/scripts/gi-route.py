@@ -204,7 +204,7 @@ Streak (--ask-streak)
       "untimed"          an event's answer has no readable time
       "unbacked-record"  a record that is not an event has no readable time
       "unrecorded"       an answer with no record has no readable time
-      "stale"            no event of the run was recorded at or after --since
+      "stale"            N or more events, none recorded at or after --since
       "dropped"          the question is not in --enabled
       "below-threshold"  the run has fewer than N events
   * {"verdict": "skip"} when `IDD_AUTO_MODE` is `1`: nobody is there to
