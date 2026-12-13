@@ -8,7 +8,7 @@ This is the run's one Self-Improve proposal and follows `references/self-improve
 
 One thing: leaving `scope` or `size` out of `triage.route.questions`, after this user answered `release` to `autopilot.graduate_after` asks of that kind in a row. `/issue-triage --route` then stops asking that question, and every other question still routes the issue. No other ask graduates: not `injection`, not a `needs-info` ask, not a critical review, and never an action reserved for a person.
 
-`shared/scripts/gi-route.py` decides (its docstring, *Streak*): it counts only answers recorded on the tracker, a different answer or another person's answer starts the count again, and any doubt about what it read gives no proposal. There is no count by hand.
+`shared/scripts/gi-route.py` decides (its docstring, *Streak*): it counts only answers recorded on the tracker, a different answer or another person's starts the count again, and doubt about what it read does so or gives no proposal. There is no count by hand.
 
 ## Verdict
 

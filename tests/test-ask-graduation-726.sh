@@ -87,6 +87,7 @@ BOTH = (f"{LOGIN}=admin", f"{OTHER}=write")
 HEAD = "1f2e3d4c5b6a79880123456789abcdef01234567"
 TITLE, BODY = "Crash on save", "Steps: open, save."
 D0 = hashlib.sha256(json.dumps([TITLE, BODY], ensure_ascii=True, separators=(",", ":")).encode("ascii")).hexdigest()
+D1 = hashlib.sha256(json.dumps([TITLE, "Steps: open."], ensure_ascii=True, separators=(",", ":")).encode("ascii")).hexdigest()
 
 # The script runs in a directory that holds a config file and a snapshot: whatever it wrote would show there.
 FIXDIR = os.path.join(tmp, "repo")
@@ -124,8 +125,8 @@ def comment(login, body, at, assoc="OWNER"):
     return item
 
 
-def ask(reason, at):
-    return comment(LOGIN, f"<!-- idd:ask v1 reason={reason} assignee={LOGIN} content={D0} -->\n### Ask", at)
+def ask(reason, at, content=D0):
+    return comment(LOGIN, f"<!-- idd:ask v1 reason={reason} assignee={LOGIN} content={content} -->\n### Ask", at)
 
 
 def answer(option, at, by=LOGIN, assoc="OWNER"):
@@ -318,6 +319,17 @@ none("Q2.24 a list as long as its limit may have left out an issue updated as la
      FOUR, "below-threshold", threshold=4, limit=4)
 proposes("Q2.25 and only the newer part of the run counts", FOUR, 3, [2, 3, 4], threshold=3, limit=4)
 
+# A record on an issue with no ask resolves nothing, and its author is still an account that was read.
+STRAY = snapshot(*P0, issue(4, [record(SCOPE, 2, stamp(4, 12), by=LOGIN, author=OTHER, assoc="MEMBER")]))
+none("Q2.26 a record that resolves nothing, by a member with no permission entry: confirm names that account",
+     STRAY, "confirm", confirm=[OTHER])
+none("Q2.27 and a failed lookup for that member leaves the count unjudged", STRAY, "unjudged",
+     perms=(f"{LOGIN}=admin", f"{OTHER}=failed"))
+none("Q2.28 once the member has write access, the record is believed and backed by no answer: everything up to it is cut",
+     STRAY, "below-threshold", perms=BOTH)
+proposes("Q2.29 (twin) with no write access the record never counted: the three releases propose",
+         STRAY, 3, [1, 2, 3], perms=(f"{LOGIN}=admin", f"{OTHER}=read"))
+
 # ── Q3: events are ordered by when the person answered, and only a record backed by that answer counts ──
 none("Q3.1 records that end in three releases over answers that end in a keep propose nothing: the answer's time orders the run",
      snapshot(decided(1, 2, record_day=6), decided(2, 3, record_day=7), decided(3, 4, record_day=8), decided(4, 5, option=1)),
@@ -368,6 +380,18 @@ none("Q3.16 an earlier keep on an issue asked again later still ends the run whe
      snapshot(twice(1, 1, 2), *AROUND), "below-threshold", threshold=4)
 proposes("Q3.17 (twin) with a release there, every answer counts, the re-asked issue twice",
          snapshot(twice(1, 2, 2), *AROUND), 6, [10, 11, 1, 12, 13, 1], threshold=4)
+
+
+def reasked(*first):
+    """Two releases, then #3: asked for an older text, `first` follows, asked again for the text it has now, released, recorded."""
+    return snapshot(decided(1, 1), decided(2, 2),
+                    issue(3, [ask(SCOPE, stamp(3), content=D1), *first, ask(SCOPE, stamp(3, 12)), answer(2, stamp(3, 13)),
+                              record(SCOPE, 2, stamp(3, 14))]))
+
+
+none("Q3.18 a keep that was never recorded, on an ask replaced by a new one for another text, still cuts every release up to it",
+     reasked(answer(1, stamp(3, 11))), "below-threshold")
+proposes("Q3.19 (twin) with the first ask left unanswered, the three releases propose", reasked(), 3, [1, 2, 3])
 
 # ── Q4: threshold, freshness, input ─────────────────────────────────────────
 none("Q4.1 one release fewer than the threshold proposes nothing", snapshot(decided(1, 1), decided(2, 2)), "below-threshold")
@@ -489,9 +513,9 @@ while IFS= read -r row; do
   esac
 done < "$TMP/behaviour.txt"
 RAN="$(grep -c '^ok \|^FAIL ' "$TMP/behaviour.txt" || true)"
-[ "$(tail -n 1 "$TMP/behaviour.txt")" = "END $RAN" ] && [ "$RAN" = 131 ] \
-  && pass "Q0 the behavioural half ran to its end (131 checks)" \
-  || fail "Q0 the behavioural half stopped early or skipped a check ($RAN of 131) — $(tail -n 2 "$TMP/behaviour.txt" | tr '\n' ' ')"
+[ "$(tail -n 1 "$TMP/behaviour.txt")" = "END $RAN" ] && [ "$RAN" = 137 ] \
+  && pass "Q0 the behavioural half ran to its end (137 checks)" \
+  || fail "Q0 the behavioural half stopped early or skipped a check ($RAN of 137) — $(tail -n 2 "$TMP/behaviour.txt" | tr '\n' ' ')"
 
 # ── Q5: the procedure — gate first, propose only ───────────────────────────
 [ -f "$GRAD" ] || { echo "  ✗ missing $GRAD"; exit 1; }
