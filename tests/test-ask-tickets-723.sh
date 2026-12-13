@@ -1234,6 +1234,12 @@ PY
   hasnt "$PHASE34" 'update-branch {pr_number} --rebase' "A7.16c12d never by a rebase"
   has "$PHASE34" '  [ "$new" != "$head" ] && [ "$(pid "$new")" = "$was" ] && echo "ok $new" || echo changes-differ' \
     "A7.16c12e the updated head is accepted only when the PR's patch-id is the approved one"
+  hasflat "$PHASE34" '**`merged {sha}`**: an earlier run merged that commit and stopped before its record.' \
+    "A7.16c12f a merge an earlier run made before it was killed is found at entry"
+  hasflat "$PHASE34" 'then record the answer with `"merged": "{sha}"`: no review, fix, merge or ask.' \
+    "A7.16c12g that merge is recorded as done: no review, no merge and no new ask"
+  hasflat "$PHASE34" '**`merged-other`**: the PR was merged at a commit this answer did not approve. Remove the route label, then record the answer with `head-moved` as `result` and write no ask: nothing is left to merge.' \
+    "A7.16c12h a PR merged at another commit is recorded as not merged on this answer, with no new ask"
   # A merge answer is carried out by a review that cannot move the head.
   hasflat "$PHASE34" 'spawn *Step 3.1*'"'"'s reviewer with `{review_only}` `yes`: one pass that fixes and pushes nothing' \
     "A7.16c13 the answered merge is reviewed once, with no fix and no push"
@@ -1329,6 +1335,8 @@ hasflat "$SPEC" 'The updated head MUST get its own check results, its own review
   "A7.33f8 SPEC: nothing carries over to the updated head"
 hasflat "$SPEC" 'the merge MUST be bound to the updated head' "A7.33f9 SPEC: the merge is bound to the updated head"
 hasflat "$SPEC" 'It MUST NOT write that ask a second time for the same commit and token' "A7.33f10 SPEC: a refusal is asked about once"
+hasflat "$SPEC" 'A pull request that is already merged gets no new ask: a merge of the approved commit, or of that commit with its base merged in, is recorded as done' \
+  "A7.33f10b SPEC: a merge that already happened is recorded as done, and nothing is asked"
 hasflat "$SPEC" 'at most 100 characters' "A7.33f11 SPEC: a reason has room for a commit and a refusal"
 hasflat "$SPEC" 'whose first line, from its first character, is exactly' "A7.33g SPEC: an answer starts the comment"
 hasflat "$SPEC" 'hidden (GitHub: minimized) does not count' "A7.33h SPEC: a hidden answer does not count"
@@ -1368,11 +1376,12 @@ case "$1 $2" in
   "pr view")
     [ -z "${STUB_NO_VIEW:-}" ] || exit 1
     case "$*" in
-      *headRefOid,baseRefName*) printf '%s %s\n' "$(git -C "$R" rev-parse pr)" main ;;
+      *headRefOid,baseRefName*) printf '%s %s %s\n' "$(git -C "$R" rev-parse pr)" main "${STUB_STATE:-OPEN}" ;;
       *"--json headRefOid"*) [ -z "${STUB_NO_REREAD:-}" ] || exit 1; git -C "$R" rev-parse pr ;;
       *"--json body"*) echo body ;;
     esac ;;
   "pr update-branch")
+    [ "${STUB_STATE:-OPEN}" != MERGED ] || exit 1  # a merged PR's branch is never updated
     [ "${STUB_UPDATE:-merge}" != refuse ] || exit 1
     [ "${STUB_UPDATE:-merge}" != nothing ] || { echo "✓ PR branch updated"; exit 0; }
     git -C "$R" checkout -q pr
@@ -1384,6 +1393,9 @@ case "$1 $2" in
   "api "*)
     sha="${2##*...}"
     case "$*" in
+      *parents*) [ -z "${STUB_NO_PARENTS:-}" ] || { echo '{"message":"Not Found"}'; exit 1; }  # a failed call can still print a body
+        # a commit's parents, as the --jq join prints them
+        git -C "$R" rev-list --parents -n1 "${2##*/}" | awk '{ $1 = ""; sub(/^ /, ""); print }' ;;
       *vnd.github.diff*) [ "${STUB_NO_DIFF:-}" != "$sha" ] && [ "${STUB_NO_DIFF:-}" != all ] || exit 1
         [ -z "${STUB_CUT_DIFF:-}" ] || { git -C "$R" diff "main...$sha" | head -n 8; exit 1; }  # the read breaks off part-way
         git -C "$R" diff "main...$sha" ;;
@@ -1484,6 +1496,29 @@ is "$ENTRY_OUT/$ENTRY_RC" "/4" "A9.7b an updated head that cannot be read is no 
 new_repo elsewhere; g checkout -q pr; g commit -q --allow-empty -m "nothing"; g reset -q --hard HEAD~2; g commit -q --allow-empty -m "a PR with no changes"
 APPROVED="$(g rev-parse pr)"; g checkout -q main; entry
 is "$ENTRY_OUT/$ENTRY_RC/$(updated)" "/4/0" "A9.7c a PR whose diff is empty has no patch to compare: nothing is updated"
+
+# A9.9: a run merged on the answer and was killed before its record. The next
+# run finds the PR MERGED: the base has moved on since, and nothing is updated.
+new_repo elsewhere; entry STUB_STATE=MERGED
+is "$ENTRY_OUT/$(updated)" "merged $APPROVED/0" "A9.9 a PR merged at the approved commit is that merge: no update, no refusal"
+new_repo elsewhere; g checkout -q pr; g merge -q --no-edit main >/dev/null; UPD="$(g rev-parse pr)"; g checkout -q main
+[ "$(g rev-parse "$UPD^1")" = "$APPROVED" ] && [ "$(g rev-parse "$UPD^2")" = "$(g rev-parse main)" ] \
+  && pass "A9.9a2 (fixture) the merged head is the approved commit with the base merged in" || fail "A9.9a2 the fixture did not merge the base in"
+entry STUB_STATE=MERGED
+is "$ENTRY_OUT/$(updated)" "merged $UPD/0" "A9.9a a PR merged at the approved commit with its base merged in is that merge too"
+entry STUB_STATE=MERGED STUB_NO_PARENTS=1
+is "$ENTRY_OUT/$ENTRY_RC/$(updated)" "/4/0" "A9.9c a merged head whose parents cannot be read prints nothing, exits 4 and updates nothing"
+new_repo elsewhere; g checkout -q pr; echo x > "$REPO/c.txt"; g add c.txt; g commit -qm "a push after the approval"; g checkout -q main; entry STUB_STATE=MERGED
+is "$ENTRY_OUT/$(updated)" "merged-other/0" "A9.9b a PR merged at a commit pushed on top of the approved one is merged-other"
+g checkout -q pr; g merge -q --no-edit main >/dev/null; g checkout -q main; entry STUB_STATE=MERGED
+is "$ENTRY_OUT/$(updated)" "merged-other/0" "A9.9b2 so is that push with the base merged in: its first parent is not the approved commit"
+ENTRY_KEPT="$ENTRY"; ENTRY="$(printf '%s\n' "$ENTRY" | sed '/^if \[ "\$state" = MERGED \]; then$/,/^fi$/d')"
+[ "$ENTRY" != "$ENTRY_KEPT" ] && pass "A9.9e2 (fixture) the check without the MERGED branch is another script" || fail "A9.9e2 no MERGED branch was removed: the red case proves nothing"
+new_repo elsewhere; entry STUB_STATE=MERGED
+is "$ENTRY_OUT/$(updated)" "base-conflict/1" "A9.9e (red without the branch) a PR merged at the approved commit is refused as base-conflict: the update of a merged branch fails"
+new_repo elsewhere; g checkout -q pr; g merge -q --no-edit main >/dev/null; g checkout -q main; entry STUB_STATE=MERGED
+is "$ENTRY_OUT/$(updated)" "head-moved/0" "A9.9e3 (red without the branch) a PR merged at the base-updated head is refused as head-moved"
+ENTRY="$ENTRY_KEPT"
 
 # ── A9.8: the count check of an answered merge (executable) ────────────────
 # The `ok` bullet's command as shipped, filled with the count the review-only
