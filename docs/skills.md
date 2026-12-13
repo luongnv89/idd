@@ -289,6 +289,8 @@ The loop does not pause for a decision it may not make alone. A critical issue w
 
 `autopilot.max_open_prs` (integer `0..50`, default `0` = no cap) is checked at the top of every iteration: at or above the cap the loop prints *Open PR cap reached* and stops cleanly with result `LIMIT REACHED`. Issues that `/issue-triage --route` labelled `route:needs-human`, `route:needs-info` or `route:duplicate` (the default `route:` prefix) are skipped like `autopilot.skip_labels`.
 
+`autopilot.graduate_after` (integer `2..20`, default `3`) sets when the Self-Improve step turns your ask answers into one optional proposal. After that many asks in a row about one optional route question (`scope` or `size`) that you answered `release`, each answer recorded on the issue, `/auto-pilot` proposes that you leave the question out of `triage.route.questions`, naming the count, the issues and the asks of that kind still open. A different answer, or another maintainer's, starts the count again, and any doubt about what was read (an account not looked up, an answer not recorded yet, an issue list cut short) gives no proposal. No other ask is ever proposed: not `injection`, not a `needs-info` ask, not a critical review, and never an action reserved for a person. The proposal appears only with a user present — never in an unattended, delegated or dry run — and once per new answer. A yes changes no file: you make the edit in `.idd.yml`.
+
 ### Requirements
 
 - Requires `git`, authenticated `gh`, GitHub remote, push access, and merge permission.
