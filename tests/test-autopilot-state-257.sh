@@ -1060,8 +1060,10 @@ AP_RUNLOG="$SKILLS/auto-pilot/references/run-log.md"
 
 expect_grep "AC1: phases.md defines the three-valued resume gate" \
   "resumable | stale | absent" "$AP_PHASES"
-expect_grep "AC1: a resume reconciles the recorded branch against GitHub" \
-  "gh pr list --head" "$AP_PHASES"
+expect_grep "AC1: resume looks up the recorded PR even when merged" \
+  'gh pr view {pr_number} --json number,state,headRefName,isCrossRepository' "$AP_PHASES"
+expect_grep "AC1: branch-only resume includes merged PRs and detects ambiguous names" \
+  'gh pr list --head "{branch_name}" --state all --limit 2 --json number,state,headRefName,isCrossRepository' "$AP_PHASES"
 expect_grep "AC1: the state file is documented as a hint, never an authority" \
   "hint, never an authority" "$AP_PHASES"
 
