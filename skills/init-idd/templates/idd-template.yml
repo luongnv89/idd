@@ -204,6 +204,8 @@ autopilot:
   max_runtime_minutes: 0
   # Stop cleanly once this many IDD-convention PRs are open (0 = no cap).
   max_open_prs: 0
+  # Releases in a row before a proposal to drop a route question (2..20).
+  graduate_after: 3
 
 # Issue analysis settings
 analysis:

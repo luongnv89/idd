@@ -543,6 +543,9 @@ jobs:
       - name: test-discovered-issues-725
         run: bash tests/test-discovered-issues-725.sh
 
+      - name: test-ask-graduation-726
+        run: bash tests/test-ask-graduation-726.sh
+
       - name: test-image-upload-branch-546
         run: bash tests/test-image-upload-branch-546.sh
 

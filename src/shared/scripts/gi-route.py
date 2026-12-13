@@ -77,6 +77,13 @@ Modes
       "merged"?} (an --asks row as it stands) → {"comment", "number"}: the
       record that resolves the ask. `result` is `done` (default) or a merge's
       refusal (Ask kinds); `merged` is the commit a merge answer merged.
+  --ask-streak --login L --threshold N --enabled ID ... --since ISO --limit K
+               [--perm LOGIN=PERMISSION ...]
+      Read an issue list's JSON on stdin — issues in every state, newest
+      update first (number, title, body, labels, comments, updatedAt), fetched
+      with a limit of K — and print one line (Streak): whether L released the
+      last N or more asks about one optional route question. Read-only: it
+      prints a verdict and changes nothing.
 
 Asks
 
@@ -151,18 +158,72 @@ Asks
                     FILE: do not hold it for this reason again
     "open-ask"      another ask on the issue is not resolved yet
 
+Streak (--ask-streak)
+
+  The verdict a proposal to leave a route question out may rest on. Only an
+  ask whose question the enabled set may leave out can be proposed:
+
+    route-needs-human-scope → scope        route-needs-human-size → size
+
+  No other reason — injection, a needs-info ask, a review, a reserved action,
+  a reason outside the table — and no answer but `release` ever gives `propose`.
+
+  * An event is a record backed by its answer: when the record is read, the
+    ask is `answered`, and the record's `option` and `by` are that answer's
+    option and author. Its time is the answer comment's `createdAt`.
+  * The run of a reason is its newest events, by that time, that are all
+    `release` and all by L (any case). An event with another effect or by
+    another login ends it, and so does the cut: only events strictly newer
+    than every one of these times are counted —
+      - the oldest `updatedAt` of a list of K or more issues (an issue the
+        list did not fetch was last changed no later);
+      - the `updatedAt` of a listed issue with 100 or more comments, which
+        is not read (its later comments are not in the list);
+      - the `createdAt` of a record of that reason that is not an event: one
+        with no answer behind it, with another option or login than the
+        answer, for an ask already resolved, or with no ask at all;
+      - the `createdAt` of an answer to that reason that counts and has no
+        record yet.
+  * {"verdict": "propose", "reason", "question", "option", "effect":
+    "release", "count", "issues": [the run's issue numbers, oldest first],
+    "open": [the read issues with an open ask of that reason], "questions":
+    [the enabled ids without `question`, in table order], "confirm": []} —
+    the run has N or more events and one of them was recorded (the record
+    comment's `createdAt`) at or after --since. Of two such reasons, the one
+    whose run ends later.
+  * {"verdict": "none", "why", "confirm": [login]} otherwise. `why` is the
+    first that holds:
+      "unsorted"         an `updatedAt` is missing or unreadable, or the list
+                         is not newest first
+      "confirm"          an account on a read issue has no `--perm` entry
+                         yet: look up `confirm` and run again
+      "unjudged"         a lookup failed for an account on a read issue
+    then each of the two reasons gives one of these — "dropped" when its
+    question is not enabled, else the first of the others that holds — and
+    `why` is the first in this order that either reason gives:
+      "untimed"          an event's answer has no readable time
+      "unbacked-record"  a record that is not an event has no readable time
+      "unrecorded"       an answer with no record has no readable time
+      "stale"            N or more events, none recorded at or after --since
+      "dropped"          the question is not in --enabled
+      "below-threshold"  the run has fewer than N events
+  * {"verdict": "skip"} when `IDD_AUTO_MODE` is `1`: nobody is there to
+    approve a proposal. stdin is not read.
+
 Exit codes
-  0  answered — read `route`, `ask` or `asks`, never the exit status. This
-     script never exits 1.
+  0  answered — read `route`, `ask`, `asks` or `verdict`, never the exit
+     status. This script never exits 1.
   2  usage error.
   3  invalid input — an enabled set missing injection, clarity or criteria,
      an unknown or repeated id, a missing or unknown key, a missing answer,
      an answer to a question not asked, an option not allowed, an ask kind
      or value outside the table (`again` for a reason with no ask too), a
-     login or a --perm value outside its grammar, or an issue of another
-     shape. Never read this as a route or as `no asks`.
-  4  cannot complete — --asks or --ask-resolve on an empty stdin, or an
-     --issue file that is empty or unreadable.
+     login or a --perm value outside its grammar, an issue of another shape,
+     or, with --ask-streak, an empty login, a --threshold below 2, a --limit
+     below 1, a --since that is no time, a stdin that is no list or names an
+     issue twice. Never read this as a route, as `no asks` or as a verdict.
+  4  cannot complete — --asks, --ask-resolve or --ask-streak on an empty
+     stdin, or an --issue file that is empty or unreadable.
 
 Authored at src/shared/scripts/gi-route.py — do not edit installed copies;
 edit the source and run ./scripts/build.sh.
@@ -173,6 +234,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 from datetime import datetime, timezone
@@ -238,6 +300,8 @@ RESERVED = {
     "publish": "publishing a package",
     "destructive": "a destructive operation",
 }
+GRADUABLE = {"route-needs-human-scope": "scope", "route-needs-human-size": "size"}  # ask reason → the question that raised it
+STREAK_WHY = ("untimed", "unbacked-record", "unrecorded", "stale", "dropped", "below-threshold")
 RESULTS = {
     KEEP: "#{n} stays with a human; its route label is kept.",
     RELEASE: "#{n} is released to agents; its route label is removed.",
@@ -491,16 +555,27 @@ def _doubt(row: dict, perms: dict[str, str]) -> str | None:
     return "unconfirmed" if perm is None else None if perm in WRITE else "no-write-access" if perm in NO_WRITE else "lookup-failed"
 
 
-def read_asks(issue: dict, login: str, perms: dict[str, str]) -> tuple[list[dict], list[dict], list[str]]:
-    """The asks on one issue, what was ignored on it, and the accounts to look up."""
+def read_asks(issue: dict, login: str, perms: dict[str, str],
+              history: list[dict] | None = None) -> tuple[list[dict], list[dict], list[str]]:
+    """The asks on one issue, what was ignored on it, and the accounts to look up.
+
+    `history`, when given, also receives what the rows do not keep (Streak): each record as an `event` or an
+    `unbacked` one, each counted answer left with no record (`unrecorded`), each `open` ask, and the issue's doubts.
+    """
     number, live = _number(issue), _digest(issue)
     asks: dict[str, dict] = {}
     ignored: list[dict] = []
     unknown: set[str] = set()
+    doubts: set[str] = set()  # every reason a marker or an answer was not believed, kept past the wipe a record makes
 
     def drop(reason: str, row: dict, what: str, why: str) -> None:
         name = row["login"] if LOGIN_RE.fullmatch(row["login"]) else "unreadable"
         ignored.append({"number": number, "reason": reason, "login": name, "what": what, "why": why})
+        doubts.add(why)
+
+    def note(what: str, reason: str, at: float | None, **more: object) -> None:
+        if history is not None:
+            history.append({"what": what, "number": number, "reason": reason, "at": at, **more})
 
     for row in _comments(issue):
         ask_m, record_m = ASK_MARKER_RE.fullmatch(row["first"]), RESOLVED_MARKER_RE.fullmatch(row["first"])
@@ -520,8 +595,10 @@ def read_asks(issue: dict, login: str, perms: dict[str, str]) -> tuple[list[dict
             if doubt:
                 drop(reason, row, "ask", doubt)
                 continue
-            if asks.pop(reason, None):  # asked again, after a record or for another text: the new one is the ask
+            if gone := asks.pop(reason, None):  # asked again, after a record or for another text: the new one is the ask
                 ignored = [entry for entry in ignored if entry["reason"] != reason]
+                if gone["state"] == "answered":
+                    note("unrecorded", reason, gone["_at"])
             spec = ask_spec(reason, number) or {"kind": "unknown", "label": None, "pr": None, "head": None,
                                                 "question": None, "options": [], "blocks": f"#{number}"}
             stamp = datetime.fromtimestamp(row["at"], timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") \
@@ -537,11 +614,20 @@ def read_asks(issue: dict, login: str, perms: dict[str, str]) -> tuple[list[dict
             ask, option = asks.get(record_m.group(1)), int(record_m.group(2))
             if not ask or ask["state"] == "resolved" or not LOGIN_RE.fullmatch(record_m.group(3)) \
                     or option > len(ask["_effects"]):
+                if doubt:
+                    doubts.add(doubt)
+                else:  # a believed account's record that resolves nothing still says a decision was recorded here
+                    note("unbacked", record_m.group(1), row["at"])
                 continue
             if doubt:
                 drop(ask["reason"], row, "record", doubt)
                 continue
-            ask.update(state="resolved", option=option, effect=ask["_effects"][option - 1], by=record_m.group(3), _released=record_m.group(4))
+            effect, by = ask["_effects"][option - 1], record_m.group(3)
+            if ask["state"] == "answered" and (ask["option"], ask["by"].lower()) == (option, by.lower()):
+                note("event", ask["reason"], ask["_at"], option=option, effect=effect, by=by, recorded=row["at"])
+            else:
+                note("unbacked", ask["reason"], row["at"])
+            ask.update(state="resolved", option=option, effect=effect, by=by, _released=record_m.group(4))
             ignored = [entry for entry in ignored if entry["reason"] != ask["reason"]]
         else:
             pending = [ask for ask in asks.values() if ask["state"] != "resolved"]
@@ -552,7 +638,13 @@ def read_asks(issue: dict, login: str, perms: dict[str, str]) -> tuple[list[dict
             if why:
                 drop(ask["reason"], row, "answer", why)
             else:
-                ask.update(state="answered", option=option, effect=ask["_effects"][option - 1], by=row["login"])
+                ask.update(state="answered", option=option, effect=ask["_effects"][option - 1], by=row["login"], _at=row["at"])
+    if history is not None:
+        for ask in asks.values():
+            if ask["state"] != "resolved":
+                note("unrecorded" if ask["state"] == "answered" else "open", ask["reason"], ask.get("_at"))
+        history.append({"what": "doubt", "number": number, "unjudged": "lookup-failed" in doubts,
+                        "confirm": sorted(unknown, key=str.lower) if "unconfirmed" in doubts else []})
     why = {entry["why"] for entry in ignored}  # while an account is not known yet, no answer on the issue is final
     for ask in asks.values():
         ask["edited"] = ask["state"] != "resolved" and RELEASE in ask["_effects"] and (live is None or ask["content"] != live)
@@ -654,6 +746,63 @@ def resolve(payload: object) -> dict:
         f"**Ask answered by @{by}:** option {option} — {text}\n**Result:** {done}\n")}
 
 
+def _run(reason: str, history: list[dict], cuts: list[float], args: argparse.Namespace) -> tuple[str | None, list[dict]]:
+    """Why a graduable reason proposes nothing (None when it proposes), and its run of events, oldest first."""
+    mine = [entry for entry in history if entry.get("reason") == reason]
+    events = [entry for entry in mine if entry["what"] == "event"]
+    if GRADUABLE[reason] not in args.enabled:
+        return "dropped", []
+    if any(event["at"] is None for event in events):
+        return "untimed", []
+    for what, why in (("unbacked", "unbacked-record"), ("unrecorded", "unrecorded")):
+        if any(entry["what"] == what and entry["at"] is None for entry in mine):
+            return why, []
+    cut = max(cuts + [entry["at"] for entry in mine if entry["what"] in ("unbacked", "unrecorded")], default=None)
+    run: list[dict] = []
+    for event in sorted(events, key=lambda event: (event["at"], event["number"]), reverse=True):
+        if event["effect"] != RELEASE or event["by"].lower() != args.login.lower() or (cut is not None and event["at"] <= cut):
+            break
+        run.insert(0, event)
+    if len(run) < args.threshold:
+        return "below-threshold", run
+    if not any(event["recorded"] is not None and event["recorded"] >= args.since for event in run):
+        return "stale", run
+    return None, run
+
+
+def streak(payload: object, args: argparse.Namespace) -> dict:
+    """The --ask-streak verdict over an issue list (Streak)."""
+    if not isinstance(payload, list):
+        raise InvalidInput("stdin must be a JSON list of issues")
+    issues = [_issue(item) for item in payload]
+    if len({_number(issue) for issue in issues}) != len(issues):
+        raise InvalidInput("an issue is listed twice")
+    stamps = [_when(issue.get("updatedAt")) for issue in issues]
+    if None in stamps or any(newer < older for newer, older in zip(stamps, stamps[1:])):
+        return {"verdict": "none", "why": "unsorted", "confirm": []}
+    history: list[dict] = []
+    cuts = [stamps[-1]] if len(issues) >= args.limit else []
+    for issue, stamp in zip(issues, stamps):
+        if len(issue.get("comments", [])) >= LIST_CUT:
+            cuts.append(stamp)
+        else:
+            read_asks(issue, args.login, args.perms, history)
+    doubts = [entry for entry in history if entry["what"] == "doubt"]
+    confirm = sorted({name for entry in doubts for name in entry["confirm"]}, key=str.lower)
+    if confirm or any(entry["unjudged"] for entry in doubts):
+        return {"verdict": "none", "why": "confirm" if confirm else "unjudged", "confirm": confirm}
+    runs = {reason: _run(reason, history, cuts, args) for reason in GRADUABLE}
+    ready = [reason for reason, (why, _) in runs.items() if why is None]
+    if not ready:
+        return {"verdict": "none", "why": min((why for why, _ in runs.values()), key=STREAK_WHY.index), "confirm": []}
+    reason = max(ready, key=lambda reason: runs[reason][1][-1]["at"])
+    run, question = runs[reason][1], GRADUABLE[reason]
+    return {"verdict": "propose", "reason": reason, "question": question, "option": run[-1]["option"], "effect": RELEASE,
+            "count": len(run), "issues": [event["number"] for event in run], "confirm": [],
+            "open": sorted(entry["number"] for entry in history if entry["what"] == "open" and entry["reason"] == reason),
+            "questions": [qid for qid in args.enabled if qid != question]}
+
+
 def _json(raw: str | bytes, where: str) -> object:
     try:
         return json.loads(raw.decode("utf-8") if isinstance(raw, bytes) else raw)
@@ -673,39 +822,53 @@ def main(argv: list[str] | None = None) -> int:
             "Example: python3 gi-route.py --questions --enabled scope clarity "
             "criteria duplicate size injection; "
             "python3 gi-route.py --comment < .idd/cache/route-12.json; "
-            "python3 gi-route.py --asks --login octocat < .idd/cache/asks.json"
+            "python3 gi-route.py --asks --login octocat < .idd/cache/asks.json; "
+            "python3 gi-route.py --ask-streak --login octocat --perm octocat=admin --threshold 3 --since "
+            "2026-12-01T00:00:00Z --limit 200 --enabled scope clarity criteria duplicate size injection "
+            "< .idd/cache/streak.json"
         ),
     )
     parser.add_argument("--questions", action="store_true", help="print the enabled question set")
-    parser.add_argument("--enabled", nargs="+", metavar="ID", help="question ids to enable (with --questions)")
+    parser.add_argument("--enabled", nargs="+", metavar="ID", help="question ids to enable (with --questions or --ask-streak)")
     parser.add_argument("--comment", action="store_true", help="add the rendered issue comment")
     parser.add_argument("--ask", action="store_true", help="add the ask comment (needs --login and --issue)")
     parser.add_argument("--asks", action="store_true", help="read the asks on stdin's issue or issue list")
     parser.add_argument("--ask-resolve", action="store_true", help="render the record comment of an answered ask")
+    parser.add_argument("--ask-streak", action="store_true",
+                        help="judge whether --login released the last --threshold asks about one optional question")
+    parser.add_argument("--threshold", type=int, metavar="N", help="the releases in a row that make a proposal (with --ask-streak)")
+    parser.add_argument("--since", metavar="ISO", help="propose only on an answer recorded at or after this time (with --ask-streak)")
+    parser.add_argument("--limit", type=int, metavar="K", help="the limit stdin's issue list was fetched with (with --ask-streak)")
     parser.add_argument("--login", help='the authenticated GitHub login; "" when it cannot be read')
     parser.add_argument("--assignee", metavar="LOGIN", help="the person asked (--ask), or whose open asks to list (--asks)")
     parser.add_argument("--issue", metavar="FILE", help="the issue's live comments as JSON (with --ask)")
     parser.add_argument("--perm", nargs="+", metavar="LOGIN=PERMISSION",
-                        help="an account's repository permission, as looked up (with --ask or --asks)")
+                        help="an account's repository permission, as looked up (with --ask, --asks or --ask-streak)")
     args = parser.parse_args(argv)
-    if args.enabled is not None and not args.questions:
-        parser.error("--enabled needs --questions")
+    if args.enabled is not None and not (args.questions or args.ask_streak):
+        parser.error("--enabled needs --questions or --ask-streak")
     if args.questions and args.comment:
         parser.error("--comment cannot be combined with --questions")
-    if sum((args.questions, args.ask, args.asks, args.ask_resolve)) > 1:
-        parser.error("--questions, --ask, --asks and --ask-resolve are separate modes")
-    if (args.asks or args.ask_resolve) and args.comment:
+    if sum((args.questions, args.ask, args.asks, args.ask_resolve, args.ask_streak)) > 1:
+        parser.error("--questions, --ask, --asks, --ask-resolve and --ask-streak are separate modes")
+    if (args.asks or args.ask_resolve or args.ask_streak) and args.comment:
         parser.error("--comment needs judge mode")
     if args.ask and (args.login is None or args.issue is None):
         parser.error("--ask needs --login and --issue")
     if args.asks and args.login is None:
         parser.error("--asks needs --login")
-    if (args.login is not None or args.assignee is not None) and not (args.ask or args.asks):
-        parser.error("--login and --assignee need --ask or --asks")
+    if args.ask_streak and None in (args.login, args.threshold, args.enabled, args.since, args.limit):
+        parser.error("--ask-streak needs --login, --threshold, --enabled, --since and --limit")
+    if (args.threshold, args.since, args.limit) != (None, None, None) and not args.ask_streak:
+        parser.error("--threshold, --since and --limit need --ask-streak")
+    if args.login is not None and not (args.ask or args.asks or args.ask_streak):
+        parser.error("--login needs --ask, --asks or --ask-streak")
+    if args.assignee is not None and not (args.ask or args.asks):
+        parser.error("--assignee needs --ask or --asks")
     if args.issue is not None and not args.ask:
         parser.error("--issue needs --ask")
-    if args.perm is not None and not (args.ask or args.asks):
-        parser.error("--perm needs --ask or --asks")
+    if args.perm is not None and not (args.ask or args.asks or args.ask_streak):
+        parser.error("--perm needs --ask, --asks or --ask-streak")
     try:
         for flag, value in (("--login", args.login), ("--assignee", args.assignee)):
             if value and not LOGIN_RE.fullmatch(value):
@@ -719,6 +882,14 @@ def main(argv: list[str] | None = None) -> int:
                 raise InvalidInput("--perm gives one login two permissions")
         if args.assignee == "":
             raise InvalidInput("--assignee is empty")
+        if args.ask_streak:
+            if not args.login:
+                raise InvalidInput("--login is empty: --ask-streak counts one person's answers")
+            if args.threshold < 2 or args.limit < 1:
+                raise InvalidInput("--threshold must be 2 or more, and --limit 1 or more")
+            args.enabled, args.since = enabled_set(args.enabled), _when(args.since)
+            if args.since is None:
+                raise InvalidInput("--since must be an ISO 8601 time, such as 2026-12-01T00:00:00Z")
         if args.questions:
             enabled = enabled_set(args.enabled if args.enabled is not None else list(IDS))
             result: dict = {
@@ -728,13 +899,17 @@ def main(argv: list[str] | None = None) -> int:
                     if qid in enabled
                 ]
             }
+        elif args.ask_streak and os.environ.get("IDD_AUTO_MODE") == "1":
+            result = {"verdict": "skip"}  # a delegated run has nobody to approve a proposal: stdin stays unread
         else:
             buffer = getattr(sys.stdin, "buffer", None)
             raw = buffer.read() if buffer is not None else sys.stdin.read().encode()
-            if (args.asks or args.ask_resolve) and not raw.strip():
+            if (args.asks or args.ask_resolve or args.ask_streak) and not raw.strip():
                 raise CannotComplete("stdin is empty")
             payload = _json(raw, "stdin")
-            if args.asks:
+            if args.ask_streak:
+                result = streak(payload, args)
+            elif args.asks:
                 result = list_asks(payload, args)
             elif args.ask_resolve:
                 result = resolve(payload)

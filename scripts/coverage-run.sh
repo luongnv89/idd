@@ -338,6 +338,29 @@ run "$SCRIPTS/gi-route.py" --asks --login octocat --perm octocat=read --assignee
 "$PY" "$SCRIPTS/gi-route.py" --asks --login octocat --perm octocat=admin < "$TMP/asks.json" 2>/dev/null \
   | "$PY" -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["asks"][0]))' > "$TMP/ask-row.json" || true
 run "$SCRIPTS/gi-route.py" --ask-resolve < "$TMP/ask-row.json"
+# gi-route streak — releases recorded in a row: the proposal, each reading that gives none, the auto-mode skip
+# and a refused threshold (issue #726). AUTO=1 is the delegated-run signal; every other line runs without it.
+"$PY" -c 'import json
+def c(body, at): return {"author": {"login": "octocat"}, "authorAssociation": "OWNER", "body": body, "createdAt": at}
+def one(n, option):
+    day = f"2026-01-{n:02d}T"
+    reason = "reason=route-needs-human-scope"
+    return {"number": n, "title": "t", "body": "b", "labels": [], "updatedAt": day + "12:00:00Z", "comments": [
+        c(f"<!-- idd:ask v1 {reason} assignee=octocat -->", day + "10:00:00Z"), c(f"/idd answer {option}", day + "11:00:00Z"),
+        c(f"<!-- idd:ask-resolved v1 {reason} option={option} by=octocat -->", day + "12:00:00Z")]}
+print(json.dumps([one(4, 2), one(3, 2), one(2, 2), one(1, 1)]))' > "$TMP/streak.json"
+streak() {
+  IDD_AUTO_MODE="${AUTO:-0}" run "$SCRIPTS/gi-route.py" --ask-streak --login octocat --since 2026-01-01T00:00:00Z \
+    --enabled scope clarity criteria duplicate size injection "$@" < "$TMP/streak.json"
+}
+streak --threshold 3 --limit 200 --perm octocat=admin
+streak --threshold 3 --limit 200
+streak --threshold 3 --limit 200 --perm octocat=failed
+streak --threshold 4 --limit 200 --perm octocat=admin
+streak --threshold 3 --limit 4 --perm octocat=admin
+streak --threshold 3 --limit 200 --perm octocat=admin --enabled clarity criteria injection
+AUTO=1 streak --threshold 3 --limit 200
+streak --threshold 1 --limit 200
 # An issue edited after the answer: the release does not count, `again` renders
 # the ask for the current text, and a failed lookup leaves the issue unjudged.
 ROUTE_IN='{"number":5,"answers":{"scope":"yes","clarity":"yes","criteria":"yes","duplicate":"no","size":"S","injection":"yes"}}'
