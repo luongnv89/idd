@@ -376,6 +376,9 @@ autopilot:
   # Stop before new work at this many open IDD-convention PRs (a custom
   # branch_prefix is not counted). Integer 0..50. Default: 0 (no cap).
   max_open_prs: 0
+  # Releases in a row of one optional route question's asks before /auto-pilot
+  # proposes leaving it out (never applied). Integer 2..20. Default: 3.
+  graduate_after: 3
 
 # Triage settings
 triage:
@@ -771,6 +774,7 @@ An integer outside its comment's range (`Minimum`/`Maximum`, `integer A..B`, `in
 | `autopilot.quarantine_label` | `"auto-pilot-quarantined"` | The quarantine label; honored through the effective `skip_labels` set |
 | `autopilot.max_runtime_minutes` | `0` | Wall-clock run budget in minutes, from run state's `started_at`; loop stops cleanly at the budget (`0` = unbounded) |
 | `autopilot.max_open_prs` | `0` | Open IDD PRs that stop the loop before new work (`0..50`; `0` = no cap) |
+| `autopilot.graduate_after` | `3` | Releases in a row of one optional route question's asks before a proposal to leave it out (`2..20`; propose-only) |
 | `triage.stale_threshold_days` | `14` | Stale issue threshold |
 | `triage.auto_priority` | `true` | Auto-suggest priorities and quadrants |
 | `triage.include_closed` | `false` | Exclude closed from triage |

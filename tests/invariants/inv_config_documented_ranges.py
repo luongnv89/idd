@@ -11,7 +11,7 @@ that breaks it (exit 3).  Out of range, review.confidence_threshold: 1000 let
 no finding reach the threshold, and security.max_file_size_mb: 0 was accepted
 here while gi-secscan refuses it.
 
-The test runs eight out-of-range or wrong-element values through the CLI and
+The test runs nine out-of-range or wrong-element values through the CLI and
 asserts none exits 0.  Two siblings pin the other side: each key's documented
 default lies inside the range documented_rules() derives for it (so a comment
 read against the wrong key would show), and the boundary values 50 and 100 of
@@ -71,6 +71,7 @@ CASES = (
     ("review.max_cycles", "review:\n  max_cycles: -3\n", "documented Minimum 1, Maximum 10"),
     ("autopilot.max_iterations", "autopilot:\n  max_iterations: 0\n", "documented integer 1..50"),
     ("autopilot.max_parallel", "autopilot:\n  max_parallel: 500\n", "documented integer 1..8"),
+    ("autopilot.graduate_after", "autopilot:\n  graduate_after: 1\n", "documented Integer 2..20"),
     ("review.ci_poll_interval", "review:\n  ci_poll_interval: 0\n", "documented Minimum 10, Maximum 120"),
     ("security.max_file_size_mb", "security:\n  max_file_size_mb: 0\n", "documented Minimum 1 (gi-secscan: exit 3)"),
     ("duplicate_detection.weights.keyword", "duplicate_detection:\n  weights:\n    keyword: -5\n", "documented Integers >= 0"),

@@ -4,7 +4,7 @@
 RULE: the stdin parse catches RecursionError beside ValueError (which covers UnicodeDecodeError
   and the 4300-digit integer limit) and raises InvalidInput.
 STATUS: FIXED (regression test).
-INPUTS: judge, --comment, --ask, --asks and --ask-resolve modes, and the --issue file --ask reads:
+INPUTS: judge, --comment, --ask, --asks, --ask-resolve and --ask-streak modes, and the --issue file --ask reads:
   200000-deep arrays and objects, 5000-digit integers; each under a UTF-8 and the C locale.
 CHECKS: every input exits exactly 3 with no traceback. Exit 0 = the rule holds; 1 = a COUNTEREXAMPLE.
 """
@@ -76,9 +76,11 @@ def check(script, cases):
 
 ISSUE = {"issue.json": b'{"number":5,"labels":[],"comments":[]}'}
 ASK = ["--ask", "--login", "a", "--issue", "{D}/issue.json"]
+STREAK = ["--ask-streak", "--login", "a", "--threshold", "3", "--since", "2026-01-01T00:00:00Z", "--limit", "200",
+          "--enabled", "clarity", "criteria", "injection"]
 CASES = [
     (f"{label} ({' '.join(mode) or 'judge'})", mode, stdin, 3, ISSUE, None)
-    for mode in ([], ["--comment"], ASK, ["--asks", "--login", "a"], ["--ask-resolve"])
+    for mode in ([], ["--comment"], ASK, ["--asks", "--login", "a"], ["--ask-resolve"], STREAK)
     for label, stdin in {**DEEP, **BIG}.items()
 ] + [
     (f"{label} (--issue file)", ASK, b'{"number":5,"ask":{"kind":"reserved","action":"deploy"}}', 3,

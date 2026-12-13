@@ -1410,8 +1410,9 @@ EXPECTED_SITES = {
     # once (--questions --enabled) and judges each issue (--comment). 6 since
     # issue #723: route mode renders an ask for a held issue (--ask), and
     # /auto-pilot's asks.md renders one (--ask), reads the answers (--asks) and
-    # records one (--ask-resolve).
-    "gi-route.py": 6,
+    # records one (--ask-resolve). 7 since issue #726: /auto-pilot's graduate.md
+    # reads the streak verdict (--ask-streak).
+    "gi-route.py": 7,
     # 5 since issue #648: plan-and-claim.md reads the issue (check), posts a
     # plan (render-plan) and a claim (render-claim); pr-review's plan
     # conformance reads the plan (check) and compares it with the diff (conform).
@@ -1458,6 +1459,7 @@ ALLOWED = {
     "{review.ci_timeout}": "gi-config validates it against an int default",
     "{autopilot.quarantine_after}": "gi-config validates it against an int default",
     "{autopilot.max_runtime_minutes}": "gi-config validates it against an int default",
+    "{autopilot.graduate_after}": "gi-config validates it against an int default and its documented range 2..20",
     # Issue #259. `started_at` is neither an --init key nor a --update key, so no
     # caller ever supplies it: gi-state writes it from its own UTC clock. The
     # file is still on disk and hand-editable, so the call site re-checks the
@@ -1547,6 +1549,10 @@ ALLOWED_VARS = {
     # Issue #648. The plan-and-claim reads: each value is bound by the skill
     # and screened again by gi-plan.py (exit 3 outside its grammar).
     "$login": "the login `gh api user --jq .login` reported; gi-plan screens it",
+    # Issue #726. The run's own repository permission, for gi-route.py --perm:
+    # what `gh api …/collaborators/$login/permission --jq .permission` printed,
+    # or the literal `failed`. gi-route screens it (one word of letters, exit 3).
+    "$perm": "repository permission gh reported for the run's own login, or `failed`; gi-route screens it",
     "$claim_run": "run id the resolver generated (date + 4 hex) or the spawn prompt's run_id; gi-plan screens it",
     "$claim_label": "resolver.claim_label, shape-checked by gi-config and again by gi-plan",
     # Issue #725. Request files the skill wrote itself; each reaches

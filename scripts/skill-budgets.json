@@ -12,11 +12,11 @@
         ],
         "measured": 32179
       },
-      "budget": 470034,
-      "measured": 469276,
+      "budget": 475035,
+      "measured": 474011,
       "skill_md": {
         "budget": 19880,
-        "measured": 18953
+        "measured": 19035
       }
     },
     "init-idd": {
@@ -26,7 +26,7 @@
         "measured": 0
       },
       "budget": 132948,
-      "measured": 131962,
+      "measured": 132380,
       "skill_md": {
         "budget": 18938,
         "measured": 17965

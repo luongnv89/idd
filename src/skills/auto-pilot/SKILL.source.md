@@ -3,7 +3,7 @@ name: auto-pilot
 description: "Run a triage-resolve-review-merge loop to auto-pilot the GitHub issue backlog until none remain or a stop condition fires, with no routine prompts. Don't use for one issue (/issue-resolver), triage (/issue-triage), or PR review (/issue-pr-review)."
 license: MIT
 metadata:
-  version: 2.11.0
+  version: 2.12.0
   author: "Luong NGUYEN <luongnv89@gmail.com>"
   effort: max
   compatibility: "Requires git and GitHub CLI (gh) with auth and push access. Requires merge permission for auto-merge. Requires issue-triage, issue-resolver, issue-analysis, and issue-pr-review from the same distribution. Optional: issue-creator for mid-loop normalization."
@@ -119,6 +119,7 @@ Verify these files exist relative to this SKILL.md's dirname. A missing one is a
 - `references/examples.md`
 - `references/stats.md`
 - `references/asks.md`
+- `references/graduate.md`
 - `references/docs/idd-methodology.md`
 - `references/docs/sync-conventions.md`
 - `references/docs/config-schema.md`
@@ -237,7 +238,7 @@ Optional, propose-only. With no user present to approve (a subagent, unattended,
 
 - **Style** — the user reshaped the Iteration Report or final summary: fewer fields, different row order, terser outcome lines.
 - **Environment** — an assumed `gh` command, `python3` helper, worktree path, or default branch failed and a workaround worked.
-- **Behavior** — the user always starts the loop with the same `--limit`, `--skip`, or `--issues` set, or the same `max_parallel`.
+- **Behavior** — the user always starts the loop with the same `--limit`, `--skip`, or `--issues` set, or the same `max_parallel`. Repeated ask answers: follow `references/graduate.md`.
 
 ## Examples & Edge Cases
 

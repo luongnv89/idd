@@ -351,7 +351,14 @@ FAIL=0
 # +882. run-log-schema.md names the new `skipped_reason` value `split`,
 # 9 bytes in each of its 2 copies: +18. HEAD measured 631,518, so
 # 631,518 + 900 = 632,418; six bytes of headroom keep the ratchet as tight.
-BUDGET=632424
+#
+# Issue #726 is the twenty-sixth raise (2026-12-13): the graduation threshold
+# is a new config key, `autopilot.graduate_after`. Its schema entry and
+# Defaults Table row cost 324 bytes per copy, shipped to the 2 skills whose
+# excerpt keeps the `autopilot` section (auto-pilot, init-idd): +648. HEAD
+# measured 632,299, so 632,299 + 648 = 632,947; six bytes of headroom keep
+# the ratchet as tight.
+BUDGET=632953
 
 pass() { echo "  ✓ $1"; PASS=$((PASS + 1)); }
 fail() { echo "  ✗ $1"; FAIL=$((FAIL + 1)); }
