@@ -226,9 +226,11 @@ pid() { gh api "repos/{owner}/{repo}/compare/$base...$1" -H "Accept: application
 read -r now base state <<<"$(gh pr view {pr_number} --json headRefOid,baseRefName,state --jq '"\(.headRefOid) \(.baseRefName) \(.state)"')"
 [ -n "$state" ] || exit 4
 if [ "$state" = MERGED ]; then
-  [ "$now" = "$head" ] && { echo "merged $head"; exit; }
+  if [ "$now" = "$head" ]; then echo "merged $head"; exit; fi
   pa="$(gh api "repos/{owner}/{repo}/commits/$now" --jq '[.parents[].sha] | join(" ")')" && read -r p1 p2 p3 <<<"$pa" && [ -n "$p1" ] || exit 4
-  [ "$p1" = "$head" ] && [ -n "$p2" ] && [ -z "$p3" ] && echo "merged $now" || echo merged-other; exit
+  if [ "$p1" != "$head" ] || [ -z "$p2" ] || [ -n "$p3" ]; then echo merged-other; exit; fi
+  on="$(gh api "repos/{owner}/{repo}/compare/$p2...$base" --jq .behind_by)" && base="$p2" && was="$(pid "$head")" && got="$(pid "$now")" && [ -n "$was" ] || exit 4
+  [ "$on" = 0 ] && [ "$got" = "$was" ] && echo "merged $now" || echo merged-other; exit
 fi
 behind="$(gh api "repos/{owner}/{repo}/compare/$base...$head" --jq .behind_by)" && [ -n "$base" ] || exit 4
 if [ "$now" != "$head" ]; then echo head-moved
@@ -243,8 +245,8 @@ fi
 
 No output or a non-zero exit: stop the iteration and leave the answer unrecorded, so the next run repeats it.
 
-- **`merged {sha}`**: an earlier run merged that commit and stopped before its record. Remove the route label as for `release`, run the *Step 1.6* update and *Step 5.3* cleanup that merge owes, then record the answer with `"merged": "{sha}"`: no review, fix, merge or ask.
-- **`merged-other`**: the PR was merged at a commit this answer did not approve. Remove the route label, then record the answer with `head-moved` as `result` and write no ask: nothing is left to merge.
+- **`merged {sha}`**: an earlier run merged that commit and stopped before its record. Remove the route label as for `release`, run the *Step 1.6* update and *Step 5.3* cleanup that merge owes with outcome `merged`, then record the answer with `"merged": "{sha}"`: no review, fix, merge or ask.
+- **`merged-other`**: the PR was merged at a commit this answer did not approve. Remove the route label, run *Step 1.6* and *Step 5.3* with outcome `merged`, then record the answer with `head-moved` as `result` and write no ask: nothing is left to merge.
 - **`head-moved`**: record the answer with that `result` first, then run this iteration as any other from *Step 3.1*, fixer included.
 - **`ok {sha}`**: `{sha}` is `{approved_head}`. Run as `aggressive` with `merge_partial: true`, and spawn *Step 3.1*'s reviewer with `{review_only}` `yes`: one pass that fixes and pushes nothing. Run `f='{found}'; [ -n "${f##*[!0-9]*}" ] && [ '{failures}' -ge "$f" ] || echo new-findings` with `{failures}` the row's (`null` is 0) and `{found}` the `failures` the pass reported: its output is the refusal; any other unresolved finding writes no ask: the answer is the decision. Follow the non-critical flow above — Step 1's follow-up issue when findings remain, the four Step 2a gates (Step 5.1c included), Step 2b's guarded merge and the *Step 1.6* update and *Step 5.3* cleanup that merge owes. Step 2b's shell merges `{approved_head}` only; then record the answer with `"merged": "{approved_head}"`.
 - **A refusal** — `base-conflict`, `changes-differ`, `new-findings`, `floor-unmet`, `gate-dependency`, `ci-red` (Step 5.1a), `gate-identity` (Step 5.1c or Step 2b's shell), `merge-failed`: never merge, never fix. Record the answer with it as `result` first, then run the critical step above with `"refused": "{refusal}"` and the PR's live head in its ask object. `ask_skip` `asked-before` there: this refusal of that commit was asked about before, and nothing is asked twice.
