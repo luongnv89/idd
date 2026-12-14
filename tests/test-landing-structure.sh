@@ -1,422 +1,371 @@
 #!/usr/bin/env bash
-# test-landing-structure.sh — Validate landing.html structure for the batched
-# landing-page fixes (issues #147, #148, #149, #150) plus the PAS rewrite
-# guardrails:
+# test-landing-structure.sh — landing.html is a five-slide simulation (#745).
 #
-# Asserts:
-#   #147 — hero terminal is compact; redundant second eyebrow pill removed
-#   #148 — .feat-grid is explicitly closed before .model-highlight so the
-#          idd-lint panel is full-width (balanced <div> count)
-#   #149 — screenshots render as a single slideshow (track + 5 slides + nav/dots)
-#   #150 — install section shows only the full-pack commands; the multi-tab
-#          UI and partial/source/first-run commands are gone
-#   T10 — the page says "Eight commands" and never "nine commands"/"9 commands"
-#   T11 — the install block defines asm via `npm install -g agent-skill-manager`
-#   T12 — /idd-doctor is not mentioned (maintainer-only, not shipped by either
-#          install path)
-#   T13 — both JSON-LD blocks parse, and the FAQPage JSON-LD mirrors the
-#          visible .faq items pairwise (question + answer text)
-#   T14 — hero terminal carries id="hero-term", a labelled pause control, the
-#          static transcript, and a reduced-motion check in the final script
-#   T15 — the hero section carries the autonomous band (/plan-to-issues,
-#          /auto-pilot, --resume)
-#   T16 — the idd-lint panel has a copyable curl -O command
-#   T17 — the site is agent-neutral: no fixed agent list, "any coding agent"
-#   T18 — section#methodology explains both Issue- and Intention-Driven
+# The page shows four skills in use, after the install, each as one slide: a
+# simulated terminal, the command, and a prompt to give an agent. Everything
+# else lives in docs.html and changelog.html.
 #
-# This is a static HTML page — there is no JS test runner — so this test does
-# structural string + tag-balance checks only.
+#   S1   exactly five slides, in order: install, /issue-creator,
+#        /issue-resolver, /issue-pr-review, /auto-pilot
+#   S2   every slide carries a terminal with an aria-label, a step caption,
+#        a group/title/blurb, a command box and an "Ask your agent" box whose
+#        copy buttons copy exactly the text they sit beside
+#   S3   the install slide uses the README's install commands (asm, plugin)
+#   S4   the page names the eight skills and never "nine"
+#   S5   /issue-creator's preview has no Files row (finding 1 of #745)
+#   S6   /issue-resolver prints [0/5]…[5/5] in order
+#   S7   /issue-pr-review prints [1/7]…[7/7] in order and merges nothing:
+#        it stops at ready to merge and names review.auto_merge (finding 5)
+#   S8   /auto-pilot runs two lanes only with autopilot.max_parallel: 2, and
+#        reviews and merges #88 before it reviews #89
+#   S9   no screenshots and no proof counts on the page
+#   S10  every timed row and step falls inside its slide's duration, and the
+#        steps run in order
+#   S11  the landing JSON-LD parses and holds no FAQPage; docs.html's FAQPage
+#        mirrors its visible #faq questions
+#   S12  docs.html carries the moved How-it-works and FAQ sections, and no
+#        page links an anchor the landing page no longer has
+#   B1-B6 node DOM shim driving the page's real inline script: the clock
+#        reveals rows and types commands; autoplay moves on; pause and a
+#        hidden tab stop the clock; manual navigation turns autoplay off;
+#        reduced motion shows the final frame and stays; ?slide=&t= seeks
 #
 # Usage: bash tests/test-landing-structure.sh
-# Returns: exit 0 on pass, exit 1 on failure.
+# Returns: exit 0 if all tests pass, exit 1 on any failure.
 
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LANDING="$REPO_ROOT/landing.html"
+DOCS="$REPO_ROOT/docs.html"
+CHANGELOG="$REPO_ROOT/changelog.html"
 
 PASS=0
 FAIL=0
-
 pass() { echo "  ✓ $1"; PASS=$((PASS + 1)); }
 fail() { echo "  ✗ $1"; FAIL=$((FAIL + 1)); }
 
-echo "◆ Landing Structure Tests (issues #147 #148 #149 #150)"
-echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
+echo "◆ Landing page: five-slide simulation"
+echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
 
-# T0: file exists
-if [ -f "$LANDING" ]; then
-  pass "T0: landing.html exists"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+python3 - "$LANDING" "$DOCS" "$CHANGELOG" >"$TMP/static.txt" 2>"$TMP/static.err" <<'PY' || true
+import html as H, io, json, re, sys
+
+landing_path, docs_path, changelog_path = sys.argv[1:4]
+src = io.open(landing_path, encoding='utf-8').read()
+docs = io.open(docs_path, encoding='utf-8').read()
+changelog = io.open(changelog_path, encoding='utf-8').read()
+out = []
+def emit(ok, label): out.append(('PASS' if ok else 'FAIL', label))
+def text(s): return H.unescape(re.sub(r'<[^>]+>', '', s))
+
+ORDER = ['install', 'issue-creator', 'issue-resolver', 'issue-pr-review', 'auto-pilot']
+slides = re.findall(r'<article class="slide[^"]*" id="slide-([\w-]+)" data-duration="(\d+)"[^>]*>(.*?)</article>', src, re.S)
+ids = [s[0] for s in slides]
+emit(ids == ORDER, 'S1: five slides in order %s (got %s)' % (ORDER, ids))
+by = {i: (int(d), body) for i, d, body in slides}
+
+def rows(body):
+    """Timed terminal rows: (at, until, text)."""
+    res = []
+    for m in re.finditer(r'<span class="ln[^"]*" data-at="(\d+)"(?: data-until="(\d+)")?>(.*?)</span>(?=<span class="ln|</pre>)', body, re.S):
+        res.append((int(m.group(1)), int(m.group(2)) if m.group(2) else None, text(m.group(3))))
+    return res
+
+for sid, (dur, body) in by.items():
+    probs = []
+    if not re.search(r'<div class="terminal" role="img" aria-label="[^"]{20,}"', body):
+        probs.append('terminal lacks role=img with a real aria-label')
+    if len(re.findall(r'<li data-at=', body)) < 2:
+        probs.append('fewer than two step captions')
+    for cls in ('group', 'title', 'blurb'):
+        if not re.search(r'class="%s"' % cls, body):
+            probs.append('no .%s' % cls)
+    cmd = re.search(r'<section class="box cmd"[^>]*>.*?data-copy="([^"]*)".*?<pre class="copy-src">(.*?)</pre>', body, re.S)
+    if not cmd:
+        probs.append('no command box with a copy button')
+    else:
+        lines = [text(re.sub(r'<span class="ps"[^>]*>\$ </span>', '', l)) for l in re.findall(r'<span class="line">(.*?</span>.*?)</span>', cmd.group(2))]
+        if H.unescape(cmd.group(1)) != '\n'.join(lines):
+            probs.append('command copy text %r differs from the shown %r' % (H.unescape(cmd.group(1)), lines))
+    ask = re.search(r'<section class="box ask"[^>]*>.*?data-copy="([^"]*)".*?<p class="copy-src">(.*?)</p>', body, re.S)
+    if not ask or H.unescape(ask.group(1)) != text(ask.group(2)):
+        probs.append('prompt box missing or its copy text differs from the shown prompt')
+    emit(not probs, 'S2: %s slide is complete%s' % (sid, (' — ' + '; '.join(probs)) if probs else ''))
+
+inst = by.get('install', (0, ''))[1]
+need = ['asm install https://github.com/luongnv89/idd', 'npm install -g agent-skill-manager',
+        'claude plugin marketplace add luongnv89/idd', 'claude plugin install idd@idd']
+miss = [n for n in need if n not in H.unescape(inst)]
+emit(not miss, 'S3: install slide uses the README install commands%s' % ((' — missing ' + ', '.join(miss)) if miss else ''))
+
+page_text = text(re.sub(r'<(script|style)[^>]*>.*?</\1>', '', src, flags=re.S))
+skills = ['init-idd', 'issue-creator', 'plan-to-issues', 'issue-analysis', 'issue-triage',
+          'issue-resolver', 'issue-pr-review', 'auto-pilot']
+emit(all(s in page_text for s in skills) and 'eight skills' in page_text
+     and not re.search(r'nine (terminal )?(commands|skills)', page_text, re.I),
+     'S4: names all eight skills, says "eight skills", never "nine"')
+
+cre = '\n'.join(r[2] for r in rows(by.get('issue-creator', (0, ''))[1]))
+emit(all(k in cre for k in ('Type:', 'Title:', 'Labels:', 'Criteria:')) and 'Files:' not in cre,
+     'S5: /issue-creator preview has Type/Title/Labels/Criteria and no Files row')
+
+def in_order(t, tags):
+    pos = [t.find(x) for x in tags]
+    return all(p >= 0 for p in pos) and pos == sorted(pos)
+
+res_t = '\n'.join(r[2] for r in rows(by.get('issue-resolver', (0, ''))[1]))
+emit(in_order(res_t, ['[%d/5]' % i for i in range(6)]) and '[6/' not in res_t,
+     'S6: /issue-resolver prints [0/5]…[5/5] in order')
+
+rev_rows = rows(by.get('issue-pr-review', (0, ''))[1])
+rev_t = '\n'.join(r[2] for r in rev_rows)
+emit(in_order(rev_t, ['[%d/7]' % i for i in range(1, 8)]) and not re.search(r'merged (PR|#)', rev_t, re.I)
+     and 'ready to merge' in rev_t and 'not merged' in rev_t and 'review.auto_merge' in rev_t,
+     'S7: /issue-pr-review prints [1/7]…[7/7], merges nothing, names review.auto_merge')
+
+ap_rows = rows(by.get('auto-pilot', (0, ''))[1])
+ap_t = '\n'.join(r[2] for r in ap_rows)
+def at_of(needle):
+    for at, until, t in ap_rows:
+        if needle in t:
+            return at
+    return None
+seq = [at_of('/issue-pr-review 88'), at_of('merged PR #88'), at_of('/issue-pr-review 89'), at_of('merged PR #89')]
+emit('autopilot.max_parallel: 2' in ap_t and 'lane 2' in ap_t and None not in seq and seq == sorted(seq) and len(set(seq)) == 4,
+     'S8: /auto-pilot uses two lanes under autopilot.max_parallel: 2 and reviews/merges #88 before #89 (%s)' % seq)
+
+emit('<img' not in src and 'assets/screenshots' not in src and not re.search(r'\d+\+ (issues|PRs|releases)', page_text),
+     'S9: no screenshots and no proof counts on the page')
+
+bad = []
+for sid, (dur, body) in by.items():
+    for at, until, t in rows(body):
+        if at >= dur or (until is not None and (until <= at or until > dur)):
+            bad.append('%s row at %d (until %s) vs duration %d' % (sid, at, until, dur))
+    steps = [int(a) for a in re.findall(r'<li data-at="(\d+)"', body)]
+    if steps != sorted(steps) or (steps and steps[-1] >= dur):
+        bad.append('%s steps %s out of order or past %d' % (sid, steps, dur))
+emit(not bad, 'S10: timed rows and steps fit their slide%s' % ((' — ' + '; '.join(bad[:4])) if bad else ''))
+
+lds, ok_ld = [], True
+for blk in re.findall(r'<script type="application/ld\+json">(.*?)</script>', src, re.S):
+    try:
+        lds.append(json.loads(blk))
+    except ValueError:
+        ok_ld = False
+emit(ok_ld and lds and not any(d.get('@type') == 'FAQPage' for d in lds),
+     'S11: landing JSON-LD parses and holds no FAQPage')
+faq_ld = None
+for blk in re.findall(r'<script type="application/ld\+json">(.*?)</script>', docs, re.S):
+    try:
+        d = json.loads(blk)
+    except ValueError:
+        continue
+    if d.get('@type') == 'FAQPage':
+        faq_ld = d
+faq_sec = re.search(r'<section class="doc" id="faq">(.*?)</section>', docs, re.S)
+visible = [text(q) for q in re.findall(r'<h3>(.*?)</h3>', faq_sec.group(1))] if faq_sec else []
+ld_q = [q.get('name') for q in (faq_ld or {}).get('mainEntity', [])]
+emit(bool(visible) and visible == ld_q, 'S11: docs.html FAQPage mirrors its visible #faq questions (%d)' % len(visible))
+
+dead = re.findall(r'href="\./#[\w-]+"', docs + changelog + src)
+emit('id="how"' in docs and 'href="#how"' in docs and 'href="#faq"' in docs and not dead,
+     'S12: docs.html has #how and #faq in its contents; no page links a removed landing anchor%s'
+     % ((' — ' + ', '.join(sorted(set(dead)))) if dead else ''))
+
+for status, label in out:
+    sys.stdout.write('%s\t%s\n' % (status, label))
+PY
+
+if [ ! -s "$TMP/static.txt" ]; then
+  fail "S0: the static scanner produced no output"
+  sed 's/^/      /' "$TMP/static.err" || true
 else
-  fail "T0: landing.html missing"
+  while IFS="$(printf '\t')" read -r status label; do
+    if [ "$status" = "PASS" ]; then pass "$label"; else fail "$label"; fi
+  done <"$TMP/static.txt"
+fi
+
+echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
+echo "Behavior (node DOM shim over the page's real inline script)"
+echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
+
+if ! command -v node >/dev/null 2>&1; then
+  fail "B0: node is required for the behavior section but was not found"
   echo "Result: $PASS passed, $FAIL failed"
   exit 1
 fi
 
-# ── Tag balance (overall integrity; #148 root cause was an unclosed grid) ──
-opens=$(grep -o '<div\b' "$LANDING" | wc -l | tr -d ' ')
-closes=$(grep -o '</div>' "$LANDING" | wc -l | tr -d ' ')
-if [ "$opens" = "$closes" ]; then
-  pass "T1: <div> tags balanced ($opens open / $closes close)"
-else
-  fail "T1: <div> imbalance — $opens open vs $closes close"
-fi
+cat >"$TMP/sim.cjs" <<'JS'
+'use strict';
+// Builds a minimal DOM from the page's own slide markup, runs the page's last
+// inline <script> against it, and drives requestAnimationFrame by hand.
+const fs = require('node:fs');
+const vm = require('node:vm');
+const html = fs.readFileSync(process.argv[2], 'utf8');
+const scenario = process.argv[3];
+const end = html.lastIndexOf('</script>');
+const code = html.slice(html.lastIndexOf('<script>', end) + 8, end);
+const unesc = (s) => s.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 
-# ── #147: hero terminal compact + single eyebrow ──
-if grep -q 'class="terminal compact reveal"' "$LANDING"; then
-  pass "T2 (#147): hero terminal uses compact sizing"
-else
-  fail "T2 (#147): hero terminal not marked compact"
-fi
-eyebrows=$(grep -c 'class="eyebrow' "$LANDING" || true)
-if [ "$eyebrows" -le 1 ]; then
-  pass "T3 (#147): redundant hero eyebrow pill removed ($eyebrows remaining)"
-else
-  fail "T3 (#147): expected <=1 hero eyebrow, found $eyebrows"
-fi
-
-# ── #148: model-highlight sits OUTSIDE feat-grid ──
-# .feat-grid must fully close before .model-highlight opens. Track <div> depth
-# from the feat-grid opener; if depth has returned to 0 by the time we reach
-# .model-highlight, it is a sibling (correct), not nested. Uses awk rather than
-# `grep -P` so the test is portable to BSD grep (macOS), matching the repo's
-# portability standard.
-mh_nesting=$(awk '
-  /<div class="model-highlight/ { print (depth<=0 ? "SIBLING" : "NESTED"); found=1; exit }
-  /<div class="feat-grid"/ { infg=1 }
-  infg {
-    n=gsub(/<div/,"&"); depth+=n
-    m=gsub(/<\/div>/,"&"); depth-=m
-  }
-  END { if(!found) print "NOTFOUND" }
-' "$LANDING")
-if [ "$mh_nesting" = "SIBLING" ]; then
-  pass "T4 (#148): .model-highlight is a sibling of .feat-grid (panel full-width)"
-else
-  fail "T4 (#148): .model-highlight still nested inside .feat-grid ($mh_nesting)"
-fi
-
-# ── #149: slideshow markup present ──
-if grep -q 'id="shots-track"' "$LANDING" \
-   && grep -q 'id="shots-prev"' "$LANDING" \
-   && grep -q 'id="shots-next"' "$LANDING" \
-   && grep -q 'id="shots-dots"' "$LANDING"; then
-  pass "T5 (#149): slideshow track + prev/next + dots present"
-else
-  fail "T5 (#149): slideshow controls missing"
-fi
-slides=$(grep -c 'aria-roledescription="slide"' "$LANDING" || true)
-if [ "$slides" = "5" ]; then
-  pass "T6 (#149): all 5 screenshots preserved as slides"
-else
-  fail "T6 (#149): expected 5 slides, found $slides"
-fi
-if ! grep -q 'class="shot wide' "$LANDING"; then
-  pass "T7 (#149): old static grid layout removed (no .shot.wide)"
-else
-  fail "T7 (#149): leftover static grid markup (.shot.wide)"
-fi
-
-# ── #150: single full-pack install command only ──
-if grep -q 'asm install https://github.com/luongnv89/idd' "$LANDING"; then
-  pass "T8 (#150): full-pack install command present"
-else
-  fail "T8 (#150): full-pack install command missing"
-fi
-if ! grep -q 'install-tabs' "$LANDING" \
-   && ! grep -q 'install-pane' "$LANDING" \
-   && ! grep -q '#main:skills/issue-resolver' "$LANDING" \
-   && ! grep -q './scripts/install.sh' "$LANDING"; then
-  pass "T9 (#150): tabs + partial/source/first-run install commands removed"
-else
-  fail "T9 (#150): leftover partial install commands or tab UI"
-fi
-
-# ── PAS rewrite: the pack is eight commands, never nine ──
-if ! grep -qiE 'nine (terminal )?(commands|skills)' "$LANDING" \
-   && ! grep -qiE '(^|[^0-9])9 (commands|skills)' "$LANDING" \
-   && grep -q 'Eight commands' "$LANDING"; then
-  pass "T10: \"Eight commands\" stated, no nine-command phrasing remains"
-else
-  fail "T10: stale nine-command phrasing, or \"Eight commands\" missing"
-fi
-
-# ── PAS rewrite: asm is defined where it is used ──
-if grep -q 'npm install -g agent-skill-manager' "$LANDING"; then
-  pass "T11: install block defines asm (npm install -g agent-skill-manager)"
-else
-  fail "T11: install block never explains where the asm command comes from"
-fi
-
-# ── PAS rewrite: /idd-doctor is maintainer tooling, not shipped ──
-if ! grep -q 'idd-doctor' "$LANDING"; then
-  pass "T12: /idd-doctor not mentioned on the landing page"
-else
-  fail "T12: /idd-doctor still appears (it is not shipped by either install path)"
-fi
-
-# ── PAS rewrite: the FAQPage JSON-LD mirrors the visible FAQ ──
-if python3 - "$LANDING" <<'PY'
-import io, json, re, sys
-from html import unescape
-
-src = io.open(sys.argv[1], encoding='utf-8').read()
-
-blocks = re.findall(r'<script type="application/ld\+json">(.*?)</script>', src, re.S)
-if len(blocks) != 2:
-    print('  expected 2 JSON-LD blocks, found %d' % len(blocks), file=sys.stderr)
-    sys.exit(1)
-try:
-    docs = [json.loads(b) for b in blocks]
-except ValueError as e:
-    print('  JSON-LD does not parse: %s' % e, file=sys.stderr)
-    sys.exit(1)
-faq = next((d for d in docs if d.get('@type') == 'FAQPage'), None)
-if not faq or not isinstance(faq.get('mainEntity'), list):
-    print('  no FAQPage JSON-LD with a mainEntity list', file=sys.stderr)
-    sys.exit(1)
-
-
-def norm(html):
-    html = re.sub(r'<span class="q-ico">.*?</span>', '', html, flags=re.S)
-    return ' '.join(unescape(re.sub(r'<[^>]+>', '', html)).split())
-
-
-items = re.findall(r'<details>\s*<summary>(.*?)</summary>\s*<div class="a">(.*?)</div>', src, re.S)
-visible = [(norm(q), norm(a)) for q, a in items]
-ld = faq['mainEntity']
-problems = []
-if len(visible) != len(ld):
-    problems.append('visible FAQ has %d items, JSON-LD has %d' % (len(visible), len(ld)))
-if not (5 <= len(visible) <= 7):
-    problems.append('visible FAQ count %d outside 5..7' % len(visible))
-for i, ((vq, va), q) in enumerate(zip(visible, ld)):
-    if q.get('name') != vq:
-        problems.append('Q%d differs: page %r vs JSON-LD %r' % (i + 1, vq, q.get('name')))
-    if q.get('acceptedAnswer', {}).get('text') != va:
-        problems.append('A%d differs: page %r vs JSON-LD %r' % (i + 1, va, q.get('acceptedAnswer', {}).get('text')))
-if problems:
-    for p in problems:
-        print('  ' + p, file=sys.stderr)
-    sys.exit(1)
-sys.exit(0)
-PY
-then
-  pass "T13: both JSON-LD blocks parse; FAQPage mirrors the visible FAQ"
-else
-  fail "T13: JSON-LD malformed or FAQPage does not mirror the visible FAQ"
-fi
-
-# ── v2: the hero terminal is an animated, pausable loop ──
-if python3 - "$LANDING" <<'PY'
-import io, re, sys
-
-src = io.open(sys.argv[1], encoding='utf-8').read()
-problems = []
-
-m = re.search(r'<div class="terminal compact reveal" id="hero-term">', src)
-if not m:
-    problems.append('id="hero-term" is not on the "terminal compact reveal" element')
-
-pm = re.search(r'<button[^>]*id="hero-term-pause"[^>]*>', src)
-if not pm or 'aria-label=' not in pm.group(0):
-    problems.append('#hero-term-pause button missing or has no aria-label')
-
-if m:
-    seg = src[m.start():src.find('</section>', m.start())]
-    for needle in ('/issue-creator', '/issue-triage', '/issue-resolver 42',
-                   '/issue-pr-review 87 --auto', 'issue #42 closed'):
-        if needle not in seg:
-            problems.append('static transcript missing %r' % needle)
-
-final = src[src.rfind('<script>'):]
-if 'prefers-reduced-motion' not in final:
-    problems.append('final script never checks prefers-reduced-motion')
-
-for p in problems:
-    print('  ' + p, file=sys.stderr)
-sys.exit(1 if problems else 0)
-PY
-then
-  pass "T14: hero terminal has id, pause control, static transcript, reduced-motion guard"
-else
-  fail "T14: hero terminal animation requirements unmet"
-fi
-
-if ! command -v node >/dev/null 2>&1; then
-  fail "T14 behavior: node is required to exercise the hero loop"
-elif node - "$LANDING" <<'JS'
-const assert = require('assert');
-const fs = require('fs');
-const vm = require('vm');
-const src = fs.readFileSync(process.argv[2], 'utf8');
-const hero = src.match(/\(function \(\) \{\s*var term = document\.getElementById\('hero-term'\);[\s\S]*?\}\(\)\);/);
-assert(hero, 'hero animation script missing');
-
-class Element {
-  constructor() {
-    this.children = [];
-    this.parentNode = null;
-    this.style = {};
-    this.attrs = {};
-    this.listeners = {};
-    this.classes = new Set();
+class Node_ {}
+class El extends Node_ {
+  constructor(tag, cls) {
+    super();
+    this.tagName = tag.toUpperCase(); this.cls = new Set((cls || '').split(/\s+/).filter(Boolean));
+    this.dataset = {}; this.attrs = {}; this.children = []; this.hidden = false; this.textContent = '';
+    this.listeners = {}; this.style = {}; this.scrollTop = 0; this.scrollHeight = 100; this.tabIndex = -1; this.q = {};
+    const self = this;
     this.classList = {
-      add: c => this.classes.add(c),
-      remove: c => this.classes.delete(c),
-      toggle: (c, on) => on ? this.classes.add(c) : this.classes.delete(c)
+      add(c) { self.cls.add(c); }, remove(c) { self.cls.delete(c); }, contains(c) { return self.cls.has(c); },
+      toggle(c, f) { const on = f === undefined ? !self.cls.has(c) : f; if (on) self.cls.add(c); else self.cls.delete(c); return on; },
     };
-    this.clears = 0;
-    this.text = '';
-    this.clientWidth = 600;
-    this.offsetHeight = 600;
   }
-  appendChild(el) { el.parentNode = this; this.children.push(el); }
-  removeChild(el) {
-    this.children.splice(this.children.indexOf(el), 1);
-    el.parentNode = null;
-  }
-  set textContent(text) {
-    this.children.forEach(el => { el.parentNode = null; });
-    this.children = [];
-    this.text = text;
-    if (text === '') { this.clears++; }
-  }
-  get textContent() { return this.text + this.children.map(el => el.textContent).join(''); }
-  setAttribute(k, v) { this.attrs[k] = v; }
-  getAttribute(k) { return this.attrs[k]; }
-  addEventListener(k, fn) { this.listeners[k] = fn; }
+  setAttribute(k, v) { this.attrs[k] = String(v); } getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+  removeAttribute(k) { delete this.attrs[k]; }
+  addEventListener(t, fn) { (this.listeners[t] = this.listeners[t] || []).push(fn); }
+  fire(t, ev) { (this.listeners[t] || []).forEach((fn) => fn(Object.assign({ target: this }, ev || {}))); }
+  appendChild(c) { this.children.push(c); c.parent = this; return c; }
+  querySelector(s) { const r = this.q[s]; return Array.isArray(r) ? (r[0] || null) : (r || null); }
+  querySelectorAll(s) { const r = this.q[s]; return Array.isArray(r) ? r : (r ? [r] : []); }
+  contains(n) { while (n) { if (n === this) return true; n = n.parent; } return false; }
+  closest() { return null; } matches() { return false; } focus() { doc.activeElement = this; }
 }
 
-const body = new Element();
-const term = new Element();
-const button = new Element();
-term.appendChild(body);
-term.querySelector = () => body;
-term.querySelectorAll = () => [];
-const document = {
-  hidden: false,
-  listeners: {},
-  getElementById: id => id === 'hero-term' ? term : button,
-  createElement: () => new Element(),
-  addEventListener(k, fn) { this.listeners[k] = fn; }
+const slides = [];
+const artRe = /<article class="slide[^"]*" id="slide-([\w-]+)" data-duration="(\d+)" data-label="([^"]*)"[^>]*>([\s\S]*?)<\/article>/g;
+let m;
+while ((m = artRe.exec(html))) {
+  const node = new El('article', 'slide'); node.dataset.duration = m[2]; node.dataset.label = m[3]; node.id = m[1];
+  const body = new El('pre', 'term-body');
+  const lines = [];
+  const lnRe = /<span class="ln([^"]*)" data-at="(\d+)"(?: data-until="(\d+)")?>([\s\S]*?)<\/span>(?=<span class="ln|<\/pre>)/g;
+  let l;
+  while ((l = lnRe.exec(m[4]))) {
+    const ln = new El('span', 'ln' + l[1]); ln.dataset.at = l[2]; if (l[3]) ln.dataset.until = l[3];
+    const t = /<span class="typed" data-type="([\d:]+)">([\s\S]*?)<\/span>/.exec(l[4]);
+    if (t) { const ty = new El('span', 'typed'); ty.dataset.type = t[1]; ty.textContent = unesc(t[2]); ln.q['.typed[data-type]'] = ty; ln.full = ty.textContent; }
+    ln.parent = body; lines.push(ln);
+  }
+  const steps = [];
+  const stRe = /<li data-at="(\d+)" data-until="(\d*)">/g;
+  let s;
+  while ((s = stRe.exec(m[4]))) { const li = new El('li'); li.dataset.at = s[1]; li.dataset.until = s[2]; steps.push(li); }
+  const title = new El('h2', 'title'); title.textContent = unesc(/<h2 class="title">([\s\S]*?)<\/h2>/.exec(m[4])[1]);
+  node.q = { '.term-body': body, '.ln': lines, '.steps li': steps, '.title': title };
+  slides.push({ node, lines, steps, duration: Number(m[2]) });
+}
+if (slides.length !== 5) { console.error('harness: expected 5 slides, parsed ' + slides.length); process.exit(2); }
+
+const stage = new El('main', 'stage'); stage.q['.slide'] = slides.map((s) => s.node);
+slides.forEach((s) => { s.node.parent = stage; });
+const ids = {}; ['dots', 'progress', 'autoplay', 'announce', 'current', 'total', 'prev', 'next'].forEach((id) => { ids[id] = new El('div'); });
+ids.stage = stage; ids.credits = new El('details'); ids.credits.open = false;
+const doc = {
+  hidden: false, activeElement: null, body: new El('body'), listeners: {},
+  getElementById: (id) => ids[id] || null,
+  querySelectorAll: () => [],
+  createElement: (t) => new El(t),
+  addEventListener(t, fn) { (this.listeners[t] = this.listeners[t] || []).push(fn); },
+  fire(t, ev) { (this.listeners[t] || []).forEach((fn) => fn(ev || {})); },
 };
-let now = 0;
-let nextId = 0;
-const timers = new Map();
-let intersection;
-const sandbox = {
-  document,
-  IntersectionObserver: function (callback) { intersection = callback; this.observe = () => {}; },
-  matchMedia: () => ({ matches: false }),
-  getComputedStyle: () => ({ lineHeight: '20px', paddingTop: '0px', paddingBottom: '0px' }),
-  setTimeout(fn, delay) { const id = ++nextId; timers.set(id, { fn, at: now + delay }); return id; },
-  clearTimeout(id) { timers.delete(id); }
+let reduce = scenario === 'reduced';
+const mq = { get matches() { return reduce; }, addEventListener() {} };
+let rafCb = null;
+const search = scenario === 'seek' ? '?slide=4&t=9000' : '';
+const ctx = {
+  document: doc, window: { matchMedia: () => mq, getSelection: () => null },
+  requestAnimationFrame: (cb) => { rafCb = cb; }, performance: { now: () => 0 },
+  location: { search }, URLSearchParams, Element: El, Node: Node_, console, setTimeout, clearTimeout, navigator: {},
 };
-vm.runInNewContext(hero[0], sandbox);
+vm.createContext(ctx);
+vm.runInContext(code, ctx, { filename: 'landing-inline.js' });
 
-function advance(ms) {
-  const end = now + ms;
-  for (let n = 0; n < 10000; n++) {
-    const next = [...timers].sort((a, b) => a[1].at - b[1].at)[0];
-    if (!next || next[1].at > end) { now = end; return; }
-    now = next[1].at;
-    timers.delete(next[0]);
-    next[1].fn();
+let now = 1000;
+function run(ms) { const stop = now + ms; while (now < stop) { now += 50; const cb = rafCb; rafCb = null; cb(now); } }
+const cur = () => slides.findIndex((s) => s.node.cls.has('is-current'));
+const die = (msg) => { console.error(scenario + ': ' + msg); process.exit(1); };
+function frameAt(i, t) {
+  // Every row shows exactly when at <= t < until; a typed command shows its
+  // first floor((t - typeAt) / speed) characters.
+  for (const ln of slides[i].lines) {
+    const at = Number(ln.dataset.at); const until = ln.dataset.until ? Number(ln.dataset.until) : Infinity;
+    const want = !(t >= at && t < until);
+    if (ln.hidden !== want) return 'row at ' + at + ' hidden=' + ln.hidden + ' at t=' + t;
+    const ty = ln.q['.typed[data-type]'];
+    if (ty) {
+      const [ta, sp] = ty.dataset.type.split(':').map(Number);
+      const n = Math.max(0, Math.min(ln.full.length, Math.floor((t - ta) / sp)));
+      if (ty.textContent !== ln.full.slice(0, n)) return 'typed text at t=' + t + ' is ' + JSON.stringify(ty.textContent);
+    }
   }
-  assert.fail('hero timers did not settle');
-}
-function until(check, label) {
-  for (let n = 0; n < 1000 && !check(); n++) { advance(100); }
-  assert(check(), label);
-}
-function visible() {
-  assert(body.children.some(el => el.className === 'ln' && el.parentNode === body && el.textContent.trim()),
-    'hero has no attached non-empty line');
-  assert(!body.classes.has('fading'), 'hero text is still fading out');
+  return null;
 }
 
-for (let loop = 1; loop <= 3; loop++) {
-  until(() => body.textContent.includes('/issue-creator'), `loop ${loop} never renders its command`);
-  visible();
-  intersection([{ isIntersecting: false }]);
-  const offscreenText = body.textContent;
-  document.hidden = true;
-  document.listeners.visibilitychange();
-  document.hidden = false;
-  document.listeners.visibilitychange();
-  advance(10000);
-  assert.equal(body.textContent, offscreenText, 'visible tab resumed an offscreen hero');
-  assert.equal(timers.size, 0, 'offscreen hero kept a pending timer');
-  document.hidden = true;
-  document.listeners.visibilitychange();
-  intersection([{ isIntersecting: true }]);
-  assert.equal(timers.size, 0, 'intersection resumed a hidden-tab hero');
-  document.hidden = false;
-  document.listeners.visibilitychange();
-  assert.equal(timers.size, 1, 'visible intersecting hero did not resume');
-  button.listeners.click();
-  assert.equal(button.attrs['aria-label'], 'Play animation');
-  const pausedText = body.textContent;
-  intersection([{ isIntersecting: false }]);
-  document.hidden = true;
-  document.listeners.visibilitychange();
-  intersection([{ isIntersecting: true }]);
-  document.hidden = false;
-  document.listeners.visibilitychange();
-  advance(10000);
-  assert.equal(body.textContent, pausedText, 'paused hero text changed');
-  assert.equal(timers.size, 0, 'paused hero kept a pending timer');
-  button.listeners.click();
-  assert.equal(button.attrs['aria-label'], 'Pause animation');
-  until(() => body.textContent.includes('issue #42 closed'), `loop ${loop} never completes after resume`);
-  visible();
-  if (loop < 3) {
-    const clears = body.clears;
-    until(() => body.clears > clears, `loop ${loop} never restarts`);
-  }
+if (scenario === 'clock') {
+  if (cur() !== 0) die('slide 1 is not current at start');
+  rafCb(now);              // the first frame only binds the clock
+  run(1500);
+  const e = frameAt(0, 1500); if (e) die(e);
+  run(2500);
+  const e2 = frameAt(0, 4000); if (e2) die(e2);
+  run(slides[0].duration);
+  if (cur() !== 1) die('autoplay did not move to slide 2 (current ' + cur() + ')');
+} else if (scenario === 'pause') {
+  rafCb(now); run(2000);
+  ids.autoplay.fire('click');
+  if (ids.autoplay.getAttribute('aria-pressed') !== 'false') die('pause did not clear aria-pressed');
+  run(slides[0].duration * 2);
+  if (cur() !== 0) die('a paused show moved on');
+  const e = frameAt(0, 2000); if (e) die('paused frame changed: ' + e);
+} else if (scenario === 'hidden') {
+  rafCb(now); run(2000);
+  doc.hidden = true; doc.fire('visibilitychange');
+  run(slides[0].duration * 2);
+  if (cur() !== 0) die('a hidden tab moved on');
+  const e = frameAt(0, 2000); if (e) die('hidden-tab frame changed: ' + e);
+} else if (scenario === 'manual') {
+  rafCb(now); run(500);
+  ids.next.fire('click');
+  if (cur() !== 1) die('next did not go to slide 2');
+  if (!/Slide 2 of 5/.test(ids.announce.textContent)) die('manual navigation was not announced');
+  run(slides[1].duration + 3000);
+  if (cur() !== 1) die('autoplay stayed on after manual navigation');
+  const e = frameAt(1, slides[1].duration); if (e) die('slide 2 did not play to its end: ' + e);
+} else if (scenario === 'reduced') {
+  const e = frameAt(0, slides[0].duration); if (e) die('reduced motion did not open on the final frame: ' + e);
+  rafCb(now); run(slides[0].duration * 2);
+  if (cur() !== 0) die('reduced motion moved on by itself');
+} else if (scenario === 'seek') {
+  if (cur() !== 3) die('?slide=4 did not open slide 4');
+  const e = frameAt(3, 9000); if (e) die(e);
+  rafCb(now); run(5000);
+  const e2 = frameAt(3, 9000); if (e2) die('a seeked frame kept playing: ' + e2);
 }
+process.stdout.write('ok\n');
 JS
-then
-  pass "T14 behavior: three attached hero loops, user pause, combined visibility/intersection gating"
-else
-  fail "T14 behavior: hero loop or pause/resume regression (see above)"
-fi
 
-# ── v2: the autonomous band lives inside the hero section ──
-hero_seg=$(sed -n '/<section class="hero"/,/id="problem"/p' "$LANDING")
-if printf '%s' "$hero_seg" | grep -q '/plan-to-issues' \
-   && printf '%s' "$hero_seg" | grep -q '/auto-pilot' \
-   && printf '%s' "$hero_seg" | grep -q -- '--resume'; then
-  pass "T15: autonomous band in hero (/plan-to-issues → /auto-pilot, --resume)"
-else
-  fail "T15: hero section lacks the autonomous band content"
-fi
+for scenario in clock pause hidden manual reduced seek; do
+  case "$scenario" in
+    clock)   label="B1: the clock reveals rows and types commands on time; autoplay moves to the next slide" ;;
+    pause)   label="B2: pause freezes the frame and the show" ;;
+    hidden)  label="B3: a hidden tab stops the clock" ;;
+    manual)  label="B4: next plays the new slide once and turns autoplay off, with an announcement" ;;
+    reduced) label="B5: reduced motion opens on the final frame and never moves on by itself" ;;
+    seek)    label="B6: ?slide=4&t=9000 opens slide 4 paused at 9000 ms" ;;
+  esac
+  if node "$TMP/sim.cjs" "$LANDING" "$scenario" >"$TMP/b-$scenario.txt" 2>&1; then
+    pass "$label"
+  else
+    fail "$label"
+    sed 's/^/      /' "$TMP/b-$scenario.txt"
+  fi
+done
 
-# ── v2: the idd-lint get-block is copyable ──
-if grep -q 'data-copy="curl -O https://raw.githubusercontent.com/luongnv89/idd/main/scripts/idd-lint.py' "$LANDING"; then
-  pass "T16: idd-lint curl command is on a .copy-btn"
-else
-  fail "T16: no copy button carries the idd-lint curl -O command"
-fi
-
-# ── v2: agent-neutral messaging ──
-if ! grep -q 'Claude Code · Codex CLI · Gemini CLI' "$LANDING" \
-   && grep -q 'Works with any coding agent' "$LANDING"; then
-  pass "T17: agent-neutral copy (no fixed agent list; \"any coding agent\" stated)"
-else
-  fail "T17: fixed agent list remains or \"Works with any coding agent\" missing"
-fi
-
-# ── v2: the What-is-IDD rewrite names both readings ──
-meth_seg=$(sed -n '/<section id="methodology">/,/<\/section>/p' "$LANDING")
-if printf '%s' "$meth_seg" | grep -q 'Issue-Driven Development' \
-   && printf '%s' "$meth_seg" | grep -q 'Intention-Driven Development'; then
-  pass "T18: methodology explains Issue- and Intention-Driven Development"
-else
-  fail "T18: methodology section lacks the dual Issue/Intention framing"
-fi
-
-echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
+echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
 echo "Result: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

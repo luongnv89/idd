@@ -209,7 +209,7 @@ for path in sys.argv[1:]:
 
         selection = rule_body(css, 'html[data-theme="light"] ::selection') or ''
         selection_props = dict(re.findall(r'([\w-]+)\s*:\s*([^;]+);', selection))
-        for surface in ('.terminal', '.install-box', '.shot', '.shots-nav'):
+        for surface in ('.terminal', '.cmd'):
             surface_rule = re.search(r'html\[data-theme="light"\]\s*' + re.escape(surface)
                                      + r'\s*(?:,[^{}]*)?\{([^}]*)\}', css)
             if not surface_rule:

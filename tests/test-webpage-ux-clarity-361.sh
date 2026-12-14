@@ -5,7 +5,7 @@
 # Asserts:
 #   F-UX-005 — docs.html has an Install section that defines/links asm and
 #              offers a manual-copy alternative
-#   F-UX-004 — the primary "Read the full docs" button targets docs.html
+#   F-UX-004 — the landing nav's Docs link targets docs.html
 #   F-UX-010 — IDD, CursorBench, and SKILL.md are defined at first use;
 #              a single product brand (IDD Stack) is used on these pages
 #   T8       — the single product brand is IDD Stack (issue #512, superseding
@@ -77,17 +77,18 @@ else
   fail "T3: docs.html has no manual-copy install alternative"
 fi
 
-# ── F-UX-004: primary docs CTA targets local docs.html, not GitHub root ──
+# ── F-UX-004: the landing nav's Docs link targets local docs.html, not GitHub root ──
 cta_href="$(python3 -c '
 import re, sys
 html = open(sys.argv[1], encoding="utf-8").read()
-m = re.search(r"<a class=\"btn btn-primary\" href=\"([^\"]+)\">▶ Read the full docs</a>", html)
+nav = re.search(r"<nav class=\"nav-links\"[^>]*>(.*?)</nav>", html, re.S)
+m = re.search(r"<a href=\"([^\"]+)\">Docs</a>", nav.group(1)) if nav else None
 print(m.group(1) if m else "")
 ' "$LANDING")"
 if [ "$cta_href" = "docs.html" ]; then
-  pass "T4: primary Read the full docs button href is docs.html"
+  pass "T4: the landing nav's Docs link targets docs.html"
 else
-  fail "T4: primary docs button href is '${cta_href:-missing}', expected docs.html"
+  fail "T4: the landing nav's Docs link is '${cta_href:-missing}', expected docs.html"
 fi
 
 # ── F-UX-010: first-use definitions ──
@@ -109,8 +110,9 @@ if not idd or "Issue-Driven Development" not in idd:
     print("IDD first use on landing is not defined as Issue-Driven Development")
     ok = False
 
+# The landing page may drop CursorBench; where it appears, it is defined.
 cb = first_window(landing, "CursorBench")
-if not cb or "coding-agent benchmark" not in cb:
+if cb is not None and "coding-agent benchmark" not in cb:
     print("CursorBench first use is not defined as a coding-agent benchmark")
     ok = False
 
