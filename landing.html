@@ -343,7 +343,7 @@
     }
     .nav-menu-panel a:hover, .nav-menu-panel a:focus-visible { color: var(--green); background: rgba(0,255,65,0.07); }
     .nav-menu-panel a.active { color: var(--green); }
-    @media (max-width: 760px) {
+    @media (max-width: 800px) {
       /* Child combinator, not descendant: `.nav-links a:not(.nav-cta)` is
          (0,2,1) and also matched the disclosure panel's own links, which
          are (0,1,1) — the menu opened onto an empty box. */
@@ -388,7 +388,7 @@
     }
 
     /* ───────────────────────── HERO ───────────────────────── */
-    .hero { padding: 92px 0 64px; position: relative; }
+    .hero { padding: 54px 0 64px; position: relative; }
     .eyebrow {
       display: inline-flex; align-items: center; gap: 9px;
       font-family: var(--mono); font-size: 13px; font-weight: 600;
@@ -400,30 +400,49 @@
     @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.35} }
 
     h1.hero-title {
-      font-size: clamp(2.6rem, 6vw, 4rem);
+      font-size: clamp(2.6rem, 6vw, 3.25rem);
       line-height: 1.04; font-weight: 800; letter-spacing: -0.035em;
-      margin: 0 0 22px; max-width: 16ch; text-wrap: balance;
+      margin: 0; max-width: 16ch; text-wrap: balance;
     }
     h1.hero-title .accent {
       color: var(--green);
       text-shadow: 0 0 38px rgba(0,255,65,0.35);
     }
     .hero-sub {
-      font-size: clamp(1.05rem, 2vw, 1.32rem); color: var(--fg-muted);
-      max-width: 60ch; margin: 0 0 38px; line-height: 1.55; font-weight: 400;
+      font-size: clamp(1.05rem, 1.5vw, 1.15rem); color: var(--fg-muted);
+      max-width: 60ch; margin: 0 0 24px; line-height: 1.55; font-weight: 400;
     }
     .hero-sub strong { color: var(--fg); font-weight: 600; }
     .hero-cta { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
+    .hero-copy .hero-cta { gap: 12px; }
+    .hero-copy .btn { font-size: 14px; padding: 12px 16px; }
     .hero-trust {
-      margin-top: 30px; display: flex; flex-wrap: wrap; gap: 22px 28px;
+      margin-top: 20px; display: flex; flex-wrap: wrap; gap: 10px 20px;
       font-family: var(--mono); font-size: 13.5px; color: var(--fg-dim);
     }
     .hero-trust span { display: inline-flex; align-items: center; gap: 7px; }
     .hero-trust [hidden] { display: none; }
     .hero-trust .ok { color: var(--green); }
 
-    .hero-grid { display: grid; grid-template-columns: 1.05fr 1fr; gap: 56px; align-items: center; }
-    @media (max-width: 940px) { .hero-grid { grid-template-columns: 1fr; gap: 44px; } }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(340px, 1fr);
+      grid-template-areas: "demo heading" "demo copy";
+      gap: 22px 56px;
+      align-items: start;
+    }
+    .hero-heading { grid-area: heading; align-self: end; min-width: 0; }
+    .hero-copy { grid-area: copy; align-self: start; min-width: 0; }
+    .hero-grid > .terminal { grid-area: demo; min-width: 0; align-self: center; }
+    @media (max-width: 940px) {
+      .hero { padding-top: 42px; }
+      .hero-grid {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: "heading" "demo" "copy";
+        gap: 32px;
+      }
+      .hero-heading, .hero-copy { align-self: stretch; }
+    }
 
     /* ── Autonomous band (deck §2c) ── */
     .auto-band {
@@ -459,7 +478,7 @@
     }
     .term-bar {
       display: flex; align-items: center; gap: 8px;
-      padding: 12px 16px; background: #131618; border-bottom: 1px solid var(--line);
+      padding: 6px 16px; background: #131618; border-bottom: 1px solid var(--line);
     }
     .term-bar .dots { display: flex; gap: 7px; }
     .term-bar .dots i { width: 12px; height: 12px; border-radius: 50%; display: block; }
@@ -467,27 +486,70 @@
     .term-bar .dots i:nth-child(2){ background:#ffbd2e; }
     .term-bar .dots i:nth-child(3){ background:#27c93f; }
     .term-bar .title { margin-left: 10px; font-size: 12.5px; color: var(--fg-dim); }
-    .term-body { padding: 20px 22px; font-size: 13.5px; line-height: 1.85; overflow-y: auto; transition: opacity .45s ease; }
+    .term-body { padding: 20px 22px; font-size: 13.5px; line-height: 1.85; overflow-y: auto; transition: opacity .45s ease, height .32s var(--ease-out); }
     .term-body.fading { opacity: 0; }
     .term-body .ln { white-space: pre-wrap; }
-    /* Stage rail + pause control for the animated hero loop (deck §2b). */
+    .term-title-wrap { display: flex; align-items: baseline; gap: 8px; margin-left: 10px; min-width: 0; }
+    .term-bar .title { margin-left: 0; }
+    .term-count { font-size: 11.5px; color: var(--fg-muted); letter-spacing: 0.08em; }
+    .term-controls { display: flex; align-items: center; margin-left: auto; }
+    /* Stage rail + playback controls for the animated hero simulation. */
     .term-rail {
-      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-      padding: 7px 16px; background: #101315; border-bottom: 1px solid var(--line);
+      position: relative;
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      padding: 0; background: #101315; border-top: 1px solid var(--line);
       font-size: 11.5px; color: var(--fg-dim); letter-spacing: 0.04em;
     }
-    .term-rail .stage { transition: color .2s; }
-    .term-rail .stage.active { color: var(--green); font-weight: 600; }
-    .term-rail .rail-sep { opacity: .45; }
-    .term-pause {
+    .stage-btn {
+      position: relative;
+      min-width: 44px; min-height: 44px; padding: 0 8px;
+      border: 0; border-radius: 0; background: transparent;
+      color: var(--fg-dim); font-family: var(--mono); font-size: 13px;
+      letter-spacing: 0.04em; cursor: pointer; transition: color .2s, background .2s;
+    }
+    .stage-btn::after {
+      content: ""; position: absolute; left: 12px; right: 12px; bottom: 0;
+      height: 2px; background: var(--green); transform: scaleX(0);
+      transform-origin: left; transition: transform .25s var(--ease-out);
+    }
+    .stage-btn:hover, .stage-btn:focus-visible { color: var(--fg); background: rgba(0,255,65,0.05); }
+    .stage-btn.active { color: var(--green); font-weight: 600; }
+    .stage-btn.active::after { transform: scaleX(1); }
+    .rail-progress {
+      position: absolute; left: 0; top: 0; height: 2px; width: 100%;
+      background: rgba(255,255,255,0.06); pointer-events: none;
+    }
+    .rail-progress span { display: block; height: 100%; width: 12.5%; background: var(--green); transition: width .35s var(--ease-out); }
+    .term-nav, .term-pause {
       display: inline-flex; align-items: center; justify-content: center;
       min-width: 44px; min-height: 44px; padding: 0;
-      margin: -8px -8px -8px auto;
       background: transparent; border: 0; border-radius: 8px;
       color: var(--fg-dim); font-family: var(--mono); font-size: 12px; cursor: pointer;
     }
-    .term-pause:hover { color: var(--green); }
-    .term-pause[hidden] { display: none; }
+    .term-nav { font-size: 15px; }
+    .term-nav:hover, .term-pause:hover { color: var(--green); }
+    .term-nav[hidden], .term-pause[hidden] { display: none; }
+    .term-body .scene { padding: 0; }
+    html:not(.js) #hero-term .term-rail,
+    html:not(.js) #hero-term .term-count,
+    html:not(.js) #hero-term [data-transient] { display: none; }
+    .term-body .scene[hidden], .term-body [data-beat][hidden] { display: none; }
+    .term-body .scene + .scene { margin-top: 16px; padding-top: 16px; border-top: 1px dashed var(--line); }
+    .js .term-body .scene + .scene { margin-top: 0; padding-top: 0; border-top: 0; }
+    .lane-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 2px 0; }
+    .lane {
+      min-width: 0; border: 1px solid var(--line-soft); border-radius: 8px;
+      padding: 7px 9px; background: rgba(255,255,255,0.02);
+    }
+    .lane .ln { white-space: pre-wrap; }
+    .lane-title { color: var(--cyan); font-weight: 600; }
+    @media (max-width: 520px) {
+      .term-bar { flex-wrap: nowrap; gap: 6px; padding-left: 8px; padding-right: 8px; }
+      .term-bar .dots { display: none; }
+      .term-title-wrap { flex: 1 1 auto; gap: 4px; margin-left: 0; }
+      .term-bar .title { font-size: 11.5px; }
+      .term-count { font-size: 10.5px; white-space: nowrap; }
+    }
     .c-prompt { color: var(--green); }
     .c-dim { color: var(--fg-dim); }
     .c-rail { color: var(--fg-dim); }
@@ -497,6 +559,8 @@
     .c-yellow { color: var(--yellow); }
     .c-head { color: var(--fg); font-weight: 700; }
     .c-step { color: var(--fg-muted); }
+    .step-no { display: inline-block; min-width: 5ch; }
+    .term-body .ln.sub { padding-left: 5.2ch; }
     .cursor { display:inline-block; width:9px; height:16px; background:var(--green); vertical-align:-2px; animation: blink 1.1s steps(1) infinite; }
     @keyframes blink { 50% { opacity: 0; } }
 
@@ -586,7 +650,16 @@
     /* The lint get-block reuses the install-box component, panel-width and
        left-aligned instead of the centered 820px box. */
     .install-box.lint-box { margin: 18px 0 0; max-width: none; }
-    .terminal.compact .term-body { padding: 16px 18px 8px; font-size: 12.5px; line-height: 1.75; }
+    .terminal.compact .term-body { padding: 22px; font-size: clamp(13px, 1.1vw, 15px); line-height: 1.6; }
+
+    @media (max-width: 640px) {
+      .lane-grid { grid-template-columns: 1fr; gap: 6px; }
+      .lane { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; padding: 5px 7px; }
+      .lane .lane-title { grid-column: 1 / -1; }
+      .lane .ln.lane-result { grid-column: 2; }
+      .terminal.compact .term-body { padding: 12px 10px 6px; font-size: 12px; line-height: 1.55; }
+      .stage-btn { font-size: 10.5px; padding: 0 4px; }
+    }
 
     /* ── How it works ── */
     .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin-top: 52px; }
@@ -956,12 +1029,152 @@
   <!-- ───────────────────────── HERO ───────────────────────── -->
   <section class="hero" id="top">
     <div class="wrap hero-grid">
-      <div>
+      <div class="hero-heading">
         <span class="eyebrow">Issue-Driven Development (IDD) · Spec v1.4 · MIT</span>
         <h1 class="hero-title">GitHub issues in. <br/><span class="accent">Tested PRs out.</span></h1>
-        <p class="hero-sub">
-          IDD Stack turns vague issues into work orders with acceptance criteria, then has your AI agent research, build, test, and review each one. Every commit links back to the issue that asked for it.
-        </p>
+      </div>
+
+      <!-- Animated terminal simulation -->
+      <div class="terminal compact reveal" id="hero-term">
+        <div class="term-bar">
+          <div class="dots"><i></i><i></i><i></i></div>
+          <div class="term-title-wrap">
+            <span class="title">Simulation</span>
+            <span class="term-count" id="hero-term-counter">01 / 08</span>
+          </div>
+          <div class="term-controls">
+            <button type="button" id="hero-term-prev" class="term-nav" aria-label="Previous simulation stage" hidden>←</button>
+            <button type="button" id="hero-term-pause" class="term-pause" aria-label="Pause animation" hidden>❚❚</button>
+            <button type="button" id="hero-term-next" class="term-nav" aria-label="Next simulation stage" hidden>→</button>
+          </div>
+        </div>
+        <p class="sr-only">Animated terminal simulation: /init-idd creates the configuration. The user enables automatic merging and two parallel resolvers. /plan-to-issues delegates a three-task batch to /issue-creator, /issue-triage orders the work, /issue-analysis investigates issue #42, /issue-resolver opens PR #87, /issue-pr-review merges it, and /auto-pilot resolves #43 and #44 in parallel before reviewing and merging PRs #88 and #89 in order.</p>
+        <div class="term-body">
+          <section class="scene" data-scene="init" aria-label="Set up IDD configuration">
+            <div class="ln"><span class="c-prompt">❯</span> /init-idd</div>
+            <div class="ln" data-beat="1"><span class="c-step step-no">[1/4]</span> Scan · TypeScript · Vitest</div>
+            <div class="ln" data-beat="2"><span class="c-step step-no">[2/4]</span> Defaults · enable automatic tests</div>
+            <div class="ln" data-beat="3"><span class="c-step step-no">[3/4]</span> Write <span class="c-cyan">.idd.yml</span> · ignore <span class="c-cyan">.idd/cache/</span></div>
+            <div class="ln" data-beat="4"><span class="c-step step-no">[4/4]</span> Report · configuration ready</div>
+            <div class="ln" data-beat="5"><span class="c-yellow">◆</span> User edits <span class="c-cyan">.idd.yml</span> and commits setup</div>
+            <div class="ln sub" data-beat="6"><span class="c-yellow">review.auto_merge: true</span></div>
+            <div class="ln sub" data-beat="6"><span class="c-yellow">autopilot.max_parallel: 2</span></div>
+          </section>
+          <section class="scene" data-scene="plan" aria-label="Plan three tasks into an epic">
+            <div class="ln"><span class="c-prompt">❯</span> /plan-to-issues plan.md</div>
+            <div class="ln" data-beat="1"><span class="c-step step-no">[0/6]</span> Preflight · GitHub and plan ready</div>
+            <div class="ln" data-beat="2"><span class="c-step step-no">[1/6]</span> Worklist · 3 tasks with criteria and effort</div>
+            <div class="ln sub" data-beat="3">1. Login loops on mobile Safari</div>
+            <div class="ln sub" data-beat="3">2. CSV exports drop the last row</div>
+            <div class="ln sub" data-beat="3">3. Docs link returns 404</div>
+            <div class="ln" data-beat="4"><span class="c-step step-no">[2/6]</span> Labels · phase:1 and bug</div>
+            <div class="ln" data-beat="5"><span class="c-step step-no">[3/6]</span> Create tracking epic <span class="c-cyan">#41</span></div>
+            <div class="ln" data-beat="6"><span class="c-step step-no">[4/6]</span> Delegate batch to <span class="c-cyan">/issue-creator</span></div>
+          </section>
+          <section class="scene" data-scene="create" aria-label="Create three issues for the plan">
+            <div class="ln"><span class="c-prompt">❯</span> /issue-creator --parent 41</div>
+            <div class="ln" data-beat="1"><span class="c-step step-no">[1/6]</span> Detect 3 items from plan.md</div>
+            <div class="ln" data-beat="2"><span class="c-step step-no">[2/6]</span> Preview · Safari, CSV and docs fixes</div>
+            <div class="ln" data-beat="3"><span class="c-step step-no">[3/6]</span> Check duplicates · none found</div>
+            <div class="ln" data-beat="4"><span class="c-step step-no">[4/6]</span> Approved · bind to epic <span class="c-cyan">#41</span></div>
+            <div class="ln" data-beat="5"><span class="c-step step-no">[5/6]</span> File with acceptance criteria</div>
+            <div class="ln sub" data-beat="6"><span class="c-cyan">#42</span> Fix login loop · <span class="c-cyan">#43</span> Restore CSV row</div>
+            <div class="ln sub" data-beat="6"><span class="c-cyan">#44</span> Repair docs link</div>
+            <div class="ln" data-beat="7"><span class="c-step step-no">[6/6]</span> Report · <span class="c-ok">3 created, 0 skipped</span></div>
+            <div class="ln" data-beat="8"><span class="c-yellow">◆</span> Back to <span class="c-cyan">/plan-to-issues</span></div>
+            <div class="ln" data-beat="9"><span class="c-step step-no">[4/6]</span> Link children and check dependencies</div>
+            <div class="ln" data-beat="10"><span class="c-step step-no">[5/6]</span> Render epic map · <span class="c-step step-no">[6/6]</span> Verify by re-read</div>
+          </section>
+          <section class="scene" data-scene="triage" aria-label="Triage the new issue batch">
+            <div class="ln"><span class="c-prompt">❯</span> /issue-triage update</div>
+            <div class="ln" data-beat="1"><span class="c-step step-no">[1/9]</span> Fetch open issues · 3 tasks</div>
+            <div class="ln" data-beat="2"><span class="c-step step-no">[1b]</span> Check commits and merged PRs · none fixed</div>
+            <div class="ln" data-beat="3"><span class="c-step step-no">[2/9]</span> Compare files and dependencies</div>
+            <div class="ln" data-beat="4"><span class="c-step step-no">[3/9]</span> Check for cycles · none</div>
+            <div class="ln" data-beat="5"><span class="c-step step-no">[4/9]</span> Order · <span class="c-cyan">#42</span> → <span class="c-cyan">#43</span> → <span class="c-cyan">#44</span></div>
+            <div class="ln" data-beat="6"><span class="c-step step-no">[5/9]</span> Parallel candidates · <span class="c-cyan">#43</span> + <span class="c-cyan">#44</span></div>
+            <div class="ln" data-beat="7"><span class="c-step step-no">[6/9]</span> Stale issues · none</div>
+            <div class="ln" data-beat="8"><span class="c-step step-no">[7/9]</span> Suggest priorities · <span class="c-cyan">#42</span> P2</div>
+            <div class="ln" data-beat="9"><span class="c-step step-no">[8/9]</span> Report · start with <span class="c-cyan">#42</span></div>
+            <div class="ln" data-beat="10"><span class="c-step step-no">[9/9]</span> Save <span class="c-cyan">.idd/triage.json</span></div>
+          </section>
+          <section class="scene" data-scene="analysis" aria-label="Analyze issue 42 before resolution">
+            <div class="ln"><span class="c-prompt">❯</span> /issue-analysis 42</div>
+            <div class="ln" data-beat="1"><span class="c-step step-no">[1/8]</span> Fetch <span class="c-cyan">#42</span> · Safari login loop</div>
+            <div class="ln" data-beat="2"><span class="c-step step-no">[2/8]</span> Extract targets · login callback</div>
+            <div class="ln" data-beat="3"><span class="c-step step-no">[3/8]</span> Research · trace redirect handler</div>
+            <div class="ln" data-beat="4"><span class="c-step step-no">[4/8]</span> History · inspect callback changes</div>
+            <div class="ln" data-beat="5"><span class="c-step step-no">[5/8]</span> Cross-check issues and triage</div>
+            <div class="ln" data-beat="6"><span class="c-step step-no">[6/8]</span> Root cause · callback redirects twice</div>
+            <div class="ln" data-beat="7"><span class="c-step step-no">[7/8]</span> Compare 3 fixes · recommend a guard</div>
+            <div class="ln" data-beat="8"><span class="c-step step-no">[8/8]</span> Report · scope and regression risk</div>
+            <div class="ln" data-beat="9"><span class="c-ok">✓</span> Save and verify <span class="c-cyan">.idd/analysis-42.json</span></div>
+          </section>
+          <section class="scene" data-scene="resolve" aria-label="Resolve issue 42 into a pull request">
+            <div class="ln"><span class="c-prompt">❯</span> /issue-resolver 42</div>
+            <div class="ln" data-beat="1"><span class="c-step step-no">[0/5]</span> Preflight · open issue, clean branch</div>
+            <div class="ln sub" data-beat="2">Fresh analysis · reuse <span class="c-cyan">#42</span> findings</div>
+            <div class="ln" data-beat="3"><span class="c-step step-no">[1/5]</span> Research · verify callback still loops</div>
+            <div class="ln" data-beat="4"><span class="c-step step-no">[2/5]</span> Plan · approve redirect guard</div>
+            <div class="ln" data-beat="5"><span class="c-step step-no">[3/5]</span> Implement · reproduce failing test</div>
+            <div class="ln sub" data-beat="6">Guard callback · regression test passes</div>
+            <div class="ln" data-beat="7"><span class="c-step step-no">[4/5]</span> QA · review, tests and static checks pass</div>
+            <div class="ln" data-beat="8"><span class="c-step step-no">[5/5]</span> Deliver · push <span class="c-cyan">fix/42-safari-login</span></div>
+            <div class="ln" data-beat="9"><span class="c-ok">✓</span> Opened <span class="c-cyan">PR #87</span> · Closes <span class="c-cyan">#42</span></div>
+          </section>
+          <section class="scene" data-scene="review" aria-label="Review and merge pull request 87">
+            <div class="ln"><span class="c-prompt">❯</span> /issue-pr-review 87 --auto</div>
+            <div class="ln" data-beat="1"><span class="c-step step-no">[1/7]</span> Load <span class="c-cyan">PR #87</span> and linked issue <span class="c-cyan">#42</span></div>
+            <div class="ln" data-beat="2"><span class="c-step step-no">[2/7]</span> Script pre-pass · lint and format clean</div>
+            <div class="ln" data-beat="3"><span class="c-step step-no">[3/7]</span> Review · verify each acceptance criterion</div>
+            <div class="ln sub" data-beat="4">Safari reaches dashboard after sign-in</div>
+            <div class="ln" data-beat="5"><span class="c-step step-no">[4/7]</span> Tests and build pass</div>
+            <div class="ln" data-beat="6"><span class="c-step step-no">[5/7]</span> CI checks pass</div>
+            <div class="ln" data-beat="7"><span class="c-step step-no">[6/7]</span> No fixes required</div>
+            <div class="ln" data-beat="8"><span class="c-step step-no">[7/7]</span> Report · <span class="c-ok">PASS</span> · auto-merge enabled</div>
+            <div class="ln" data-beat="9"><span class="c-ok">✓</span> Merged <span class="c-cyan">PR #87</span> · issue <span class="c-cyan">#42</span> closed</div>
+          </section>
+          <section class="scene" data-scene="auto-pilot" aria-label="Auto-pilot resolves and merges two tasks in parallel">
+            <div class="ln"><span class="c-prompt">❯</span> /auto-pilot</div>
+            <div class="ln" data-beat="1"><span class="c-step step-no">[0]</span> Lock · no resume or answers</div>
+            <div class="ln" data-beat="2"><span class="c-step step-no">[1]</span> Triage · pick <span class="c-cyan">#43</span> and <span class="c-cyan">#44</span></div>
+            <div class="ln" data-beat="3"><span class="c-step step-no">[2]</span> Resolve in worktrees · 2 lanes</div>
+            <div class="lane-grid" data-beat="4">
+              <div class="lane">
+                <div class="ln lane-title" data-beat="4"><span class="c-cyan">#43</span> CSV export</div>
+                <div class="ln" data-beat="5" data-transient><span class="c-yellow">●</span> Resolving</div>
+                <div class="ln lane-result" data-beat="6"><span class="c-ok">✓</span> PR <span class="c-cyan">#88</span> opened</div>
+              </div>
+              <div class="lane">
+                <div class="ln lane-title" data-beat="4"><span class="c-cyan">#44</span> Docs link</div>
+                <div class="ln" data-beat="5" data-transient><span class="c-yellow">●</span> Resolving</div>
+                <div class="ln lane-result" data-beat="6"><span class="c-ok">✓</span> PR <span class="c-cyan">#89</span> opened</div>
+              </div>
+            </div>
+            <div class="ln" data-beat="7"><span class="c-step step-no">[3–4]</span> <span class="c-cyan">/issue-pr-review 88 --auto --no-merge</span></div>
+            <div class="ln sub" data-beat="8"><span class="c-ok">✓</span> <span class="c-ok">Review PASS</span> · criteria, tests, CI</div>
+            <div class="ln" data-beat="9"><span class="c-step step-no">[5]</span> Head/base OK · merged <span class="c-cyan">#88</span> · closed <span class="c-cyan">#43</span></div>
+            <div class="ln" data-beat="10"><span class="c-step step-no">[3–4]</span> <span class="c-cyan">/issue-pr-review 89 --auto --no-merge</span></div>
+            <div class="ln sub" data-beat="11"><span class="c-ok">✓</span> <span class="c-ok">Review PASS</span> · criteria, tests, CI</div>
+            <div class="ln" data-beat="12"><span class="c-step step-no">[5]</span> Head/base OK · merged <span class="c-cyan">#89</span> · closed <span class="c-cyan">#44</span></div>
+            <div class="ln" data-beat="13"><span class="c-ok">✓</span> Logged · cleaned · <span class="c-ok">3 of 3 tasks closed</span></div>
+          </section>
+        </div>
+        <div class="term-rail" role="group" aria-label="Simulation stages">
+          <span class="rail-progress" aria-hidden="true"><span id="hero-term-progress"></span></span>
+          <button type="button" class="stage-btn active" data-stage-button="0" aria-current="step">Init</button>
+          <button type="button" class="stage-btn" data-stage-button="1">Plan</button>
+          <button type="button" class="stage-btn" data-stage-button="2">Create</button>
+          <button type="button" class="stage-btn" data-stage-button="3">Triage</button>
+          <button type="button" class="stage-btn" data-stage-button="4">Analyze</button>
+          <button type="button" class="stage-btn" data-stage-button="5">Resolve</button>
+          <button type="button" class="stage-btn" data-stage-button="6">Review</button>
+          <button type="button" class="stage-btn" data-stage-button="7">Auto-pilot</button>
+        </div>
+      </div>
+
+      <div class="hero-copy">
+        <p class="hero-sub">A bug list leaves your coding agent guessing what counts as fixed. IDD Stack turns each item into a GitHub issue with acceptance criteria, then checks the PR against them.</p>
 
         <div class="hero-cta">
           <a class="btn btn-primary" href="./#install">▶ Install IDD Stack</a>
@@ -970,36 +1183,10 @@
         <div class="hero-trust">
           <span><span class="ok">✓</span> Latest release <a href="https://github.com/luongnv89/idd/releases/latest" id="latest-release">v0.31.0</a></span>
           <span id="github-stars" hidden><span class="ok">★</span> <span id="github-stars-count"></span> GitHub stars</span>
+          <span><span class="ok">✓</span> 8 skills</span>
           <span><span class="ok">✓</span> Zero config</span>
           <span><span class="ok">✓</span> Plain GitHub markdown, no lock-in</span>
           <span><span class="ok">✓</span> Works with any coding agent</span>
-        </div>
-      </div>
-
-      <!-- Live terminal mock -->
-      <div class="terminal compact reveal" id="hero-term">
-        <div class="term-bar">
-          <div class="dots"><i></i><i></i><i></i></div>
-          <span class="title">~/your-repo — idd</span>
-          <button type="button" id="hero-term-pause" class="term-pause" aria-label="Pause animation" hidden>❚❚</button>
-        </div>
-        <div class="term-rail" aria-hidden="true">
-          <span class="stage" data-stage="create">create</span><span class="rail-sep">·</span><span class="stage" data-stage="triage">triage</span><span class="rail-sep">·</span><span class="stage" data-stage="resolve">resolve</span><span class="rail-sep">·</span><span class="stage" data-stage="review">review</span>
-        </div>
-        <p class="sr-only">Animated terminal: /issue-creator previews and files issue #42, /issue-triage scans open issues and puts #42 next, /issue-resolver 42 runs its pipeline and opens PR #87, and /issue-pr-review 87 --auto verifies, merges PR #87, and closes #42.</p>
-        <div class="term-body" aria-hidden="true">
-<div class="ln"><span class="c-prompt">❯</span> /issue-creator "login redirect loops on mobile Safari"</div>
-<div class="ln"><span class="c-ok">✓</span> Created issue #42</div>
-<div class="ln c-dim">┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄</div>
-<div class="ln"><span class="c-prompt">❯</span> /issue-triage</div>
-<div class="ln"><span class="c-ok">✓</span> Next up: #42 · P1 · no blockers</div>
-<div class="ln c-dim">┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄</div>
-<div class="ln"><span class="c-prompt">❯</span> /issue-resolver 42</div>
-<div class="ln"><span class="c-ok">✓</span> PR #87 opened · 2 files, 41 lines, 3 tests</div>
-<div class="ln c-dim">┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄</div>
-<div class="ln"><span class="c-prompt">❯</span> /issue-pr-review 87 --auto</div>
-<div class="ln"><span class="c-ok">✓</span> Merged PR #87 · issue #42 closed</div>
-<div class="ln c-dim">┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄</div>
         </div>
       </div>
     </div>
@@ -1479,241 +1666,163 @@
       });
     }());
 
-    // Hero terminal loop (deck §2b). The markup's static transcript is the
-    // default for no-JS and prefers-reduced-motion — the animation only
-    // starts when full motion is allowed. A user pause sticks: visibility
-    // and off-screen auto-pauses never resume over it.
+    // Hero terminal simulation. The static scene markup is the no-JS
+    // transcript; with scripting, rows are only hidden or revealed in place.
+    // User navigation and pauses stick, while hidden tabs and off-screen
+    // playback never keep a timer alive.
     (function () {
       var term = document.getElementById('hero-term');
       if (!term) { return; }
       var body = term.querySelector('.term-body');
       var pauseBtn = document.getElementById('hero-term-pause');
-      if (!body || !pauseBtn) { return; }
-      if (typeof matchMedia === 'function' &&
-          matchMedia('(prefers-reduced-motion: reduce)').matches) { return; }
+      var prevBtn = document.getElementById('hero-term-prev');
+      var nextBtn = document.getElementById('hero-term-next');
+      var counter = document.getElementById('hero-term-counter');
+      var progress = document.getElementById('hero-term-progress');
+      if (!body || !pauseBtn || !prevBtn || !nextBtn) { return; }
+      var scenes = Array.prototype.slice.call(term.querySelectorAll('[data-scene]'));
+      var stageButtons = Array.prototype.slice.call(term.querySelectorAll('[data-stage-button]'));
+      if (!scenes.length) { return; }
+      var reduced = typeof matchMedia === 'function' &&
+        matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-      var TYPE_MS = 28;    // per typed character on command lines
-      var LINE_MS = 260;   // between output lines
-      var PIPE_MS = 420;   // between [n/5] pipeline lines
-      var STAGE_MS = 900;  // between stages
-      var HOLD_MS = 3500;  // hold on the final line
-      var FADE_MS = 450;   // fade out before the loop restarts
-      var MAX_LINES = 15;  // the animated body never grows past this
-      var SEP = '┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄';  // closes each stage block
+      var current = 0, beat = 0, timer;
+      var paused = false, inView = true;
+      var heights = [];
 
-      var seq = [
-        { stage: 'create', lines: [
-          { t: '❯ /issue-creator "login redirect loops on mobile Safari"', typed: true },
-          { t: '◆ Issue Preview' },
-          { t: '│   Type:      bug (high confidence)' },
-          { t: '│   Effort:    S' },
-          { t: '│   Criteria:  3 acceptance criteria' },
-          { t: '✓ Created issue #42: Fix login redirect loop on mobile Safari' },
-          { t: SEP }
-        ] },
-        { stage: 'triage', lines: [
-          { t: '❯ /issue-triage', typed: true },
-          { t: '  ● Scanning 12 open issues...' },
-          { t: '✓ Next up: #42 · P1 · no blockers' },
-          { t: SEP }
-        ] },
-        { stage: 'resolve', lines: [
-          { t: '❯ /issue-resolver 42', typed: true },
-          { t: '◆ Resolve Pipeline' },
-          { t: '│   [0/5] Preflight    ✓ issue #42 open', pipe: true },
-          { t: '│   [1/5] Research     ✓ read 6 files', pipe: true },
-          { t: '│   [2/5] Plan         ✓ guard the redirect callback', pipe: true },
-          { t: '│   [3/5] Implement    ✓ 2 files, 41 lines, 3 tests', pipe: true },
-          { t: '│   [4/5] QA           ✓ clean after 1 cycle', pipe: true },
-          { t: '│   [5/5] Deliver      ✓ PR #87 opened', pipe: true },
-          { t: SEP }
-        ] },
-        { stage: 'review', lines: [
-          { t: '❯ /issue-pr-review 87 --auto', typed: true },
-          { t: '◆ PR Review: #87 (pass 1 — clean)' },
-          { t: '│   ✓ 3/3 acceptance criteria verified' },
-          { t: '│   ✓ 128 tests passed · CI green' },
-          { t: '│   ✓ traceability: Closes #42' },
-          { t: '✓ Merged PR #87 · issue #42 closed' },
-          { t: SEP }
-        ] }
-      ];
-
-      function scroll() { body.scrollTop = body.scrollHeight; }
-
-      // Colour the symbols and labels, not whole lines (DESIGN.md). A leading
-      // '│ ' is a block rail — colour the glyph, then parse the rest by the
-      // same rules.
-      function partsOf(t) {
-        var m;
-        if ((m = /^(│ )(.*)$/.exec(t))) {
-          return [{ t: m[1], cls: 'c-rail' }].concat(partsOf(m[2]));
-        }
-        if (/^┄+$/.test(t)) { return [{ t: t, cls: 'c-dim' }]; }
-        if ((m = /^❯ /.exec(t))) {
-          return [{ t: '❯ ', cls: 'c-prompt' }, { t: t.slice(m[0].length) }];
-        }
-        if ((m = /^(\s*\[\d\/5\] .*?)(\s+)(✓)(.*)$/.exec(t))) {
-          return [{ t: m[1] + m[2], cls: 'c-step' }, { t: m[3], cls: 'c-ok' }, { t: m[4] }];
-        }
-        if (/^◆/.test(t)) { return [{ t: t, cls: 'c-head' }]; }
-        if ((m = /^(\s*)(●)(.*)$/.exec(t))) {
-          return [{ t: m[1] }, { t: m[2], cls: 'c-yellow' }, { t: m[3], cls: 'c-step' }];
-        }
-        if ((m = /^(\s*)(✓)(.*)$/.exec(t))) {
-          return [{ t: m[1] }, { t: m[2], cls: 'c-ok' }, { t: m[3] }];
-        }
-        if ((m = /^(\s*\S+:\s+)(.*)$/.exec(t))) {
-          return [{ t: m[1], cls: 'c-step' }, { t: m[2] }];
-        }
-        return [{ t: t }];
+      function rows(scene) {
+        return Array.prototype.slice.call(scene.querySelectorAll('[data-beat]'));
       }
-
-      // Flatten the sequence into timed events so pause/resume is a single
-      // timer: each event runs, then the next event's delay is scheduled.
-      var evs = [];
-      seq.forEach(function (stage, si) {
-        evs.push({ d: si === 0 ? 0 : STAGE_MS, run: function () {
-          var stages = term.querySelectorAll('.stage');
-          for (var i = 0; i < stages.length; i++) {
-            stages[i].classList.toggle('active', stages[i].getAttribute('data-stage') === stage.stage);
-          }
-        } });
-        stage.lines.forEach(function (spec) {
-          // draw(n) reveals the first n characters across the line's spans;
-          // the line element is built lazily so a pause between events
-          // leaves a clean resume point.
-          var div = null, parts = null;
-          function draw(n) {
-            if (!div || div.parentNode !== body) {
-              parts = partsOf(spec.t);
-              div = document.createElement('div');
-              div.className = 'ln';
-              for (var i = 0; i < parts.length; i++) {
-                var s = document.createElement('span');
-                if (parts[i].cls) { s.className = parts[i].cls; }
-                div.appendChild(s);
-              }
-              body.appendChild(div);
-            }
-            var rest = n;
-            for (var i = 0; i < parts.length; i++) {
-              var take = Math.min(parts[i].t.length, Math.max(rest, 0));
-              div.children[i].textContent = parts[i].t.slice(0, take);
-              rest -= take;
-            }
-            scroll();
-          }
-          if (spec.typed) {
-            evs.push({ d: 0, run: function () { draw(0); } });
-            spec.t.split('').forEach(function (ch, i) {
-              evs.push({ d: TYPE_MS, run: function () { draw(i + 1); } });
-            });
-            evs.push({ d: LINE_MS, run: function () {} });
-          } else {
-            evs.push({ d: spec.pipe ? PIPE_MS : LINE_MS, run: function () { draw(spec.t.length); } });
-          }
+      function lastBeat() {
+        var max = 0;
+        rows(scenes[current]).forEach(function (row) {
+          max = Math.max(max, parseInt(row.getAttribute('data-beat'), 10) || 0);
         });
-      });
-      evs.push({ d: HOLD_MS, run: function () { body.classList.add('fading'); } });
-      evs.push({ d: FADE_MS, run: function () {
-        body.textContent = '';
-        body.classList.remove('fading');
-        body.scrollTop = 0;
-        idx = -1;
-      } });
-
-      var idx = 0, timer = null, paused = false, userPaused = false, intersecting = true;
-      function tick() {
-        if (paused || idx >= evs.length) { return; }
-        evs[idx].run();
-        idx += 1;
-        if (idx < evs.length && !paused) { timer = setTimeout(tick, evs[idx].d); }
+        return max;
+      }
+      function render() {
+        scenes.forEach(function (scene, i) { scene.hidden = i !== current; });
+        rows(scenes[current]).forEach(function (row) {
+          var n = parseInt(row.getAttribute('data-beat'), 10) || 0;
+          row.hidden = n > beat || (row.getAttribute('data-transient') !== null && n !== beat);
+        });
+        stageButtons.forEach(function (btn, i) {
+          btn.classList.toggle('active', i === current);
+          if (i === current) { btn.setAttribute('aria-current', 'step'); }
+          else { btn.removeAttribute('aria-current'); }
+        });
+        if (counter) { counter.textContent = ('0' + (current + 1)).slice(-2) + ' / ' + ('0' + scenes.length).slice(-2); }
+        if (progress) { progress.style.width = (((current + 1) / scenes.length) * 100) + '%'; }
+        if (heights[current]) { body.style.height = heights[current] + 'px'; }
+      }
+      function schedule() {
+        clearTimeout(timer);
+        if (paused || document.hidden || !inView) { return; }
+        timer = setTimeout(advance, beat === lastBeat() ? 3400 : 800);
+      }
+      function advance() {
+        if (beat < lastBeat()) {
+          beat += 1;
+        } else {
+          current = (current + 1) % scenes.length;
+          beat = 1;
+        }
+        render();
+        schedule();
       }
       function setLabel() {
         pauseBtn.setAttribute('aria-label', paused ? 'Play animation' : 'Pause animation');
         pauseBtn.textContent = paused ? '▶' : '❚❚';
       }
-      function halt() { if (timer) { clearTimeout(timer); timer = null; } }
-      function pause(auto) {
-        if (paused) {
-          if (!auto) { userPaused = true; setLabel(); }
-          return;
-        }
+      function pause() {
         paused = true;
-        if (!auto) { userPaused = true; }
-        halt();
+        clearTimeout(timer);
         setLabel();
       }
-      function play(auto) {
-        if (!paused) { return; }
-        if (auto && (userPaused || !intersecting || document.hidden)) { return; }
-        if (!auto) { userPaused = false; }
+      function play() {
         paused = false;
+        if (beat >= lastBeat()) { beat = 1; }
+        render();
         setLabel();
-        if (idx < evs.length) { timer = setTimeout(tick, evs[idx].d); }
+        schedule();
       }
+      function direct(index) {
+        current = (index + scenes.length) % scenes.length;
+        beat = lastBeat();
+        pause();
+        render();
+      }
+
       pauseBtn.addEventListener('click', function () {
-        if (paused) { play(false); } else { pause(false); }
+        if (paused) { play(); } else { pause(); }
       });
+      prevBtn.addEventListener('click', function () { direct(current - 1); });
+      nextBtn.addEventListener('click', function () { direct(current + 1); });
+      stageButtons.forEach(function (btn, i) {
+        btn.addEventListener('click', function () { direct(i); });
+      });
+
       if (typeof IntersectionObserver === 'function') {
         new IntersectionObserver(function (entries) {
           entries.forEach(function (e) {
-            intersecting = e.isIntersecting;
-            if (e.isIntersecting) { play(true); } else { pause(true); }
+            inView = e.isIntersecting;
+            schedule();
           });
         }).observe(term);
       }
-      document.addEventListener('visibilitychange', function () {
-        if (document.hidden) { pause(true); } else { play(true); }
-      });
+      document.addEventListener('visibilitychange', schedule);
 
-      // Fix the body height so appearing lines never move the layout, capped
-      // at MAX_LINES rows: render the full sequence in an off-DOM clone at
-      // the real width (narrow viewports wrap), measure, then play inside a
-      // fixed-height overflow-hidden box whose auto-scroll keeps the newest
-      // line in view. Debounced re-measure on resize.
+      // Measure each fully revealed scene at the real width. A scene keeps
+      // one stable height as its rows reveal, without pinning shorter scenes
+      // to the tallest transcript. Transient running rows are omitted because
+      // they replace—not add to—the result rows occupying the same beat space.
       function measure() {
-        var probe = document.createElement('div');
-        probe.className = body.className;
-        probe.style.cssText = 'position:absolute; visibility:hidden; left:-9999px; top:0; width:' + body.clientWidth + 'px;';
-        seq.forEach(function (stage) {
-          stage.lines.forEach(function (spec) {
-            var div = document.createElement('div');
-            div.className = 'ln';
-            div.textContent = spec.t;
-            probe.appendChild(div);
+        if (typeof body.scrollHeight !== 'number') { return; }
+        heights = [];
+        body.style.height = 'auto';
+        scenes.forEach(function (scene, i) {
+          scenes.forEach(function (other, j) { other.hidden = i !== j; });
+          rows(scene).forEach(function (row) {
+            row.hidden = row.getAttribute('data-transient') !== null;
           });
+          heights[i] = body.scrollHeight;
         });
-        term.appendChild(probe);
-        var full = probe.offsetHeight;
-        term.removeChild(probe);
-        var cs = getComputedStyle(body);
-        var lh = parseFloat(cs.lineHeight) || 20;
-        var pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
-        return Math.min(full, Math.round(MAX_LINES * lh + pad));
+        body.style.overflow = 'hidden';
       }
-      function fit() {
-        var h = measure() + 'px';
-        body.style.minHeight = h;
-        body.style.maxHeight = h;
-        scroll();
+      measure();
+      function remeasure() {
+        measure();
+        render();
+      }
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(remeasure);
       }
       if (typeof addEventListener === 'function') {
-        var rsz = null;
+        var rsz;
         addEventListener('resize', function () {
-          if (rsz) { clearTimeout(rsz); }
-          rsz = setTimeout(fit, 150);
+          clearTimeout(rsz);
+          rsz = setTimeout(remeasure, 150);
         });
       }
 
-      body.textContent = '';
-      body.style.overflow = 'hidden';
-      fit();
-
+      prevBtn.hidden = false;
+      nextBtn.hidden = false;
       pauseBtn.hidden = false;
-      setLabel();
-      timer = setTimeout(tick, evs[0].d);
+      if (reduced) {
+        // Reduced motion gets complete, manually navigable stages and never
+        // starts a timer on its own.
+        current = 0;
+        beat = lastBeat();
+        paused = true;
+        render();
+        setLabel();
+      } else {
+        current = 0;
+        beat = 1;
+        render();
+        setLabel();
+        schedule();
+      }
     }());
 
     // Scroll reveal. The observer is an enhancement: where

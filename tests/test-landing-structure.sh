@@ -207,9 +207,10 @@ else
   fail "T13: JSON-LD malformed or FAQPage does not mirror the visible FAQ"
 fi
 
-# ── v2: the hero terminal is an animated, pausable loop ──
+# ── v2: the hero terminal is an eight-scene animated simulation ──
 if python3 - "$LANDING" <<'PY'
 import io, re, sys
+from html import unescape
 
 src = io.open(sys.argv[1], encoding='utf-8').read()
 problems = []
@@ -217,34 +218,99 @@ problems = []
 m = re.search(r'<div class="terminal compact reveal" id="hero-term">', src)
 if not m:
     problems.append('id="hero-term" is not on the "terminal compact reveal" element')
+    term_seg = ''
+else:
+    term_end = src.find('<!-- Autonomous band -->', m.start())
+    term_seg = src[m.start():term_end]
 
-pm = re.search(r'<button[^>]*id="hero-term-pause"[^>]*>', src)
-if not pm or 'aria-label=' not in pm.group(0):
-    problems.append('#hero-term-pause button missing or has no aria-label')
+if 'Simulation' not in term_seg or 'hero-term-counter' not in term_seg or '01 / 08' not in term_seg:
+    problems.append('title bar lacks the Simulation label or 01 / 08 counter')
 
-if m:
-    seg = src[m.start():src.find('</section>', m.start())]
-    for needle in ('/issue-creator', '/issue-triage', '/issue-resolver 42',
-                   '/issue-pr-review 87 --auto', 'issue #42 closed'):
-        if needle not in seg:
-            problems.append('static transcript missing %r' % needle)
+for bid, label in (('hero-term-pause', 'Pause animation'),
+                   ('hero-term-prev', 'Previous simulation stage'),
+                   ('hero-term-next', 'Next simulation stage')):
+    pm = re.search(r'<button[^>]*id="' + bid + r'"[^>]*>', src)
+    if not pm or ('aria-label="' + label + '"') not in pm.group(0):
+        problems.append('#%s button missing or mislabelled' % bid)
+
+scene_names = ['init', 'plan', 'create', 'triage', 'analysis', 'resolve', 'review', 'auto-pilot']
+scenes = re.findall(r'<section class="scene" data-scene="([^"]+)" aria-label="[^"]+">', term_seg)
+if scenes != scene_names:
+    problems.append('scene order is %r, not %r' % (scenes, scene_names))
+
+text = ' '.join(unescape(re.sub(r'<[^>]+>', ' ', term_seg)).split())
+for needle in (
+    '/init-idd', '[1/4] Scan', '[4/4] Report',
+    'User edits .idd.yml and commits setup', 'review.auto_merge: true', 'autopilot.max_parallel: 2',
+    '/plan-to-issues plan.md', '[0/6] Preflight', '[1/6] Worklist',
+    '[3/6] Create tracking epic #41', '[4/6] Delegate batch to /issue-creator',
+    '/issue-creator --parent 41', '[1/6] Detect 3 items', '[5/6] File with acceptance criteria',
+    '#42 Fix login loop', '#43 Restore CSV row', '#44 Repair docs link',
+    'Back to /plan-to-issues', '[4/6] Link children', '[6/6] Verify by re-read',
+    '/issue-triage update', '[1b] Check commits', '[4/9] Order', '[5/9] Parallel candidates', '[9/9] Save .idd/triage.json',
+    '/issue-analysis 42', '[1/8] Fetch #42', '[6/8] Root cause', '[8/8] Report', '.idd/analysis-42.json',
+    '/issue-resolver 42', '[0/5] Preflight', 'Fresh analysis', '[3/5] Implement', '[5/5] Deliver',
+    'Opened PR #87 · Closes #42',
+    '/issue-pr-review 87 --auto', '[1/7] Load PR #87', '[3/7] Review', '[7/7] Report · PASS',
+    'Merged PR #87 · issue #42 closed',
+    '/auto-pilot', '[0] Lock', '[1] Triage', '[2] Resolve in worktrees',
+    '● Resolving', 'PR #88 opened', 'PR #89 opened',
+    '/issue-pr-review 88 --auto --no-merge', 'Review PASS · criteria', 'merged #88 · closed #43',
+    '/issue-pr-review 89 --auto --no-merge', 'merged #89 · closed #44',
+    'Logged · cleaned · 3 of 3 tasks closed'):
+    if needle not in text:
+        problems.append('static transcript missing %r' % needle)
+
+if re.search(r'data-beat="[1-9]"[^>]*hidden', term_seg):
+    problems.append('static transcript rows carry hidden before JavaScript runs')
+
+rail = re.search(r'<div class="term-rail"[^>]*>(.*?)</div>\s*</div>\s*\n\s*<div class="hero-copy">', term_seg, re.S)
+if not rail:
+    problems.append('bottom stage rail missing')
+else:
+    names = re.findall(r'<button[^>]*class="stage-btn[^"]*"[^>]*>([^<]+)</button>', rail.group(1))
+    expected = ['Init', 'Plan', 'Create', 'Triage', 'Analyze', 'Resolve', 'Review', 'Auto-pilot']
+    if [n.strip() for n in names] != expected:
+        problems.append('stage rail buttons are %r' % names)
+    if 'aria-current="step"' not in rail.group(1):
+        problems.append('current stage lacks aria-current="step"')
+
+if 'grid-template-columns: repeat(4, minmax(0, 1fr))' not in src:
+    problems.append('stage rail is not a four-column grid')
+if 'width: 12.5%' not in src:
+    problems.append('initial rail progress is not 12.5%')
+if term_seg.count('class="lane-grid"') != 1 or term_seg.count('class="lane"') != 2:
+    problems.append('auto-pilot scene lacks exactly two concurrent lanes')
+if 'data-transient' not in term_seg:
+    problems.append('running rows are not marked transient for completion cleanup')
 
 final = src[src.rfind('<script>'):]
-if 'prefers-reduced-motion' not in final:
-    problems.append('final script never checks prefers-reduced-motion')
+hm = re.search(r"\(function \(\) \{\s*var term = document\.getElementById\('hero-term'\);[\s\S]*?\}\(\)\);", final)
+if not hm:
+    problems.append('hero animation script missing')
+else:
+    hero = hm.group(0)
+    if 'prefers-reduced-motion' not in hero:
+        problems.append('hero script never checks prefers-reduced-motion')
+    if 'createElement' in hero or 'appendChild' in hero:
+        problems.append('hero script injects transcript nodes instead of using static rows')
+    if 'document.hidden' not in hero or 'IntersectionObserver' not in hero:
+        problems.append('hero script lacks hidden-tab or offscreen gating')
+    if 'scenes.length' not in hero or '3400 : 800' not in hero:
+        problems.append('hero script lacks dynamic scene count or 800ms beat timing')
 
-for p in problems:
-    print('  ' + p, file=sys.stderr)
+for prob in problems:
+    print('  ' + prob, file=sys.stderr)
 sys.exit(1 if problems else 0)
 PY
 then
-  pass "T14: hero terminal has id, pause control, static transcript, reduced-motion guard"
+  pass "T14: eight static scenes, controls, lanes, transcript, reduced-motion and no-injection guards"
 else
-  fail "T14: hero terminal animation requirements unmet"
+  fail "T14: hero terminal simulation requirements unmet"
 fi
 
 if ! command -v node >/dev/null 2>&1; then
-  fail "T14 behavior: node is required to exercise the hero loop"
+  fail "T14 behavior: node is required to exercise the hero simulation"
 elif node - "$LANDING" <<'JS'
 const assert = require('assert');
 const fs = require('fs');
@@ -254,133 +320,246 @@ const hero = src.match(/\(function \(\) \{\s*var term = document\.getElementById
 assert(hero, 'hero animation script missing');
 
 class Element {
-  constructor() {
+  constructor(tag) {
+    this.tagName = tag.toUpperCase();
     this.children = [];
     this.parentNode = null;
     this.style = {};
     this.attrs = {};
     this.listeners = {};
-    this.classes = new Set();
-    this.classList = {
-      add: c => this.classes.add(c),
-      remove: c => this.classes.delete(c),
-      toggle: (c, on) => on ? this.classes.add(c) : this.classes.delete(c)
-    };
-    this.clears = 0;
+    this.hidden = false;
     this.text = '';
-    this.clientWidth = 600;
-    this.offsetHeight = 600;
+    const classes = new Set();
+    this.classes = classes;
+    this.classList = {
+      add: c => classes.add(c),
+      remove: c => classes.delete(c),
+      toggle: (c, on) => on ? classes.add(c) : classes.delete(c),
+      contains: c => classes.has(c)
+    };
   }
-  appendChild(el) { el.parentNode = this; this.children.push(el); }
-  removeChild(el) {
-    this.children.splice(this.children.indexOf(el), 1);
-    el.parentNode = null;
-  }
-  set textContent(text) {
-    this.children.forEach(el => { el.parentNode = null; });
-    this.children = [];
-    this.text = text;
-    if (text === '') { this.clears++; }
-  }
+  appendChild(el) { el.parentNode = this; this.children.push(el); return el; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; }
+  removeAttribute(k) { delete this.attrs[k]; }
+  addEventListener(k, fn) { this.listeners[k] = fn; }
+  click() { assert(this.listeners.click, this.tagName + ' has no click listener'); this.listeners.click(); }
   get textContent() { return this.text + this.children.map(el => el.textContent).join(''); }
-  setAttribute(k, v) { this.attrs[k] = v; }
-  getAttribute(k) { return this.attrs[k]; }
-  addEventListener(k, fn) { this.listeners[k] = fn; }
-}
-
-const body = new Element();
-const term = new Element();
-const button = new Element();
-term.appendChild(body);
-term.querySelector = () => body;
-term.querySelectorAll = () => [];
-const document = {
-  hidden: false,
-  listeners: {},
-  getElementById: id => id === 'hero-term' ? term : button,
-  createElement: () => new Element(),
-  addEventListener(k, fn) { this.listeners[k] = fn; }
-};
-let now = 0;
-let nextId = 0;
-const timers = new Map();
-let intersection;
-const sandbox = {
-  document,
-  IntersectionObserver: function (callback) { intersection = callback; this.observe = () => {}; },
-  matchMedia: () => ({ matches: false }),
-  getComputedStyle: () => ({ lineHeight: '20px', paddingTop: '0px', paddingBottom: '0px' }),
-  setTimeout(fn, delay) { const id = ++nextId; timers.set(id, { fn, at: now + delay }); return id; },
-  clearTimeout(id) { timers.delete(id); }
-};
-vm.runInNewContext(hero[0], sandbox);
-
-function advance(ms) {
-  const end = now + ms;
-  for (let n = 0; n < 10000; n++) {
-    const next = [...timers].sort((a, b) => a[1].at - b[1].at)[0];
-    if (!next || next[1].at > end) { now = end; return; }
-    now = next[1].at;
-    timers.delete(next[0]);
-    next[1].fn();
+  set textContent(text) { this.text = text; this.children = []; }
+  walk(out) {
+    out.push(this);
+    this.children.forEach(el => el.walk(out));
+    return out;
   }
-  assert.fail('hero timers did not settle');
-}
-function until(check, label) {
-  for (let n = 0; n < 1000 && !check(); n++) { advance(100); }
-  assert(check(), label);
-}
-function visible() {
-  assert(body.children.some(el => el.className === 'ln' && el.parentNode === body && el.textContent.trim()),
-    'hero has no attached non-empty line');
-  assert(!body.classes.has('fading'), 'hero text is still fading out');
+  matches(sel) {
+    if (sel === '[data-scene]') { return this.getAttribute('data-scene') !== null; }
+    if (sel === '[data-beat]') { return this.getAttribute('data-beat') !== null; }
+    if (sel === '[data-stage-button]') { return this.getAttribute('data-stage-button') !== null; }
+    if (sel === '.term-body') { return this.classes.has('term-body'); }
+    return false;
+  }
+  querySelectorAll(sel) { return this.walk([]).filter(el => el !== this && el.matches(sel)); }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
 }
 
+function line(text, beat, transient) {
+  const el = new Element('div');
+  el.classes.add('ln');
+  el.text = text;
+  if (beat) { el.setAttribute('data-beat', beat); }
+  if (transient) { el.setAttribute('data-transient', ''); }
+  return el;
+}
+function scene(name, rows) {
+  const el = new Element('section');
+  el.setAttribute('data-scene', name);
+  rows.forEach(row => el.appendChild(row));
+  return el;
+}
+
+function makeDom(reduced) {
+  const term = new Element('div');
+  const body = new Element('div');
+  body.classes.add('term-body');
+  Object.defineProperty(body, 'scrollHeight', { get: () => 320 });
+  term.appendChild(body);
+
+  const scenes = [...src.matchAll(/<section class="scene" data-scene="([^"]+)"[^>]*>([\s\S]*?)<\/section>/g)]
+    .map(([, name, html]) => scene(name, [...html.matchAll(/<div class="ln[^"]*"([^>]*)>(.*?)<\/div>/g)]
+      .map(([, attrs, content]) => line(
+        content.replace(/<[^>]*>/g, ''),
+        /data-beat="(\d+)"/.exec(attrs)?.[1],
+        attrs.includes('data-transient')
+      ))));
+  const sceneNames = ['init', 'plan', 'create', 'triage', 'analysis', 'resolve', 'review', 'auto-pilot'];
+  assert.deepEqual(scenes.map(sc => sc.getAttribute('data-scene')), sceneNames, 'actual transcript scenes missing or out of order');
+  const [init, plan, create, triage, analysis, resolve, review, auto] = scenes;
+  scenes.forEach(el => body.appendChild(el));
+
+  const controls = {};
+  ['hero-term-pause', 'hero-term-prev', 'hero-term-next', 'hero-term-counter', 'hero-term-progress'].forEach(id => {
+    controls[id] = new Element(id.includes('counter') || id.includes('progress') ? 'span' : 'button');
+    controls[id].hidden = true;
+  });
+  const stageLabels = [...src.matchAll(/<button[^>]*class="stage-btn[^"]*"[^>]*>([^<]+)<\/button>/g)]
+    .map(([, label]) => label.trim());
+  assert.deepEqual(stageLabels, ['Init', 'Plan', 'Create', 'Triage', 'Analyze', 'Resolve', 'Review', 'Auto-pilot'], 'stage labels missing or out of order');
+  const stages = stageLabels.map((name, i) => {
+    const btn = new Element('button');
+    btn.text = name;
+    btn.setAttribute('data-stage-button', i);
+    term.appendChild(btn);
+    return btn;
+  });
+
+  const document = {
+    hidden: false,
+    listeners: {},
+    getElementById: id => id === 'hero-term' ? term : controls[id] || null,
+    addEventListener(k, fn) { this.listeners[k] = fn; }
+  };
+  let now = 0;
+  let nextId = 0;
+  const timers = new Map();
+  let intersection;
+  const sandbox = {
+    document,
+    IntersectionObserver: function (callback) { intersection = callback; this.observe = () => {}; },
+    matchMedia: query => ({ matches: reduced && query.includes('prefers-reduced-motion') }),
+    setTimeout(fn, delay) { const id = ++nextId; timers.set(id, { fn, at: now + delay }); return id; },
+    clearTimeout(id) { timers.delete(id); }
+  };
+  vm.runInNewContext(hero[0], sandbox);
+
+  function advance(ms) {
+    const end = now + ms;
+    for (let n = 0; n < 10000; n++) {
+      const next = [...timers].sort((a, b) => a[1].at - b[1].at)[0];
+      if (!next || next[1].at > end) { now = end; return; }
+      now = next[1].at;
+      timers.delete(next[0]);
+      next[1].fn();
+    }
+    assert.fail('hero timers did not settle');
+  }
+  function until(check, label) {
+    for (let n = 0; n < 1200 && !check(); n++) { advance(100); }
+    assert(check(), label);
+  }
+  function visibleText() {
+    return scenes.filter(sc => !sc.hidden).map(sc =>
+      sc.walk([]).filter(el => el.classes && el.classes.has('ln') && !el.hidden).map(el => el.textContent).join('\n')
+    ).join('\n');
+  }
+  function sceneVisible(sc) { return !sc.hidden; }
+  return {
+    term, body, init, plan, create, triage, analysis, resolve, review, auto, stages, controls, document, timers,
+    intersection: cb => { if (cb) { intersection = cb; } return intersection; },
+    advance, until, visibleText, sceneVisible,
+    pauseBtn: controls['hero-term-pause'], prevBtn: controls['hero-term-prev'],
+    nextBtn: controls['hero-term-next'], counter: controls['hero-term-counter']
+  };
+}
+
+const env = makeDom(false);
+assert.equal(env.pauseBtn.hidden, false, 'pause control was not enabled');
+assert.equal(env.prevBtn.hidden, false, 'previous control was not enabled');
+assert.equal(env.nextBtn.hidden, false, 'next control was not enabled');
+assert(env.sceneVisible(env.init), 'init is not the initial scene');
+assert(env.visibleText().includes('/init-idd'), 'initial command is not visible immediately');
+assert(env.visibleText().includes('[1/4] Scan'), 'initial scan step is not visible immediately');
+assert(!env.visibleText().includes('autopilot.max_parallel: 2'), 'initial scene starts completed');
+assert.equal(env.counter.textContent, '01 / 08');
+
+env.intersection()([{ isIntersecting: false }]);
+const offscreenText = env.visibleText();
+env.document.hidden = true;
+env.document.listeners.visibilitychange();
+env.document.hidden = false;
+env.document.listeners.visibilitychange();
+env.advance(10000);
+assert.equal(env.visibleText(), offscreenText, 'visible tab resumed an offscreen hero');
+assert.equal(env.timers.size, 0, 'offscreen hero kept a pending timer');
+env.document.hidden = true;
+env.document.listeners.visibilitychange();
+env.intersection()([{ isIntersecting: true }]);
+assert.equal(env.timers.size, 0, 'intersection resumed a hidden-tab hero');
+env.document.hidden = false;
+env.document.listeners.visibilitychange();
+assert.equal(env.timers.size, 1, 'visible intersecting hero did not resume');
+env.pauseBtn.click();
+assert.equal(env.pauseBtn.attrs['aria-label'], 'Play animation');
+const pausedText = env.visibleText();
+env.intersection()([{ isIntersecting: false }]);
+env.document.hidden = true;
+env.document.listeners.visibilitychange();
+env.intersection()([{ isIntersecting: true }]);
+env.document.hidden = false;
+env.document.listeners.visibilitychange();
+env.advance(10000);
+assert.equal(env.visibleText(), pausedText, 'paused hero text changed');
+assert.equal(env.timers.size, 0, 'paused hero kept a pending timer');
+env.pauseBtn.click();
+assert.equal(env.pauseBtn.attrs['aria-label'], 'Pause animation');
+
+env.nextBtn.click();
+assert(env.sceneVisible(env.plan), 'next did not select plan');
+assert(env.visibleText().includes('Delegate batch to /issue-creator'), 'direct next did not render the full plan stage');
+assert.equal(env.counter.textContent, '02 / 08');
+assert.equal(env.timers.size, 0, 'direct navigation left a timer running');
+assert.equal(env.stages[1].attrs['aria-current'], 'step', 'plan stage lacks aria-current');
+env.stages[7].click();
+assert(env.sceneVisible(env.auto), 'stage rail did not select auto-pilot');
+assert(env.visibleText().includes('3 of 3 tasks closed'), 'stage rail jump did not render the final result');
+assert(!env.visibleText().includes('● Resolving'), 'completed auto-pilot still shows a running state');
+assert.equal(env.stages[7].attrs['aria-current'], 'step', 'auto-pilot stage lacks aria-current');
+
+env.pauseBtn.click();
+assert.equal(env.pauseBtn.attrs['aria-label'], 'Pause animation');
 for (let loop = 1; loop <= 3; loop++) {
-  until(() => body.textContent.includes('/issue-creator'), `loop ${loop} never renders its command`);
-  visible();
-  intersection([{ isIntersecting: false }]);
-  const offscreenText = body.textContent;
-  document.hidden = true;
-  document.listeners.visibilitychange();
-  document.hidden = false;
-  document.listeners.visibilitychange();
-  advance(10000);
-  assert.equal(body.textContent, offscreenText, 'visible tab resumed an offscreen hero');
-  assert.equal(timers.size, 0, 'offscreen hero kept a pending timer');
-  document.hidden = true;
-  document.listeners.visibilitychange();
-  intersection([{ isIntersecting: true }]);
-  assert.equal(timers.size, 0, 'intersection resumed a hidden-tab hero');
-  document.hidden = false;
-  document.listeners.visibilitychange();
-  assert.equal(timers.size, 1, 'visible intersecting hero did not resume');
-  button.listeners.click();
-  assert.equal(button.attrs['aria-label'], 'Play animation');
-  const pausedText = body.textContent;
-  intersection([{ isIntersecting: false }]);
-  document.hidden = true;
-  document.listeners.visibilitychange();
-  intersection([{ isIntersecting: true }]);
-  document.hidden = false;
-  document.listeners.visibilitychange();
-  advance(10000);
-  assert.equal(body.textContent, pausedText, 'paused hero text changed');
-  assert.equal(timers.size, 0, 'paused hero kept a pending timer');
-  button.listeners.click();
-  assert.equal(button.attrs['aria-label'], 'Pause animation');
-  until(() => body.textContent.includes('issue #42 closed'), `loop ${loop} never completes after resume`);
-  visible();
+  env.until(() => env.sceneVisible(env.init) && env.visibleText().includes('autopilot.max_parallel: 2'), 'loop ' + loop + ' init never completes');
+  env.until(() => env.sceneVisible(env.plan) && env.visibleText().includes('Delegate batch to /issue-creator'), 'loop ' + loop + ' plan never delegates the batch');
+  env.until(() => env.sceneVisible(env.create) && env.visibleText().includes('Verify by re-read'), 'loop ' + loop + ' create never returns through the parent plan');
+  env.until(() => env.sceneVisible(env.triage) && env.visibleText().includes('.idd/triage.json'), 'loop ' + loop + ' triage never completes');
+  env.until(() => env.sceneVisible(env.analysis) && env.visibleText().includes('.idd/analysis-42.json'), 'loop ' + loop + ' analysis never completes');
+  env.until(() => env.sceneVisible(env.resolve) && env.visibleText().includes('Opened PR #87'), 'loop ' + loop + ' resolve never completes');
+  env.until(() => env.sceneVisible(env.review) && env.visibleText().includes('issue #42 closed'), 'loop ' + loop + ' review never completes');
+  env.until(() => env.sceneVisible(env.auto) && env.visibleText().includes('● Resolving'), 'loop ' + loop + ' auto-pilot lanes never run');
+  env.until(() => env.visibleText().includes('PR #88 opened') && env.visibleText().includes('PR #89 opened'), 'loop ' + loop + ' concurrent PR results missing');
+  assert(!env.visibleText().includes('● Resolving'), 'loop ' + loop + ' still shows Resolving after both PRs opened');
+  env.until(() => env.sceneVisible(env.auto) && env.visibleText().includes('3 of 3 tasks closed'), 'loop ' + loop + ' final result missing');
+  const text = env.visibleText();
+  const review88 = text.indexOf('/issue-pr-review 88');
+  const pass88 = text.indexOf('Review PASS · criteria', review88);
+  const merge88 = text.indexOf('merged #88', pass88);
+  const review89 = text.indexOf('/issue-pr-review 89', merge88);
+  const pass89 = text.indexOf('Review PASS · criteria', review89);
+  const merge89 = text.indexOf('merged #89', pass89);
+  assert(review88 >= 0 && pass88 > review88 && merge88 > pass88, 'loop ' + loop + ' PR #88 is not reviewed PASS before merge');
+  assert(review89 > merge88 && pass89 > review89 && merge89 > pass89, 'loop ' + loop + ' PR #89 review/merge order is wrong');
+  assert(!env.visibleText().includes('● Resolving'), 'loop ' + loop + ' leaves a running state at completion');
   if (loop < 3) {
-    const clears = body.clears;
-    until(() => body.clears > clears, `loop ${loop} never restarts`);
+    env.until(() => env.sceneVisible(env.init) && !env.visibleText().includes('[4/4] Report'), 'loop ' + loop + ' never restarts at init');
   }
 }
+
+const rm = makeDom(true);
+assert.equal(rm.timers.size, 0, 'reduced-motion hero auto-started a timer');
+assert.equal(rm.pauseBtn.hidden, false, 'reduced-motion playback control missing');
+assert(rm.sceneVisible(rm.init), 'reduced-motion initial scene is not init');
+assert(rm.visibleText().includes('autopilot.max_parallel: 2'), 'reduced-motion initial stage is not complete');
+rm.nextBtn.click();
+assert(rm.sceneVisible(rm.plan), 'reduced-motion next control did not navigate');
+assert(rm.visibleText().includes('Delegate batch to /issue-creator'), 'reduced-motion selected stage is not complete');
+assert.equal(rm.timers.size, 0, 'reduced-motion navigation started a timer');
+rm.stages[7].click();
+assert(rm.visibleText().includes('3 of 3 tasks closed'), 'reduced-motion rail jump failed');
+assert(!rm.visibleText().includes('● Resolving'), 'reduced-motion final stage shows a running state');
 JS
 then
-  pass "T14 behavior: three attached hero loops, user pause, combined visibility/intersection gating"
+  pass "T14 behavior: eight ordered scenes over three loops, sticky pause, visibility gating, manual jump, reduced motion"
 else
-  fail "T14 behavior: hero loop or pause/resume regression (see above)"
+  fail "T14 behavior: hero simulation regression (see above)"
 fi
 
 # ── v2: the autonomous band lives inside the hero section ──
