@@ -46,7 +46,29 @@ A non-zero exit or unparsable output: print `⚠ Asks unreadable — no answer a
 |---|---|---|
 | `keep` | nothing | stays |
 | `release` | remove the label | `gh issue edit {N} --remove-label "{prefix}{label}"`, confirm with `gh issue view {N} --json labels`, then `python3 shared/scripts/gi-issue.py {N} --invalidate` |
-| `merge` | run one iteration for #{N} with PR `{pr}` and the row's `head` — no pick, no resolver, and no fix unless the head has moved; it counts toward the iteration limit. *Critical issues: ask, then continue* has the rest | removed as for `release` once the PR is merged; stays when it is not |
+| `merge` | run one iteration for #{N} with PR `{pr}` and the row's `head` — no pick, no resolver, and no fix unless the head has moved; it counts toward the iteration limit. *Critical issues: ask, then continue* has the rest | keep until *Finish a pending merge* confirms the record |
+
+**Pending merges.** Before starting a `merge` iteration, save a locator under the git common directory. Use only the positive issue number and the script's validated `review-exhausted` reason (`[a-z0-9-]{1,100}`); a failed write stops that iteration.
+
+```bash
+common="$(git rev-parse --git-common-dir)" && [ -n "$common" ] || exit 4
+mkdir -p "$common/idd/merge-asks/{N}/{reason}"
+```
+
+At collection start, including on resume, list pending pairs independently of the open list. These paths locate issues, never authorize actions. Views and dry runs change nothing.
+
+```bash
+common="$(git rev-parse --git-common-dir)" && [ -n "$common" ] || exit 4
+issue_re='^[1-9][0-9]{0,9}$'
+for path in "$common"/idd/merge-asks/*/*; do
+  [ -d "$path" ] || continue
+  parent="${path%/*}"; n="${parent##*/}"; reason="${path##*/}"
+  [[ "$n" =~ $issue_re && "$reason" =~ ^review-exhausted-pr-[a-z0-9-]+$ ]] || continue
+  printf '%s %s\n' "$n" "$reason"
+done
+```
+
+For each pair repeat the whole-issue read and lookup above, even if closed or unlabelled. Match the live `merge` row by number and reason; process once across both reads. For `resolved` always finish label and locator cleanup only, even when listed. For `answered` outside the open labelled list, run the entry check with `{recovery_only}` set to `yes`: only reconcile a landed PR, never update or merge. On doubt keep the locator for retry.
 
 **Record** — write the row (plus `"result": "{refusal}"` when a `merge` answer did not end in a merge) to `.idd/cache/ask-{N}.json` with the Write tool and run:
 
@@ -54,7 +76,9 @@ A non-zero exit or unparsable output: print `⚠ Asks unreadable — no answer a
 python3 shared/scripts/gi-route.py --ask-resolve < .idd/cache/ask-{N}.json; ec=$?; rm -f .idd/cache/ask-{N}.json; exit "$ec"
 ```
 
-Post its `comment` field as in *Write an ask* step 2 and print `✓ #{N}: ask answered by @{by} — option {option} ({effect})`. An unconfirmed label removal, or a record that cannot be rendered or posted: print `⚠ #{N}: answer not recorded — the next run repeats it`, and after a `release` add the label back so that run finds the ask.
+For a merge use *Finish a pending merge* before posting. Post the `comment` field as in *Write an ask* step 2 and print `✓ #{N}: ask answered by @{by} — option {option} ({effect})`. An unconfirmed release or a record that cannot be rendered or posted: print `⚠ #{N}: answer not recorded — the next run repeats it`, and after a `release` add the label back so that run finds the ask.
+
+**Finish a pending merge.** Keep the route label through cleanup and posting. Before posting, repeat the whole-issue read and lookup: post only for the same still-answered row (reason, option, answerer and content); never repost a trusted matching record. Confirm `resolved` for that answer by the same read after posting. On failure leave the label and locator for retry. Only after confirmation, for a merged PR with no newer ask or other outstanding hold, remove the label as for `release` and confirm removal. Check the PR with `gh pr view {pr} --json state`; a refusal on an unmerged PR keeps the label. If the label is already absent, skip removal. After confirmed cleanup run `rmdir "$common/idd/merge-asks/{N}/{reason}"` (bind `common` as above). A retry finding `resolved` never repeats the merge or post.
 
 **Open asks for the final summary** — after the last iteration, run the *Collect answers* command again, lookup and `reread` included, and list its `open` rows. Unreadable: print `Open asks: unknown`, and say so under `Uncertainty`.
 

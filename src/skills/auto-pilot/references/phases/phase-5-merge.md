@@ -592,7 +592,7 @@ one with two homes that can drift.
 
 Run it after **any step that merged a PR and closed its issue** —
 *Step 5.2*'s clean merge and *Phase 3-4 Step 2b*'s `partial_followup` merge,
-which closes the issue exactly as finally. A critical issue's partial PR that
+including recovery of that merge. Phase 3-4 checks closure first: an open or unreadable issue keeps its graph edges. A critical issue's partial PR that
 a person's answered ask lets through merges at Step 2b, so it is that same
 site reached through a human decision. Two sites, one rule.
 A PR left open, a failed resolve, a
@@ -600,7 +600,7 @@ dependency-blocked gate: none of those closed an issue, so none of them changes
 the backlog and none of them runs this step — the session skip list is already
 what keeps the loop from re-picking them.
 
-**Fail-safe: any doubt is "run it."** The update is removal-only and keyed to
+**Fail-safe: any doubt is "run it."** This concerns the cache, never doubt about issue closure. The update is removal-only and keyed to
 the one number this run just closed, so applying it to an issue the payload no
 longer carries is a no-op; skipping it leaves a closed issue in
 `summary.suggested_order`, on no skip list, for *Step 1.2* to pick again. The

@@ -177,7 +177,7 @@ LIMITED`'s `Next action:` line on the same value for the same reason.
   PR:      #{pr_number} ({pr_state})
   Done:    {processed_count} issue(s) already processed this run
 ```
-**Trigger:** `/auto-pilot --resume`, or an *Implicit resume* (`references/preflight.md`), and *Step 1.0*'s gate resolved to `resumable` — the recorded state parsed, and `gh pr list --head "{branch_name}"` confirms the recorded PR.
+**Trigger:** `/auto-pilot --resume`, or an *Implicit resume* (`references/preflight.md`), and *Step 1.0*'s gate resolved to `resumable` — the recorded state parsed, and its live PR lookup confirms the recorded identity.
 **Action:** Re-enter at the recorded phase on the recorded branch/PR — a recorded `merge` re-enters at review, which re-derives `merge_floor` (*Step 1.0*); never re-resolve the issue and never open a second PR.
 
 ### Recorded run state is stale

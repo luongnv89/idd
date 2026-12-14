@@ -24,11 +24,17 @@ resume_state = resumable | stale | absent
 | `absent` | the read printed `{}`, or **anything at all is in doubt** | Start a fresh run: `--init` and proceed to Phase 1 |
 
 **The state file is a hint, never an authority.** Before trusting a recorded
-branch or PR, reconcile it against GitHub:
+branch or PR, reconcile it against GitHub. For a recorded positive PR number
+use `gh pr view {pr_number} --json number,state,headRefName,isCrossRepository`;
+require that number and the recorded branch when present. Only without a PR
+number, use the validated branch and require exactly one match:
 
 ```bash
-gh pr list --head "{branch_name}" --json number,state
+gh pr list --head "{branch_name}" --state all --limit 2 --json number,state,headRefName,isCrossRepository
 ```
+
+A fork, mismatch, ambiguous result or state other than `OPEN` or `MERGED`
+is a doubt: fall back to `absent`. Never substitute another PR for a failed read.
 
 **Check the recorded branch before you substitute it.** It must match the
 `references/docs/naming-conventions.md` form — `<type>/<issue-number>-<short-description>`,
@@ -42,7 +48,7 @@ here means the file was written by something other than the script: treat it as
 a doubt and fall back to `absent`. Same rule as `/issue-pr-review` applies to
 `headRefName`.
 
-A PR that is `MERGED` means the issue was finished after the checkpoint — run
+A PR that is `MERGED` needs no more review. Reconcile any pending merge answer for it through *Collect answers* (`references/asks.md`) first, even for a closed issue; do not repeat its cleanup. Otherwise run
 *Step 5.3*'s post-merge cleanup for it, record it in `processed[]` and move to
 the next issue, never re-resolve it. A PR that is
 `OPEN` is the PR to review in Phase 3. No PR for a singleton `current.branch`, or

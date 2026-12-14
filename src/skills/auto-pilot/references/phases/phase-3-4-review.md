@@ -139,19 +139,22 @@ fi
   ✓ Created follow-up issue #{followup_number}
     "Follow-up: unresolved review issues from #{issue_number}"
   ⟶ mode: aggressive + merge_partial: true — merging partial PR...
-  ✓ PR #{pr_number} merged (partial fix) — #{issue_number} closed
+  ✓ PR #{pr_number} merged (partial fix)
     Unresolved issues tracked in #{followup_number}
     Outcome: partial_followup
   Continuing to next issue...
 ```
 
-**Before continuing, run *Step 1.6 — Update the triage cache after a merge*.**
-This merge closed `#{issue_number}` exactly as finally as Step 5.2's does, and
-Step 1.6 is the only thing that takes a closed issue back out of
-`summary.suggested_order` — a partial merge that skips it leaves the issue in
-the cached order, on no skip list, for *Step 1.2* to pick again next iteration.
-The failed-merge path below closed nothing, so it runs nothing.
-The merge, reconciled or not, also gets *Step 5.3*'s post-merge cleanup.
+**After a merge, including both `merged {sha}` and `merged-other` below, run *Step 1.6 — Update the triage cache after a merge* only on `update`:**
+
+```bash
+issue_state="$(gh issue view {issue_number} --json state --jq .state)" && [ "$issue_state" = CLOSED ] && echo update || echo keep
+```
+
+A stale order can leave a closed issue for *Step 1.2* to pick again next iteration.
+On `keep` or any doubt, preserve the graph and its blockers; skip this issue for
+the session. The failed-merge path below closed nothing and runs no update.
+Every merge also gets *Step 5.3* cleanup.
 
 If the merge command itself fails (branch protection, a head `--match-head-commit` refused, etc.):
 ```
@@ -218,12 +221,27 @@ If the original issue has any label in `autopilot.critical_labels`, the auto-pil
 
 Omit the `Pre-existing:` lines when `pre_existing` is `[]`. When *Write an ask* posted nothing, print `○ No new ask on #{issue_number}` (an `ask_skip`) or its `⚠` line in place of the `✓ Ask written` line.
 
-**An iteration that *Collect answers* started for a `merge` answer** (`references/asks.md`) merges one commit only: the row's `head`, or that commit brought up to date with its base, the PR's own changes unchanged. Run this entry check first, as one shell call:
+**An iteration that *Collect answers* started for a `merge` answer** (`references/asks.md`) merges one commit only: the row's `head`, or that commit brought up to date with its base, the PR's own changes unchanged. Set `{recovery_only}` to `no` only for an open, route-labelled issue from the normal collection, otherwise `yes`. Run this entry check first, as one shell call:
 
 ```bash
 set -o pipefail; head="{head}"
 pid() { gh api "repos/{owner}/{repo}/compare/$base...$1" -H "Accept: application/vnd.github.diff" | git patch-id --stable; }
-read -r now base <<<"$(gh pr view {pr_number} --json headRefOid,baseRefName --jq '"\(.headRefOid) \(.baseRefName)"')"
+view="$(gh pr view {pr_number} --json headRefOid,baseRefName,state,mergeCommit --jq '[.headRefOid,.baseRefName,.state,(.mergeCommit.oid // "-")] | join(" ")')" || exit 4
+read -r now base state landed <<<"$view"
+[ -n "$now" ] && [ -n "$base" ] && [ -n "$state" ] || exit 4
+if [ "$state" = MERGED ]; then
+  if [ "$now" = "$head" ]; then echo "merged $head"; exit; fi
+  pa="$(gh api "repos/{owner}/{repo}/commits/$now" --jq '[.parents[].sha] | join(" ")')" && read -r p1 p2 p3 <<<"$pa" && [ -n "$p1" ] || exit 4
+  if [ "$p1" != "$head" ] || [ -z "$p2" ] || [ -n "$p3" ]; then echo merged-other; exit; fi
+  # The live base can contain p2 through this very PR. Check the base before it landed.
+  sha_re='^[0-9a-f]{40}$'
+  [[ "$landed" =~ $sha_re ]] || exit 4
+  before="$(gh api "repos/{owner}/{repo}/commits/$landed" --jq '.parents[0].sha // empty')" && [[ "$before" =~ $sha_re ]] || exit 4
+  on="$(gh api "repos/{owner}/{repo}/compare/$p2...$before" --jq .behind_by)" && [[ "$on" =~ ^[0-9]+$ ]] || exit 4
+  base="$p2"; was="$(pid "$head")" && got="$(pid "$now")" && [ -n "$was" ] || exit 4
+  [ "$on" = 0 ] && [ "$got" = "$was" ] && echo "merged $now" || echo merged-other; exit
+fi
+[ "$state" = OPEN ] && [ "{recovery_only}" = no ] || exit 4
 behind="$(gh api "repos/{owner}/{repo}/compare/$base...$head" --jq .behind_by)" && [ -n "$base" ] || exit 4
 if [ "$now" != "$head" ]; then echo head-moved
 elif [ "$behind" = 0 ]; then echo "ok $head"
@@ -237,8 +255,12 @@ fi
 
 No output or a non-zero exit: stop the iteration and leave the answer unrecorded, so the next run repeats it.
 
+Neither outcome proves issue closure: apply the *Step 1.6* check above. For both merged outcomes, finish the pending answer as in `references/asks.md`.
+
+- **`merged {sha}`**: an earlier run merged that commit and stopped before its record. Run *Step 5.3* cleanup with outcome `merged`, then record the answer with `"merged": "{sha}"`: no review, fix, merge or ask.
+- **`merged-other`**: another commit landed. Run the same cleanup, record `head-moved` as `result` and write no ask.
 - **`head-moved`**: record the answer with that `result` first, then run this iteration as any other from *Step 3.1*, fixer included.
-- **`ok {sha}`**: `{sha}` is `{approved_head}`. Run as `aggressive` with `merge_partial: true`, and spawn *Step 3.1*'s reviewer with `{review_only}` `yes`: one pass that fixes and pushes nothing. Run `f='{found}'; [ -n "${f##*[!0-9]*}" ] && [ '{failures}' -ge "$f" ] || echo new-findings` with `{failures}` the row's (`null` is 0) and `{found}` the `failures` the pass reported: its output is the refusal; any other unresolved finding writes no ask: the answer is the decision. Follow the non-critical flow above — Step 1's follow-up issue when findings remain, the four Step 2a gates (Step 5.1c included), Step 2b's guarded merge and the *Step 1.6* update and *Step 5.3* cleanup that merge owes. Step 2b's shell merges `{approved_head}` only; then record the answer with `"merged": "{approved_head}"`.
+- **`ok {sha}`**: `{sha}` is `{approved_head}`. Run as `aggressive` with `merge_partial: true`, and spawn *Step 3.1*'s reviewer with `{review_only}` `yes`: one pass that fixes and pushes nothing. Run `f='{found}'; [ -n "${f##*[!0-9]*}" ] && [ '{failures}' -ge "$f" ] || echo new-findings` with `{failures}` the row's (`null` is 0) and `{found}` the `failures` the pass reported: its output is the refusal; any other unresolved finding writes no ask: the answer is the decision. Follow the non-critical flow above — Step 1's follow-up issue when findings remain, the four Step 2a gates (Step 5.1c included), Step 2b's guarded merge and the *Step 1.6* update (only on `update`) and *Step 5.3* cleanup above. Step 2b's shell merges `{approved_head}` only; then record the answer with `"merged": "{approved_head}"`.
 - **A refusal** — `base-conflict`, `changes-differ`, `new-findings`, `floor-unmet`, `gate-dependency`, `ci-red` (Step 5.1a), `gate-identity` (Step 5.1c or Step 2b's shell), `merge-failed`: never merge, never fix. Record the answer with it as `result` first, then run the critical step above with `"refused": "{refusal}"` and the PR's live head in its ask object. `ask_skip` `asked-before` there: this refusal of that commit was asked about before, and nothing is asked twice.
 
 ---
