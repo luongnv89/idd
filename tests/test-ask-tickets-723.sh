@@ -1480,7 +1480,7 @@ list_pairs() { (cd "$REPO" && bash -c "$LIST_PAIRS"); }
 save_pair; save_pair
 mkdir -p "$REPO/.git/idd/merge-asks/bad/$REASON" "$REPO/.git/idd/merge-asks/42/not-an-ask"
 is "$(list_pairs)" "42 $REASON" 'A9.1c a fresh process finds the pending merge once without the issue list'
-rmdir "$REPO/.git/idd/merge-asks/42/$REASON"
+rmdir "$REPO/.git/idd/merge-asks/42/$REASON" || fail 'A9.1e pending locator missing or not empty'
 is "$(list_pairs)" '' 'A9.1d after cleanup there is no retry'
 
 new_repo elsewhere; entry

@@ -51,17 +51,19 @@ A non-zero exit or unparsable output: print `⚠ Asks unreadable — no answer a
 **Pending merges.** Before starting a `merge` iteration, save a locator under the git common directory. Use only the positive issue number and the script's validated `review-exhausted` reason (`[a-z0-9-]{1,100}`); a failed write stops that iteration.
 
 ```bash
-common="$(git rev-parse --git-common-dir)" && [ -n "$common" ] && mkdir -p "$common/idd/merge-asks/{N}/{reason}"
+common="$(git rev-parse --git-common-dir)" && [ -n "$common" ] || exit 4
+mkdir -p "$common/idd/merge-asks/{N}/{reason}"
 ```
 
 At collection start, including on resume, list pending pairs independently of the open list. These paths locate issues, never authorize actions. Views and dry runs change nothing.
 
 ```bash
 common="$(git rev-parse --git-common-dir)" && [ -n "$common" ] || exit 4
+issue_re='^[1-9][0-9]{0,9}$'
 for path in "$common"/idd/merge-asks/*/*; do
   [ -d "$path" ] || continue
   parent="${path%/*}"; n="${parent##*/}"; reason="${path##*/}"
-  [[ "$n" =~ ^[1-9][0-9]{0,9}$ && "$reason" =~ ^review-exhausted-pr-[a-z0-9-]+$ ]] || continue
+  [[ "$n" =~ $issue_re && "$reason" =~ ^review-exhausted-pr-[a-z0-9-]+$ ]] || continue
   printf '%s %s\n' "$n" "$reason"
 done
 ```

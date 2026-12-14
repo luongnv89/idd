@@ -234,8 +234,9 @@ if [ "$state" = MERGED ]; then
   pa="$(gh api "repos/{owner}/{repo}/commits/$now" --jq '[.parents[].sha] | join(" ")')" && read -r p1 p2 p3 <<<"$pa" && [ -n "$p1" ] || exit 4
   if [ "$p1" != "$head" ] || [ -z "$p2" ] || [ -n "$p3" ]; then echo merged-other; exit; fi
   # The live base can contain p2 through this very PR. Check the base before it landed.
-  [[ "$landed" =~ ^[0-9a-f]{40}$ ]] || exit 4
-  before="$(gh api "repos/{owner}/{repo}/commits/$landed" --jq '.parents[0].sha // empty')" && [[ "$before" =~ ^[0-9a-f]{40}$ ]] || exit 4
+  sha_re='^[0-9a-f]{40}$'
+  [[ "$landed" =~ $sha_re ]] || exit 4
+  before="$(gh api "repos/{owner}/{repo}/commits/$landed" --jq '.parents[0].sha // empty')" && [[ "$before" =~ $sha_re ]] || exit 4
   on="$(gh api "repos/{owner}/{repo}/compare/$p2...$before" --jq .behind_by)" && [[ "$on" =~ ^[0-9]+$ ]] || exit 4
   base="$p2"; was="$(pid "$head")" && got="$(pid "$now")" && [ -n "$was" ] || exit 4
   [ "$on" = 0 ] && [ "$got" = "$was" ] && echo "merged $now" || echo merged-other; exit
