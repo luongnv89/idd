@@ -51,6 +51,7 @@
     }
   }());
   </script>
+  <script id="js-gate">document.documentElement.classList.add('js');</script>
   <title>Changelog — IDD Stack</title>
   <meta name="description" content="IDD Stack changelog — every release documented. Issue-Driven Development for GitHub." />
   <link rel="canonical" href="https://luongnv.com/idd/changelog.html" />
@@ -162,6 +163,7 @@
       background: transparent; border: 1px solid var(--line); border-radius: 8px;
       color: var(--fg-muted); cursor: pointer; transition: all .15s;
     }
+    html:not(.js) .theme-toggle { display: none; }
     .theme-toggle:hover { color: var(--green); border-color: rgba(0,255,65,0.35); }
     .theme-toggle .icon-moon { display: none; }
 

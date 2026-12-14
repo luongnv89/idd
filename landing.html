@@ -280,6 +280,7 @@
       background: transparent; border: 1px solid var(--line); border-radius: 8px;
       color: var(--fg-muted); cursor: pointer; transition: all .15s;
     }
+    html:not(.js) .theme-toggle { display: none; }
     .theme-toggle:hover { color: var(--green); border-color: rgba(0,255,65,0.35); }
     .theme-toggle .icon-moon { display: none; }
     html[data-theme="light"] .theme-toggle .icon-sun { display: none; }

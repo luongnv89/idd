@@ -51,6 +51,7 @@
     }
   }());
   </script>
+  <script id="js-gate">document.documentElement.classList.add('js');</script>
   <title>IDD Stack Docs — Issue-Driven Development Skills Reference</title>
   <meta name="description" content="Complete IDD Stack skills reference with command inputs, modes, requirements, and workflows." />
   <link rel="canonical" href="https://luongnv.com/idd/docs.html" />
@@ -160,6 +161,7 @@
       background: transparent; border: 1px solid var(--line); border-radius: 8px;
       color: var(--muted); cursor: pointer; transition: all .15s;
     }
+    html:not(.js) .theme-toggle { display: none; }
     .theme-toggle:hover { color: var(--green); border-color: rgba(0,255,65,.35); }
     .theme-toggle .icon-moon { display: none; }
     .hero { padding: 72px 0 42px; }
