@@ -51,12 +51,14 @@ With `triage.route.label` and `triage.route.comment` both false (the defaults), 
 **Ask** (`triage.route.label: true`, route `needs-human` or `needs-info`): Check `gh repo view --json viewerPermission --jq .viewerPermission` once per run. Set `login="$(gh api user --jq .login)"` in each command that uses `$login`, including the `--perm` retry. An empty login, or a permission other than `ADMIN`, `MAINTAIN` or `WRITE`: print `⚠ No asks — GitHub login unreadable, or no write access to this repository` once and add each label alone. Otherwise, before the label add, render the ask from the live issue and the same answers file:
 
 ```bash
-gh issue view {N} --json number,title,body,labels,comments > .idd/cache/ask-issue-{N}.json && login="$(gh api user --jq .login)" && python3 shared/scripts/gi-route.py --ask --login "$login" --issue .idd/cache/ask-issue-{N}.json < .idd/cache/route-{N}.json
+gh issue view {N} --json number,title,body,labels,comments > .idd/cache/ask-issue-{N}.json &&
+login="$(gh api user --jq .login)" &&
+python3 shared/scripts/gi-route.py --ask --login "$login" --issue .idd/cache/ask-issue-{N}.json < .idd/cache/route-{N}.json
 ```
 
 Delete `.idd/cache/ask-issue-{N}.json` after the last read of it, never before.
 
-- **`ask_skip` is `confirm`** — the script trusts a marker or an answer only from an account whose write access it was given. For each login in `confirm` run `gh api repos/{owner}/{repo}/collaborators/{account}/permission --jq .permission` (a failed call or empty output is `failed`), rerun the line starting at `login=` with `--perm` and one `{account}={permission}` per login appended, and judge that output only.
+- **`ask_skip` is `confirm`** — the script trusts a marker or an answer only from an account whose write access it was given. For each login in `confirm` run `gh api repos/{owner}/{repo}/collaborators/{account}/permission --jq .permission` (a failed call or empty output is `failed`), retry from `login=` with `--perm` and one `{account}={permission}` per login appended, and judge that output only.
 - **`ask` is text** — post only the script's `ask` field: write it to `.idd/cache/ask-{N}.md` with the Write tool, run `gh issue comment {N} --body-file .idd/cache/ask-{N}.md`, delete the file, then add the label. The planned-writes line reads `○ #N  + route:needs-human · ask`. A recorded `keep` suppresses a repeat only while the title and body match the ask. After an edit, the script renders a new ask if the same reason still applies; the label stays.
 - **`ask_skip` is `asked-before`, `open-ask` or `unjudged`** — the question is already on the issue, or a lookup failed: post nothing, add the label.
 - **`ask_skip` is `released`** — a maintainer's recorded answer released the issue for this very question, and its title and body are the ones that ask was written for: post nothing and add **no** label; print `○ #N released by an answered ask — not held again`. After an edit to either, the script renders the ask again and the hold goes back.

@@ -1784,7 +1784,7 @@ grep -qF 'python3 references/scripts/gi-route.py --ask --login "$login" --issue'
     esac
   }
   unset login
-  sed -n '/^gh issue view .*gi-route\.py --ask /s/{N}/12/gp' references/route-mode.md > render-ask.sh
+  sed -n '/^gh issue view .*ask-issue-/,/^```/ { /^```/!p; }' references/route-mode.md | sed 's/{N}/12/g' > render-ask.sh
   source ./render-ask.sh > rendered.json &&
     python3 -c 'import json; assert json.load(open("rendered.json"))["ask"].startswith("<!-- idd:ask v1 reason=route-needs-human-injection assignee=octocat ")'
 ) && pass "A8.4b a fresh shell renders the held issue's ask for the current login" \
