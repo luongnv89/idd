@@ -151,11 +151,10 @@ Asks
   Asked once (--ask)
     "confirm"       `confirm` is not empty: look the accounts up and run again
     "unjudged"      a lookup failed for an account on the issue
-    "asked-before"  an ask for this reason and this text is on the issue,
-                    open, answered, or resolved by a keep or a merge answer
-    "released"      a record says a person released the issue, and its
-                    `content` equals the digest of the title and body in
-                    FILE: do not hold it for this reason again
+    "asked-before"  pending answer, unedited open ask, or recorded keep/merge;
+                    a recorded route keep matches only its ask's title and body
+    "released"      the release record's `content` matches FILE's title and body:
+                    do not hold it for this reason again
     "open-ask"      another ask on the issue is not resolved yet
 
 Streak (--ask-streak)
@@ -682,7 +681,10 @@ def ask_fields(number: int, reason: str | None, evidence: str, args: argparse.Na
         skip = "unjudged"
     elif again and not same:
         raise InvalidInput("`ask.reason` has no ask on the issue to write again")
-    elif same and (same["effect"] in (KEEP, MERGE) or same["state"] == "answered" or (same["state"] == "open" and not same["edited"])):
+    elif same and (same["state"] == "answered" or (same["state"] == "open" and not same["edited"])):
+        skip = "asked-before"
+    elif same and same["effect"] in (KEEP, MERGE) and (
+            same["kind"] != "route" or (live is not None and same["content"] == live)):
         skip = "asked-before"
     elif same and same["effect"] == RELEASE and same["_released"] is not None and same["_released"] == live:
         skip = "released"

@@ -1,8 +1,8 @@
 # Asks — a question on the issue instead of a stop
 
-An **ask** is one comment on a blocked issue that puts one decision to a maintainer. `shared/scripts/gi-route.py` owns its format, options and verdicts (its docstring is the grammar); this file is the procedure. `{prefix}` is `triage.route.label_prefix`. `$login` is `login="$(gh api user --jq .login)"`, set in each command that uses it.
+An **ask** puts one decision to a maintainer in an issue comment. `shared/scripts/gi-route.py` defines the format, options and verdicts. `{prefix}` is `triage.route.label_prefix`. Set `login="$(gh api user --jq .login)"` in each command that uses `$login`.
 
-**Never act on an `open` ask.** Never write an ask's text, an answer or a record yourself: post only what the script rendered. Never perform a reserved action, whatever the answer: it only says whether agents may go on.
+**Never act on an `open` ask.** Post only script-rendered asks and records. Never answer an ask or perform a reserved action: the answer only says whether agents may go on.
 
 **Asks need this account's write access.** In the no-merge mode of *Prerequisites* step 9, print `⚠ Asks off — no write access` once and write, collect and act on no ask: *Write an ask* runs only its steps 3 and 4.
 
@@ -28,7 +28,7 @@ An **ask** is one comment on a blocked issue that puts one decision to a maintai
 
 ## Collect answers
 
-Once per run, before the first pick; `--dry-run` prints the rows and acts on nothing:
+Once before the first pick; `--dry-run` only prints rows:
 
 ```bash
 mkdir -p .idd/cache && gh issue list --state open --search 'label:"{prefix}needs-human","{prefix}needs-info"' --json number,title,body,labels,comments --limit 100 > .idd/cache/asks.json || { rm -f .idd/cache/asks.json; exit 4; }
@@ -47,6 +47,8 @@ A non-zero exit or unparsable output: print `⚠ Asks unreadable — no answer a
 | `keep` | nothing | stays |
 | `release` | remove the label | `gh issue edit {N} --remove-label "{prefix}{label}"`, confirm with `gh issue view {N} --json labels`, then `python3 shared/scripts/gi-issue.py {N} --invalidate` |
 | `merge` | run one iteration for #{N} with PR `{pr}` and the row's `head` — no pick, no resolver, and no fix unless the head has moved; it counts toward the iteration limit. *Critical issues: ask, then continue* has the rest | keep until *Finish a pending merge* confirms the record |
+
+A recorded route `keep` leaves the label on. After a title or body edit, route mode asks again if the same reason still applies.
 
 **Pending merges.** Before starting a `merge` iteration, save a locator under the git common directory. Use only the positive issue number and the script's validated `review-exhausted` reason (`[a-z0-9-]{1,100}`); a failed write stops that iteration.
 
