@@ -408,6 +408,13 @@
     html[data-theme="light"] .tl-card:hover { border-color: rgba(0,117,30,0.25); }
     html[data-theme="light"] .tl-expand:hover { border-color: rgba(0,117,30,0.3); }
     html[data-theme="light"] .tl-body code { background: rgba(0,117,30,0.07); }
+    /* WCAG 2.2.2: reduced-motion users get instant anchor jumps and no
+       auto-running shimmer loop — same reduce block as landing.html, plus
+       the scroll-behavior override this page's smooth scrolling needs. */
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
   </style>
   <!-- F-UX-003: the timeline and the three API-derived stats only ever fill in
        from script. Without scripting the skeletons would shimmer forever and
@@ -631,9 +638,15 @@
 
           var detail = el('div', 'tl-detail');
           var expand = el('button', 'tl-expand', 'Details ▾');
+          // WCAG 4.1.2: a disclosure button must expose its expanded state and
+          // control the region it toggles.
+          detail.id = 'tl-detail-' + i;
+          expand.setAttribute('aria-controls', detail.id);
+          expand.setAttribute('aria-expanded', 'false');
           expand.addEventListener('click', function () {
-            detail.classList.toggle('open');
-            expand.textContent = detail.classList.contains('open') ? 'Less ▴' : 'Details ▾';
+            var open = detail.classList.toggle('open');
+            expand.setAttribute('aria-expanded', String(open));
+            expand.textContent = open ? 'Less ▴' : 'Details ▾';
           });
           card.appendChild(expand);
 

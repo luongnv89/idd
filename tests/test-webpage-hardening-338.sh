@@ -131,6 +131,9 @@ class El {
   }
   get href() { return this.attrs.href || ''; }
   set href(v) { this.attrs.href = String(v); }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+  removeAttribute(k) { delete this.attrs[k]; }
   get textContent() {
     if (this.children.length === 0) return this._text;
     return this.children.map(function (c) { return c.textContent; }).join('');
@@ -239,12 +242,19 @@ new Promise(function (r) { setTimeout(r, 50); }).then(function () {
     if (!btn) die('valid: expand button missing');
     const detail = nodes.find(function (n) { return n.className === 'tl-detail'; });
     if (!detail) die('valid: detail container missing');
+    // WCAG 4.1.2: the disclosure button names the region it controls and
+    // reports expanded/collapsed on every toggle, starting collapsed.
+    if (!detail.id) die('valid: detail region has no id');
+    if (btn.getAttribute('aria-controls') !== detail.id) die('valid: aria-controls does not point at the detail region');
+    if (btn.getAttribute('aria-expanded') !== 'false') die('valid: initial aria-expanded is not "false"');
     btn.click();
     if (!detail.classList.contains('open')) die('valid: click did not open detail');
+    if (btn.getAttribute('aria-expanded') !== 'true') die('valid: aria-expanded did not become "true" on open');
     if (btn.textContent !== 'Less ▴') die('valid: click did not relabel button');
     btn.click();
     if (detail.classList.contains('open')) die('valid: second click did not close detail');
-    process.stdout.write('valid tag linked correctly; details toggle works\n');
+    if (btn.getAttribute('aria-expanded') !== 'false') die('valid: aria-expanded did not return to "false" on close');
+    process.stdout.write('valid tag linked correctly; details toggle works and exposes aria-expanded/aria-controls\n');
   } else if (scenario === 'fallback') {
     if (timeline.children.length === 0) die('fallback: nothing rendered offline');
     const bad = anchors.filter(function (a) {
@@ -271,7 +281,7 @@ for scenario_name in xss valid fallback; do
   label=""
   case "$scenario_name" in
     xss) label="mocked <script>/quote payload renders inert (no SCRIPT nodes, no anchor for hostile tag)" ;;
-    valid) label="validated tag produces the release link; details toggle works" ;;
+    valid) label="validated tag produces the release link; details toggle works and exposes aria-expanded/aria-controls" ;;
     fallback) label="offline fallback renders known releases through the safe path" ;;
   esac
   if node "$TMP/harness.cjs" "$CHANGELOG" "$scenario_name" >"$TMP/out-$scenario_name.txt" 2>&1; then

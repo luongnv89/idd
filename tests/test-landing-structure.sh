@@ -28,7 +28,9 @@
 #   B1-B6 node DOM shim driving the page's real inline script: the clock
 #        reveals rows and types commands; autoplay moves on; pause and a
 #        hidden tab stop the clock; manual navigation turns autoplay off;
-#        reduced motion shows the final frame and stays; ?slide=&t= seeks
+#        reduced motion shows the final frame and stays; ?slide=&t= seeks.
+#        Every scenario also asserts WCAG 2.5.3: each slide tab's accessible
+#        name contains its visible .dot-label text
 #
 # Usage: bash tests/test-landing-structure.sh
 # Returns: exit 0 if all tests pass, exit 1 on any failure.
@@ -289,6 +291,18 @@ let now = 1000;
 function run(ms) { const stop = now + ms; while (now < stop) { now += 50; const cb = rafCb; rafCb = null; cb(now); } }
 const cur = () => slides.findIndex((s) => s.node.cls.has('is-current'));
 const die = (msg) => { console.error(scenario + ': ' + msg); process.exit(1); };
+// WCAG 2.5.3 Label in Name: every slide tab's accessible name must contain
+// the visible .dot-label text, so voice control can target the tab as shown.
+const dotProblems = [];
+ids.dots.children.forEach((d, i) => {
+  const visible = d.children.length ? d.children[0].textContent : '';
+  const name = d.getAttribute('aria-label') || '';
+  if (!visible || name.indexOf(visible) === -1) {
+    dotProblems.push('tab ' + (i + 1) + ' accessible name ' + JSON.stringify(name) +
+      ' lacks its visible label ' + JSON.stringify(visible));
+  }
+});
+if (dotProblems.length) die('slide tabs violate Label in Name: ' + dotProblems.join('; '));
 function frameAt(i, t) {
   // Every row shows exactly when at <= t < until; a typed command shows its
   // first floor((t - typeAt) / speed) characters.

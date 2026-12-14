@@ -325,6 +325,13 @@
     html[data-theme="light"] .nav-menu-panel { box-shadow: 0 24px 60px -24px rgba(0,0,0,.18); }
     html[data-theme="light"] .nav-menu-panel a:hover,
     html[data-theme="light"] .nav-menu-panel a:focus-visible { background: rgba(0,117,30,.07); }
+    /* WCAG 2.2.2: reduced-motion users get instant anchor jumps — same
+       reduce block as landing.html, plus the scroll-behavior override
+       this page's smooth scrolling needs. */
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
   </style>
   <!-- FAQ structured data — mirrors the visible #faq questions verbatim -->
   <script type="application/ld+json">

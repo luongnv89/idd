@@ -925,7 +925,9 @@ asm install https://github.com/luongnv89/idd" aria-label="Copy the install comma
       var dot = document.createElement('button');
       dot.type = 'button';
       dot.className = 'dot';
-      dot.setAttribute('aria-label', 'Go to slide ' + (i + 1) + ': ' + slide.title);
+      // WCAG 2.5.3 Label in Name: the accessible name starts with the visible
+      // .dot-label text, so voice control can target the tab by what it shows.
+      dot.setAttribute('aria-label', (slide.node.dataset.label || '') + ' — Go to slide ' + (i + 1) + ': ' + slide.title);
       var label = document.createElement('span');
       label.className = 'dot-label';
       label.textContent = slide.node.dataset.label || '';

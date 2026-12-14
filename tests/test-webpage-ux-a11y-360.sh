@@ -24,6 +24,10 @@
 #
 # Also re-guards the invariant that none of this loosened the CSP metas.
 #
+# T6-T8 pin the WCAG fixes from the #747 review: 2.5.3 Label in Name on the
+# slide tabs, 4.1.2 aria-expanded/aria-controls on the changelog disclosure,
+# and 2.2.2 prefers-reduced-motion overrides on docs.html/changelog.html.
+#
 # Sections:
 #   Static   — string/structure assertions (always run).
 #   CSS      — python3 cascade walk over each page's <style>: resolves the
@@ -119,6 +123,35 @@ if [ "$csp_ok" -eq 1 ]; then
   pass "T5: CSP still default-src 'self', no unsafe-eval / wildcard / http: source"
 else
   fail "T5: a page's CSP was loosened"
+fi
+
+# ── WCAG 4.1.2: the changelog Details disclosure exposes its state ────────
+if grep -q "setAttribute('aria-controls'" "$CHANGELOG" \
+   && grep -q "setAttribute('aria-expanded', 'false')" "$CHANGELOG" \
+   && grep -q "setAttribute('aria-expanded', String(" "$CHANGELOG"; then
+  pass "T6 (4.1.2): changelog Details button wires aria-controls and toggles aria-expanded from 'false'"
+else
+  fail "T6 (4.1.2): changelog Details button does not expose its expanded state"
+fi
+
+# ── WCAG 2.5.3 Label in Name: slide tabs are named by their visible label ─
+if grep -Eq "setAttribute\('aria-label',[^;]*dataset\.label" "$LANDING"; then
+  pass "T7 (2.5.3): slide tab accessible names are built from the visible .dot-label"
+else
+  fail "T7 (2.5.3): slide tab accessible name omits the visible label"
+fi
+
+# ── WCAG 2.2.2: docs/changelog honor prefers-reduced-motion like landing ────
+rm_ok=1
+for page in "$DOCS" "$CHANGELOG"; do
+  blk="$(grep -A3 '@media (prefers-reduced-motion: reduce)' "$page" || true)"
+  echo "$blk" | grep -q 'scroll-behavior: auto' || rm_ok=0
+  echo "$blk" | grep -q 'animation: none' || rm_ok=0
+done
+if [ "$rm_ok" -eq 1 ]; then
+  pass "T8 (2.2.2): docs.html and changelog.html disable smooth scroll and animations under prefers-reduced-motion"
+else
+  fail "T8 (2.2.2): docs.html or changelog.html lacks a prefers-reduced-motion override"
 fi
 
 echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
