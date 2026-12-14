@@ -1347,6 +1347,8 @@ EOF
 fi
 # AC3 — route mode writes the ask.
 has "$MODE" 'python3 shared/scripts/gi-route.py --ask --login "$login" --issue' "A7.26 route mode renders the ask with the script"
+hasflat "$MODE" 'Set `login="$(gh api user --jq .login)"` in each command that uses `$login`, including the `--perm` retry.' \
+  "A7.26b route mode rebinds the login for each ask command (#729)"
 hasflat "$MODE" 'post only the script'"'"'s `ask` field' "A7.27 route mode posts only what the script rendered"
 hasflat "$MODE" '`released`' "A7.28 route mode does not put back a hold a person released"
 hasflat "$MODE" 'delete the file once the **Ask** step below has read it or is not due' "A7.28b the answers file outlives the ask that reads it"
@@ -1766,6 +1768,27 @@ grep -qF 'python3 references/scripts/gi-route.py --asks --login "$login"' "$ROOT
   && pass "A8.3 the built procedure runs the bundled copy" || fail "A8.3 built asks.md not rewritten"
 grep -qF 'python3 references/scripts/gi-route.py --ask --login "$login" --issue' "$ROOT/skills/issue-triage/references/route-mode.md" \
   && pass "A8.4 built route-mode.md renders the ask" || fail "A8.4 built route-mode.md lacks the ask — rebuild"
+
+# Run the packaged example in a fresh shell, not the shell that checked access.
+(
+  SUB="$TMP/fresh-shell"
+  mkdir -p "$SUB/.idd/cache"
+  cd "$SUB" || exit 1
+  ln -s "$ROOT/skills/issue-triage/references" references
+  printf '%s\n' '{"number":12,"answers":{"scope":"yes","clarity":"yes","criteria":"yes","duplicate":"no","size":"S","injection":"yes"}}' > .idd/cache/route-12.json
+  gh() {
+    case "$*" in
+      'api user --jq .login') echo octocat ;;
+      'issue view 12 --json number,title,body,labels,comments') echo '{"number":12,"title":"Example","body":"Text","labels":[],"comments":[]}' ;;
+      *) return 1 ;;
+    esac
+  }
+  unset login
+  sed -n '/^gh issue view .*ask-issue-/,/^```/ { /^```/!p; }' references/route-mode.md | sed 's/{N}/12/g' > render-ask.sh
+  source ./render-ask.sh > rendered.json &&
+    python3 -c 'import json; assert json.load(open("rendered.json"))["ask"].startswith("<!-- idd:ask v1 reason=route-needs-human-injection assignee=octocat ")'
+) && pass "A8.4b a fresh shell renders the held issue's ask for the current login" \
+  || fail "A8.4b the shipped route ask lost its login (#729)"
 grep -qE '^      - name: test-ask-tickets-723$' "$WORKFLOW" && has "$WORKFLOW" 'run: bash tests/test-ask-tickets-723.sh' \
   "A8.5 dist-check runs this test as a named step" || fail "A8.5 no named step for this test"
 
