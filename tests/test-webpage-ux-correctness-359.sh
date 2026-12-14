@@ -3,9 +3,9 @@
 #
 # Closes F-UX-001 / F-UX-003 / F-UX-008 / F-UX-011 from the modernization
 # report:
-#   F-UX-001. Scroll-reveal hiding is gated on a `.js` class that only script
-#       can set, so with JavaScript disabled every .reveal block — including
-#       the hero and the install command box — stays visible.
+#   F-UX-001. Hiding is gated on a `.js` class that only script can set, so
+#       with JavaScript disabled every slide of the landing page (and any
+#       .reveal block) stays visible.
 #   F-UX-003. changelog.html degrades without script: the shimmer skeletons
 #       are hidden and a <noscript> block points at CHANGELOG.md instead of
 #       shimmering forever.
@@ -22,7 +22,7 @@
 # Sections:
 #   Static   — string/structure assertions (always run).
 #   CSS      — python3 scan of landing.html's <style>: no rule may hide
-#              .reveal without a genuine `.js` class requirement (not a
+#              a .slide or .reveal without a genuine `.js` class requirement (not a
 #              substring match; `:not(.js)` does not count).
 #   Behavior — node DOM-shim driving landing.html's real inline script through
 #              five clipboard scenarios (ok / reject / throws / missing /
@@ -84,7 +84,7 @@ for selector, body in re.findall(r'([^{}]+)\{([^{}]*)\}', css):
         continue
     for part in selector.split(','):
         part = ' '.join(part.split())
-        if '.reveal' not in part:
+        if '.reveal' not in part and '.slide' not in part:
             continue
         if not requires_js_class(part):
             bad.append(part)
@@ -196,18 +196,19 @@ else
   fail "T2 (F-UX-001): gate script is not inside <head> (line $gate_line vs </head> $head_end)"
 fi
 
-if grep -q '\.js \.reveal' "$LANDING"; then
-  pass "T3 (F-UX-001): reveal rules are scoped under .js"
+# The slideshow hides every slide but the current one only under .js, so a
+# browser without script shows all five slides as one scrolling page.
+if grep -q '\.js \.slide:not(\.is-current) { display: none; }' "$LANDING"; then
+  pass "T3 (F-UX-001): slide hiding is scoped under .js"
 else
-  fail "T3 (F-UX-001): no .js-scoped .reveal rule found"
+  fail "T3 (F-UX-001): no .js-scoped rule hides the non-current slides"
 fi
 
-# Reveal markup itself is untouched — the fix is in the gate, not the markup.
-reveals="$(grep -c 'class="[^"]*reveal' "$LANDING" || true)"
-if [ "$reveals" -ge 20 ]; then
-  pass "T4 (F-UX-001): $reveals .reveal blocks still present (markup untouched)"
+slides="$(grep -c '<article class="slide' "$LANDING" || true)"
+if [ "$slides" -eq 5 ]; then
+  pass "T4 (F-UX-001): all 5 slides are static markup (readable without script)"
 else
-  fail "T4 (F-UX-001): expected the .reveal markup to survive, found $reveals"
+  fail "T4 (F-UX-001): expected 5 static slides, found $slides"
 fi
 
 # ── F-UX-003: noscript fallback ────────────────────────────────────────────

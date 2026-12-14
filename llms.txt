@@ -4,7 +4,7 @@
 
 ## Start here
 
-- [Landing page](https://luongnv.com/idd/): Product overview, installation command, and workflow summary.
+- [Landing page](https://luongnv.com/idd/): Simulated walkthrough of install, `/issue-creator`, `/issue-resolver`, `/issue-pr-review` and `/auto-pilot`, with the command and agent prompt for each.
 - [Skills reference](https://luongnv.com/idd/docs.html): Complete command reference for `/init-idd`, `/issue-creator`, `/plan-to-issues`, `/issue-analysis`, `/issue-triage`, `/issue-resolver`, `/issue-pr-review`, `/auto-pilot`, and `/idd-doctor`.
 - [GitHub repository](https://github.com/luongnv89/idd): Source code, issues, releases, and contribution workflow.
 - [README](https://github.com/luongnv89/idd/blob/main/README.md): Installation, methodology, examples, and command table.

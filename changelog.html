@@ -166,7 +166,7 @@
     .theme-toggle .icon-moon { display: none; }
 
     /* F-UX-002: below the breakpoint only the GitHub CTA survives, so this
-       <details> disclosure carries Docs, Changelog and the landing anchors.
+       <details> disclosure carries Home, Docs and Changelog.
        No script involved — it works with JavaScript off. */
     .nav-menu { display: none; position: relative; }
     .nav-menu > summary {
@@ -408,6 +408,13 @@
     html[data-theme="light"] .tl-card:hover { border-color: rgba(0,117,30,0.25); }
     html[data-theme="light"] .tl-expand:hover { border-color: rgba(0,117,30,0.3); }
     html[data-theme="light"] .tl-body code { background: rgba(0,117,30,0.07); }
+    /* WCAG 2.2.2: reduced-motion users get instant anchor jumps and no
+       auto-running shimmer loop — same reduce block as landing.html, plus
+       the scroll-behavior override this page's smooth scrolling needs. */
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
   </style>
   <!-- F-UX-003: the timeline and the three API-derived stats only ever fill in
        from script. Without scripting the skeletons would shimmer forever and
@@ -433,11 +440,8 @@
       </a>
       <nav class="nav-links">
         <a href="./">Home</a>
-        <a href="./#how">How it works</a>
-        <a href="./#commands">Commands</a>
         <a href="docs.html">Docs</a>
         <a href="changelog.html" class="active" aria-current="page">Changelog</a>
-        <a href="./#install">Install</a>
         <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to light theme" title="Switch to light theme">
           <svg class="icon-sun" width="17" height="17" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.6"/><g stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.4 1.4M11.55 11.55l1.4 1.4M12.95 3.05l-1.4 1.4M4.45 11.55l-1.4 1.4"/></g></svg>
           <svg class="icon-moon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M13.6 9.6A6 6 0 1 1 6.4 2.4a4.8 4.8 0 0 0 7.2 7.2Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
@@ -449,11 +453,8 @@
           <summary>Menu</summary>
           <div class="nav-menu-panel">
             <a href="./">Home</a>
-            <a href="./#how">How it works</a>
-            <a href="./#commands">Commands</a>
             <a href="docs.html">Docs</a>
             <a href="changelog.html" class="active" aria-current="page">Changelog</a>
-            <a href="./#install">Install</a>
           </div>
         </details>
       </nav>
@@ -520,7 +521,7 @@
       </a>
       <div class="foot-links">
         <a href="https://github.com/luongnv89/idd">GitHub</a>
-        <a href="./#commands">Commands</a>
+        <a href="docs.html#quick-map">Commands</a>
         <a href="docs.html">Docs</a>
         <a href="changelog.html">Changelog</a>
         <a href="https://github.com/luongnv89/idd/blob/main/LICENSE">License</a>
@@ -637,9 +638,15 @@
 
           var detail = el('div', 'tl-detail');
           var expand = el('button', 'tl-expand', 'Details ▾');
+          // WCAG 4.1.2: a disclosure button must expose its expanded state and
+          // control the region it toggles.
+          detail.id = 'tl-detail-' + i;
+          expand.setAttribute('aria-controls', detail.id);
+          expand.setAttribute('aria-expanded', 'false');
           expand.addEventListener('click', function () {
-            detail.classList.toggle('open');
-            expand.textContent = detail.classList.contains('open') ? 'Less ▴' : 'Details ▾';
+            var open = detail.classList.toggle('open');
+            expand.setAttribute('aria-expanded', String(open));
+            expand.textContent = open ? 'Less ▴' : 'Details ▾';
           });
           card.appendChild(expand);
 
