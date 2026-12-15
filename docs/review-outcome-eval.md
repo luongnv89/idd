@@ -28,7 +28,8 @@ gh pr list --state merged --limit 1000 \
 gh issue list --state all --limit 1000 \
   --json number,title,body,labels,state,stateReason,createdAt > "$work/issues.json"
 git log --format='%H %P%n%B%x00' origin/main > "$work/history.txt"
-python3 src/shared/scripts/gi-stats.py --json --limit 500 > "$work/stats.json"
+stats="$(python3 src/shared/scripts/gi-stats.py --json --limit 500)"
+printf '%s\n' "$stats" > "$work/stats.json"
 python3 -c 'import json,sys
 print(" ".join(sorted({str(r["number"]) for p in json.load(open(sys.argv[1]))
                        for r in p.get("closingIssuesReferences") or []})))' \
