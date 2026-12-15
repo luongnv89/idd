@@ -1,0 +1,171 @@
+[
+ {
+  "pr": 101,
+  "review": {
+   "result": "NEEDS_FIX",
+   "issues_found": 1,
+   "fixable_count": 1,
+   "issues": [
+    {
+     "category": "correctness",
+     "severity": "fix",
+     "description": "problem",
+     "file": "src/a.py",
+     "line": 3,
+     "confidence": 90
+    }
+   ],
+   "pre_existing": []
+  }
+ },
+ {
+  "pr": 102,
+  "review": {
+   "result": "NEEDS_FIX",
+   "issues_found": 1,
+   "fixable_count": 1,
+   "issues": [
+    {
+     "category": "correctness",
+     "severity": "fix",
+     "description": "problem",
+     "file": "src/a.py",
+     "line": 3,
+     "confidence": 90
+    }
+   ],
+   "pre_existing": []
+  }
+ },
+ {
+  "pr": 103,
+  "review": {
+   "result": "NEEDS_FIX",
+   "issues_found": 1,
+   "fixable_count": 1,
+   "issues": [
+    {
+     "category": "correctness",
+     "severity": "fix",
+     "description": "problem",
+     "file": "./src/a.py",
+     "line": 3,
+     "confidence": 90
+    }
+   ],
+   "pre_existing": []
+  }
+ },
+ {
+  "pr": 104,
+  "review": {
+   "result": "NEEDS_FIX",
+   "issues_found": 1,
+   "fixable_count": 1,
+   "issues": [
+    {
+     "category": "correctness",
+     "severity": "fix",
+     "description": "problem",
+     "file": "src/b.py",
+     "line": 3,
+     "confidence": 90
+    }
+   ],
+   "pre_existing": []
+  }
+ },
+ {
+  "pr": 106,
+  "review": {
+   "result": "NEEDS_FIX",
+   "issues_found": 2,
+   "fixable_count": 2,
+   "issues": [
+    {
+     "category": "correctness",
+     "severity": "fix",
+     "description": "problem",
+     "file": "src/q.py",
+     "line": 3,
+     "confidence": 90
+    },
+    {
+     "category": "correctness",
+     "severity": "fix",
+     "description": "problem",
+     "file": "src/r.py",
+     "line": 3,
+     "confidence": 90
+    }
+   ],
+   "pre_existing": []
+  }
+ },
+ {
+  "pr": 107,
+  "review": {
+   "result": "NEEDS_FIX",
+   "issues_found": 1,
+   "fixable_count": 1,
+   "issues": [
+    {
+     "category": "correctness",
+     "severity": "fix",
+     "description": "problem",
+     "file": "src/c.py",
+     "line": 3,
+     "confidence": 90,
+     "locations": [
+      {
+       "file": "src/c.py",
+       "line": 1
+      },
+      {
+       "file": "src/a.py",
+       "line": 1
+      }
+     ]
+    }
+   ],
+   "pre_existing": []
+  }
+ },
+ {
+  "pr": 108,
+  "review": {
+   "result": "PASS",
+   "issues_found": 0,
+   "fixable_count": 0,
+   "issues": [],
+   "pre_existing": []
+  }
+ },
+ {
+  "pr": 109,
+  "review": {
+   "result": "NEEDS_FIX",
+   "issues_found": 2,
+   "fixable_count": 2,
+   "issues": [
+    {
+     "category": "correctness",
+     "severity": "fix",
+     "description": "problem",
+     "file": "src/a.py",
+     "line": 3,
+     "confidence": 90
+    },
+    {
+     "category": "correctness",
+     "severity": "fix",
+     "description": "problem",
+     "file": "src/a.py",
+     "line": 3,
+     "confidence": 90
+    }
+   ],
+   "pre_existing": []
+  }
+ }
+]

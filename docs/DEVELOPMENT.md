@@ -269,6 +269,8 @@ Real-agent behavior is measured outside this hermetic suite, in the opt-in promo
 
 To check a skill change against work IDD already shipped, replay closed issues: [replay-set.md](replay-set.md) picks them (closed as done, acceptance criteria, a merged PR whose verification table is all `pass`, not flagged by the `/auto-pilot --stats` look-back, spread across labels) and replays each from its merge base. It is a regression check, not a held-out one.
 
+To measure the reviewer against real outcomes, use the PRs the look-back flags: [review-outcome-eval.md](review-outcome-eval.md) builds a set from PRs that were reverted, had their issue reopened or needed a follow-up bug fix, reviews each pre-merge head blind, and reports the catch rate for one reviewer commit (`scripts/review-outcome-eval.py`).
+
 When testing manually, run the modified skill against a test repository, check that terminal output matches `DESIGN.md` and that GitHub issues/PRs are created correctly.
 
 ## Key Conventions
