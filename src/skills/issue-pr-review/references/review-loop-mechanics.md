@@ -495,8 +495,8 @@ check, never restored (`references/progress-record-mechanics.md`).
 To minimize token usage, the review loop **reuses the same reviewer agent** across fix cycles instead of spawning a fresh one each time. The reviewer already has the codebase context loaded, so subsequent reviews are cheaper.
 
 - **Cycle 1:** Spawn a new reviewer agent (cold start — reads diff, files, context).
-- **Cycles 2+:** Send the reviewer a follow-up message via `SendMessage` asking it to re-review the diff after fixes were applied. The agent retains its context and only needs to re-read the updated diff, not re-discover the entire codebase.
-- **Confirmation pass:** After the fixer reports all issues resolved, spawn a **fresh confirmation reviewer** (separate agent, no memory of prior cycles) for an unbiased final check. This is the only fresh spawn after cycle 1.
+- **Cycles 2+:** Send the reviewer a follow-up message via `SendMessage` asking it to re-review the diff after fixes were applied, with the fix delta and the *Closed findings* ledger. The agent retains its context and only needs to re-read the updated diff, not re-discover the entire codebase.
+- **Confirmation pass:** After the fixer reports all issues resolved, spawn a **fresh confirmation reviewer** (separate agent, no memory of prior cycles) for an unbiased final check. It gets the *Closed findings* ledger, never the earlier conversation. This is the only fresh spawn after cycle 1.
 
 This trades perfect independence between cycles (which rarely matters in practice — the reviewer was already correct about what the issues were) for significant token savings. The fresh confirmation pass at the end catches anything the reused reviewer might have missed.
 
@@ -532,6 +532,17 @@ Pass to the reviewer:
 - `confidence_threshold`: `review.confidence_threshold` (default 80) — the reviewer reports only findings scored at or above this floor, except a `constraints` finding, reported at any confidence; ui-reviewer keeps its own 75 floor
 - `review_mode`: `review` (`challenge_context` empty) — the PR body never selects challenge mode
 - `practice_packs`: the packs `references/practice-packs.md` selects from `gh pr diff {N}` and the linked issue, counting the change as classified sensitive when the *Depth gate*'s risk tier (its step 4) is `sensitive`; select once in cycle 1 and bind the same set in the confirmation pass
+- `closed_findings` and `fix_delta_command`: empty in cycle 1; later rounds bind them from *Closed findings* below
+
+## Closed findings
+
+A finding closed once stays closed unless there is new evidence; every round still reviews the whole diff at every severity. The main agent keeps the ledger:
+
+- Number reviewer findings `R1`, `R2`, … in first-report order; that is the fixer's `finding_id`. One the fixer lists under `fixed` is closed: keep the reviewer's `id`, `file`, `line`, `locations`, `description`, and `resolution` = `fixed in <sha>`. Open, partly fixed, `note` and `pre_existing` findings never enter it, so Step 7 and the strict gate read the final cycle as before.
+- A finding raised with `reopens` leaves the ledger and is open again until fixed.
+- Record each review's `headRefOid` (40 lowercase hex, checked). `fix_delta_command` = `git diff <last reviewed head>..<new head>`; for the confirmation pass, from the cycle-1 head. It is context: the reviewer still runs `{diff_command}`.
+- No ledger yet (cycle 1, the first round after a resume, or `qa_handoff = trusted`): pass both empty.
+- Step 3 prints `↺ reopened {id}: {description}` for `reopens`, and its Remaining line ends `↺ {id}`; otherwise it is an ordinary finding for the loop and *Stagnation*. The progress record stores `locations` as one string (`references/progress-record-mechanics.md`).
 
 ## Cycles 2+ — Re-review via SendMessage
 
@@ -542,12 +553,15 @@ The fixer applied changes. Re-review the PR diff to check if the issues were res
 
 Run: {diff_command}
 
+Fixes since your last review: {fix_delta_command}
+Closed findings: {closed_findings}
+
 Return the same JSON format as before, with your full current `pre_existing` list.
 ```
 
 ## Confirmation pass
 
-After the fix cycle reports zero fixable issues, spawn a **fresh** confirmation reviewer (new agent, no memory of prior cycles):
+After the fix cycle reports zero fixable issues, spawn a **fresh** confirmation reviewer (new agent, no memory of prior cycles), with the whole ledger as `closed_findings`:
 
 ```python
 Agent(
