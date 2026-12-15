@@ -554,7 +554,7 @@ Closed findings: {closed_findings}
 
 Run: {fix_delta_command}
 
-Return the same JSON format as before, with your full current `pre_existing` list and every `note` that still applies.
+Return the same JSON format as before, with your full current `pre_existing` list. Include every `note` that still applies.
 ```
 
 ## Confirmation pass
