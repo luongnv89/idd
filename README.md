@@ -148,16 +148,23 @@ Dependency detection, priority suggestions, parallelizable work, stale issue war
 
 ### 5. Go hands-free with auto-pilot
 
+Excerpt from the first iteration:
+
 ```
-  ◆ auto-pilot        starting (5 open issues)
-  ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-  [1/5] #42            ✓ resolved → PR #51 merged
-  [2/5] #38            ✓ resolved → PR #52 merged
-  [3/5] #35            ✗ stopped — test failures after 2 fix cycles
-  [4/5] #29            ✓ resolved → PR #53 merged
-  [5/5] #21            ✓ resolved → PR #54 merged
-  ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
-  ◆ complete           4/5 resolved, 1 stopped
+● [Iteration 1/3] Resolving #12...
+  ✓ Resolved #12
+    Branch:  fix/12-auth-redirect-loop
+    PR:      #45
+    Changed: 2 files
+    Tests:   4 written, 12 passed
+
+● Reviewing PR #45...
+  ✓ PR #45 reviewed
+    Verification: full — AC 3/0/0 pass/fail/unverified
+    CI: all checks passed
+
+✓ PR #45 merged — #12 closed
+✓ Iteration 1/3 complete
 ```
 
 Triage, resolve, review, merge — repeated for every open issue. Up to three review-fix cycles per PR with a script pre-pass (lint/format/test auto-fix) before any LLM cycle is spent. Balanced by default: clean PRs are merged, partial PRs are left open for review unless `autopilot.mode: aggressive` is explicitly set. Supports explicit issue lists for targeted runs.
@@ -430,7 +437,7 @@ graph TD
     C --> D["/issue-triage"]
     D --> E["/issue-analysis N"]
     E --> F["/issue-resolver N"]
-    F --> G["Fetch → Branch → Research → Plan → Execute → Verify → Ship"]
+    F --> G["Preflight → Research → Plan → Implement → QA → Deliver"]
     G --> H["PR merges → Issue auto-closes"]
     D -.-> I["/auto-pilot"]
     I -.-> |"triage → resolve → review → merge loop"| H
