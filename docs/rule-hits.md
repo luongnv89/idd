@@ -63,6 +63,27 @@ there are none.
 
 Newest first.
 
+## v0.32.0
+
+Reviewed runs: 17 (`idd-lint stats --no-github` on 2026-12-15)
+
+Hits: T1 (2) · W1 (2)
+
+Zero hits: C1 · C2 · C3 · C4 · C5 · C6 · C7 · C8 · C9 · C10 · C11 · C12 · C13 · D1 · D2 · D3 · D4 · D5 · D6 · D7 · D8 · D9 · D10 · D11 · F1 · F2 · F3 · F4 · F5 · F6 · F7 · F8 · F9 · F10 · L1 · L2 · L3 · L4 · L5 · L6 · L7 · L8 · P1 · P2 · P3 · P4 · P5 · P6 · P7 · P8 · P9 · P10 · P11 · S1 · S2 · S3 · S4 · S5 · S6 · S7 · S8 · S9 · S10 · S11 · T2 · T3 · T4 · T5 · T6 · T7 · T8 · T9 · T10 · T11 · W2 · W3 · W4 · W5 · W6 · W7
+
+All 80 rules below had zero hits in v0.30.0, v0.31.0 and v0.32.0. Each is a pruning candidate awaiting human review.
+
+| Rule | Decision | Reason | Decided by |
+|------|----------|--------|------------|
+| C1, C2, C3, C4, C5, C6, C7, C8, C9, C10, C11, C12, C13 | Pending | | |
+| D1, D2, D3, D4, D5, D6, D7, D8, D9, D10, D11 | Pending | | |
+| F1, F2, F3, F4, F5, F6, F7, F8, F9, F10 | Pending | | |
+| L1, L2, L3, L4, L5, L6, L7, L8 | Pending | | |
+| P1, P2, P3, P4, P5, P6, P7, P8, P9, P10, P11 | Pending | | |
+| S1, S2, S3, S4, S5, S6, S7, S8, S9, S10, S11 | Pending | | |
+| T2, T3, T4, T5, T6, T7, T8, T9, T10, T11 | Pending | | |
+| W2, W3, W4, W5, W6, W7 | Pending | | |
+
 ## v0.31.0
 
 Reviewed runs: 7 (`idd-lint stats --no-github` on 2026-12-06)

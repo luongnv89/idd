@@ -15,10 +15,10 @@
 - [`/issue-creator`](https://luongnv.com/idd/docs.html#issue-creator): Create, normalize, or batch-create structured GitHub issues.
 - [`/plan-to-issues`](https://luongnv.com/idd/docs.html#plan-to-issues): Turn a phased plan file or a conversation into labelled issues under one tracking epic.
 - [`/issue-analysis`](https://luongnv.com/idd/docs.html#issue-analysis): Analyze one issue for root cause, affected files, implementation options, complexity, and risk.
-- [`/issue-triage`](https://luongnv.com/idd/docs.html#issue-triage): Prioritize the backlog, place each issue on an important/urgent matrix, detect dependencies, and find already-fixed signals.
-- [`/issue-resolver`](https://luongnv.com/idd/docs.html#issue-resolver): Resolve one GitHub issue into an atomic pull request.
-- [`/issue-pr-review`](https://luongnv.com/idd/docs.html#issue-pr-review): Review a pull request, fix issues, test, and check CI.
-- [`/auto-pilot`](https://luongnv.com/idd/docs.html#auto-pilot): Run the autonomous triage → resolve → review → merge loop.
+- [`/issue-triage`](https://luongnv.com/idd/docs.html#issue-triage): Rank issues by importance and urgency, detect dependencies, and flag issues that may already be fixed. With `--route` and `triage.route.label: true`, post a question on issues that need a person or more information.
+- [`/issue-resolver`](https://luongnv.com/idd/docs.html#issue-resolver): Resolve a GitHub issue into an atomic pull request, or split eligible oversized issues into linked sub-issues before work starts (`resolve.split_at`, default `XL`).
+- [`/issue-pr-review`](https://luongnv.com/idd/docs.html#issue-pr-review): Review a pull request, fix issues, test, and check CI. Both the reviewer and resolver file eligible out-of-scope findings as linked issues. `--review-only` files nothing.
+- [`/auto-pilot`](https://luongnv.com/idd/docs.html#auto-pilot): Run the triage → resolve → review → merge loop while blocked issues await answers on GitHub. Use `/auto-pilot --asks` for questions assigned to you or `/auto-pilot --stats` for first-pass review rates, review rounds, and token use by issue label.
 - [`/idd-doctor`](https://luongnv.com/idd/docs.html#idd-doctor): Run a read-only health check for IDD repository invariants.
 
 ## Documentation

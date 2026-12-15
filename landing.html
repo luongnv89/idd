@@ -673,7 +673,7 @@ asm install https://github.com/luongnv89/idd" aria-label="Copy the install comma
         <div class="panel-inner">
           <p class="group">/auto-pilot · the whole loop</p>
           <h2 class="title">Work through the backlog while you are away</h2>
-          <p class="blurb">Triage sets the order, resolvers work on independent issues in parallel worktrees (set autopilot.max_parallel: 2 in .idd.yml; one lane is the default), and each pull request is reviewed and merged one at a time. Balanced mode, the default, merges clean PRs; a PR with open findings stays open with a follow-up issue.</p>
+          <p class="blurb">Triage sets the order, resolvers work on independent issues in parallel worktrees (set autopilot.max_parallel: 2 in .idd.yml; one lane is the default), and each pull request is reviewed and merged one at a time. Balanced mode merges clean PRs by default. If a decision needs you, Auto-Pilot asks on GitHub and moves on.</p>
           <section class="box cmd" aria-label="Run command">
             <div class="box-head"><span class="label">Run</span><button class="copy-btn" type="button" data-copy="/auto-pilot --limit 2" aria-label="Copy the run command">copy</button></div>
             <pre class="copy-src"><span class="line"><span class="ps" aria-hidden="true">$ </span>/auto-pilot --limit 2</span></pre>
