@@ -23,6 +23,8 @@
 #              og:site_name, JSON-LD names, llms.txt H1, the plugin
 #              displayName, and the plugin README H1. "IDD" alone stays the
 #              methodology name (Issue-Driven Development)
+#   T10      — README Auto-Pilot output and resolver diagram match the
+#              skills' documented examples
 #
 # Static HTML only — no browser, no JS runner.
 #
@@ -240,6 +242,35 @@ if [ "$slots_status" -eq 0 ]; then
 else
   fail "T9: a product-name slot does not say IDD Stack"
   printf '%s\n' "$slots_out" | sed 's/^/        /'
+fi
+
+if python3 - "$REPO_ROOT" <<'PY'
+import re, sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+readme = (root / 'README.md').read_text(encoding='utf-8')
+refs = root / 'src/skills'
+examples = (refs / 'auto-pilot/references/examples.md').read_text(encoding='utf-8')
+tracker = (refs / 'issue-resolver/references/report-examples.md').read_text(encoding='utf-8')
+section = readme.split('Go hands-free with auto-pilot', 1)[1].split('\n## ', 1)[0]
+block = section.split('```', 2)[1].split('\n', 1)[1]
+lines = [line for line in block.splitlines() if line.strip()]
+stale = [line for line in lines if line not in examples.splitlines()]
+steps = re.findall(r'^\s*\[\d+/5\]\s+(\w+)', tracker, re.M)[:6]
+ok = True
+if not lines or stale:
+    print('Missing or undocumented Auto-Pilot output:', stale)
+    ok = False
+if len(steps) != 6 or ('F --> G["' + ' → '.join(steps) + '"]') not in readme:
+    print('Resolver diagram must match the tracker:', steps)
+    ok = False
+sys.exit(not ok)
+PY
+then
+  pass 'T10: README Auto-Pilot output and resolver diagram match skill examples'
+else
+  fail 'T10: README examples drifted from skill output'
 fi
 
 echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
