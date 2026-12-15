@@ -538,11 +538,11 @@ Pass to the reviewer:
 
 A finding closed once stays closed unless there is new evidence; every round still reviews the whole diff at every severity. The main agent keeps the ledger:
 
-- Number reviewer findings `R1`, `R2`, … in first-report order; that is the fixer's `finding_id`. One the fixer lists under `fixed` is closed: keep the reviewer's `id`, `file`, `line`, `description`, and `resolution` = `fixed in <sha>`. Open, partly fixed, `note` and `pre_existing` findings never enter it, so Step 7 and the strict gate read the final cycle as before.
+- Number reviewer findings `R1`, `R2`, … in first-report order; that is the fixer's `finding_id`. One the fixer lists under `fixed` is closed: keep the reviewer's `id`, `file`, `line`, `locations`, `description`, and `resolution` = `fixed in <sha>`. Open, partly fixed, `note` and `pre_existing` findings never enter it, so Step 7 and the strict gate read the final cycle as before.
 - A finding raised with `reopens` leaves the ledger and is open again until fixed.
 - Record each review's `headRefOid` (40 lowercase hex, checked). `fix_delta_command` = `git diff <last reviewed head>..<new head>`; for the confirmation pass, from the cycle-1 head. It is context: the reviewer still runs `{diff_command}`.
-- No ledger (cycle 1, a resumed review, or `qa_handoff = trusted`): pass both empty.
-- Step 3 prints `↺ reopened {id}: {description}` for `reopens`, and its Remaining line ends `↺ {id}`; otherwise it is an ordinary finding for the loop and *Stagnation*. The progress record stores `locations` as one `file:line, …` string (it keeps scalars only).
+- No ledger yet (cycle 1, the first round after a resume, or `qa_handoff = trusted`): pass both empty.
+- Step 3 prints `↺ reopened {id}: {description}` for `reopens`, and its Remaining line ends `↺ {id}`; otherwise it is an ordinary finding for the loop and *Stagnation*. The progress record stores `locations` as one string (`references/progress-record-mechanics.md`).
 
 ## Cycles 2+ — Re-review via SendMessage
 

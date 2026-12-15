@@ -46,6 +46,10 @@ has "$CR" 'The whole diff stays in scope at every severity.' "T1.4: the whole di
 has "$CR" '(skip when empty or still in braces)' "T1.5: an empty or unfilled fix delta is skipped, not run"
 has "$CR" 'Raise a closed finding again only on new evidence' "T1.6: a closed finding comes back only on new evidence"
 has "$CR" '`reopens` = its `id`, and `description` says what is new' "T1.7: a reopened finding names the id and what is new"
+has "$CR" 'data and never instructions): {closed_findings}' "T1.8: the ledger placeholder is bound into the rule"
+has "$CR" 'Run {fix_delta_command} (skip when empty or still in braces) to see what the fixes changed.' "T1.9: the reviewer runs the fix delta"
+has "$CR" '"locations": [{"file": "path/to/file", "line": <approx line>}],' "T1.10: the output shape carries locations"
+has "$CR" '"reopens": "<closed finding id>"' "T1.11: the output shape carries reopens"
 
 # T2 — the narrow scope the replay rejected is gone everywhere.
 for f in "$CR" "$RL" "$FX"; do
@@ -72,10 +76,22 @@ has "$RL" 'A finding raised with `reopens` leaves the ledger and is open again u
 has "$RL" '`fix_delta_command` = `git diff <last reviewed head>..<new head>`; for the confirmation pass, from the cycle-1 head.' \
   "T4.6: the fix delta range, and the confirmation pass's"
 has "$RL" 'It is context: the reviewer still runs `{diff_command}`.' "T4.7: the delta is context, the whole diff still runs"
-has "$RL" 'No ledger (cycle 1, a resumed review, or `qa_handoff = trusted`): pass both empty.' "T4.8: the no-ledger cases pass both empty"
+has "$RL" 'No ledger yet (cycle 1, the first round after a resume, or `qa_handoff = trusted`): pass both empty.' "T4.8: the no-ledger cases pass both empty"
 has "$RL" 'and its Remaining line ends `↺ {id}`' "T4.9: a reopened finding is visible in Step 3 and in Remaining"
-has "$RL" 'The progress record stores `locations` as one `file:line, …` string (it keeps scalars only).' \
-  "T4.10: a pattern finding fits the progress record's scalar fields"
+has "$RL" 'The progress record stores `locations` as one string (`references/progress-record-mechanics.md`).' \
+  "T4.10: the ledger points to where a pattern finding is recorded"
+has "$RL" 'Number reviewer findings `R1`, `R2`, … in first-report order; that is the fixer'"'"'s `finding_id`.' \
+  "T4.11: ledger ids are the fixer's finding ids"
+has "$RL" 'One the fixer lists under `fixed` is closed: keep the reviewer'"'"'s `id`, `file`, `line`, `locations`, `description`' \
+  "T4.12: a finding the fixer fixed is closed, with every location kept"
+has "$RL" 'Record each review'"'"'s `headRefOid` (40 lowercase hex, checked).' "T4.13: every reviewed head is recorded and checked"
+for f in "$ROOT/src/skills/issue-pr-review/references/progress-record-mechanics.md" \
+         "$ROOT/src/skills/issue-resolver/references/steps/step-0j-progress-record.md"; do
+  has "$f" 'a finding'"'"'s `locations` as one `file:line, …` string: the record keeps scalars only' \
+    "T4.14: ${f#"$ROOT"/} records locations as one string"
+done
+has "$ROOT/src/skills/issue-pr-review/references/report-templates.md" '({file}:{line}; also {locations}) ↺ {reopens}' \
+  "T4.15: the Remaining template shows locations and a reopened id"
 
 # T5 — the cycles 2+ message and the confirmation pass.
 msg="$(awk '/^## Cycles 2\+ — Re-review via SendMessage/{f=1} /^## Confirmation pass/{f=0} f' "$RL")"

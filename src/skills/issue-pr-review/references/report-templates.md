@@ -173,7 +173,7 @@ commit it is inherited from, never `✓ pass`:
   Remaining (grouped by axis):
     Spec axis:
       ● [acceptance_criteria] criterion 2: "{text}" — fail ({evidence})
-      ● [correctness] {description} ({file}:{line})
+      ● [correctness] {description} ({file}:{line}; also {locations}) ↺ {reopens}
     Standards axis:
       ● [traceability] PR body missing Closes #{N}
   ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
