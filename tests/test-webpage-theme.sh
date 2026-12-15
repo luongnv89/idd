@@ -15,7 +15,8 @@
 #   T3 — every light text token is >= 4.5:1 on every light background token
 #        the page declares (WCAG AA for the light palette).
 #   T4 — a #theme-toggle <button type="button"> with an aria-label inside the
-#        nav, plus a .theme-toggle rule with a 44px min width and height.
+#        nav, plus a .theme-toggle rule with a 44px min width and height,
+#        and a no-script fallback that hides the inert control.
 #   T5 — behavioral: the theme-init script runs in a node vm DOM shim. Stored
 #        light/dark wins; nothing stored follows prefers-color-scheme;
 #        localStorage failures fall back to the OS; no matchMedia means dark.
@@ -196,6 +197,14 @@ for path in sys.argv[1:]:
     for prop in ('min-width', 'min-height'):
         if not re.search(prop + r'\s*:\s*44px', body):
             out['t4'].append('.theme-toggle lacks %s: 44px' % prop)
+    fallback = rule_body(css, 'html:not(.js) .theme-toggle') or ''
+    if not re.search(r'(?:^|;)\s*display\s*:\s*none\s*(?:;|$)', fallback):
+        out['t4'].append('theme toggle must be hidden without JavaScript')
+    head = src.split('</head>', 1)[0]
+    if not re.search(r'''<script[^>]*>\s*document\.documentElement\.classList\.add\(['"]js['"]\);?\s*</script>''', head):
+        out['t4'].append('missing script to enable the theme toggle in <head>')
+    if re.search(r'<html\b[^>]*\bclass="[^"]*\bjs\b', src):
+        out['t4'].append('the js class must not be present without script')
 
     # T6 (landing only) — the dark terminal surfaces must re-resolve the
     # inherited text colour, not just the tokens: bare text nodes inside
