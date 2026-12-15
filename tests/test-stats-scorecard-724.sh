@@ -710,14 +710,15 @@ if [ -f "$REPLAY" ] \
 else
   fail "D: the replay-set procedure is missing or incomplete"
 fi
-# Capture the section first, then match it — never `awk … | grep -q`: grep
-# exits at its first match, awk dies of SIGPIPE writing the rest of the section
-# into the closed pipe, and pipefail fails the check on a match that succeeded.
-UNRELEASED="$(awk '/^## \[?Unreleased/{f=1; next} /^## /{f=0} f' "$REPO_ROOT/CHANGELOG.md" || true)"
-if grep -qF "scorecard" <<< "$UNRELEASED"; then
-  pass "D: CHANGELOG Unreleased records the scorecard"
+# The feature entry moves from Unreleased to a versioned section at release.
+if awk '
+  /^## / { section = ($2 == "[Unreleased]" || $2 == "Unreleased" || $2 ~ /^v[0-9]+\.[0-9]+\.[0-9]+$/); next }
+  section && /^- / && /\/auto-pilot --stats/ && /scorecard/ && /#724\)/ { found = 1 }
+  END { exit !found }
+' "$REPO_ROOT/CHANGELOG.md"; then
+  pass "D: CHANGELOG records the /auto-pilot --stats scorecard"
 else
-  fail "D: CHANGELOG Unreleased does not mention the scorecard"
+  fail "D: CHANGELOG lacks the /auto-pilot --stats scorecard entry"
 fi
 
 echo "  ┄"
