@@ -521,8 +521,9 @@ security:
 
 # Repo risk rules, read from the default branch only (gi-sensitive.py
 # --policy-ref). Globs: relative, case-insensitive, `*` in one directory, `**`
-# across; ≤50 per list, ≤200 chars, no `..` (else exit 3). Never relaxes CI,
-# secrets, policy-file or security-config paths.
+# across, normalised like paths; ≤50 per list (≤100 in all areas), ≤200
+# chars, no `..` or `\` (else exit 3). Never relaxes CI, secrets, policy-file,
+# security-config or verification-config paths.
 risk:
   # Type: list of strings. Default: []. Always sensitive.
   sensitive_paths: []
@@ -535,7 +536,8 @@ risk:
     areas: []
   # true: areas set the tier. Only after gi-sensitive.py --replay.
   profile_enforce: false
-  # PR label waiving a sensitive tier at the merge floor; "" = off.
+  # PR label waiving a sensitive tier at the merge floor; "" = off. No
+  # security/cve/vulnerability in it.
   break_glass_label: ""
 
 # Context-threshold check + re-entry rules. Contract:

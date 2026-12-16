@@ -365,8 +365,11 @@ FAIL=0
 # issue-resolver), its Defaults Table row and Section Map entry to init-idd,
 # and run-log-schema.md's `break_glass` row and `break_glass_merged` outcome
 # to its 2 copies. This tree measures 636,559; six bytes of headroom keep the
-# ratchet as tight.
-BUDGET=636565
+# ratchet as tight. Fix round 1 of #755 adds to the same blocks: the glob
+# normalisation, the area-glob total, the verification-config protection, the
+# label-word rule and break_glass's merge-rows-only rule (+516), so this tree
+# measures 637,075 and the budget is 637,081.
+BUDGET=637081
 
 pass() { echo "  ✓ $1"; PASS=$((PASS + 1)); }
 fail() { echo "  ✗ $1"; FAIL=$((FAIL + 1)); }

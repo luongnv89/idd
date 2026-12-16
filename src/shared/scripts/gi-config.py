@@ -75,14 +75,17 @@ claim is off) or 1-50 characters that start with a letter or digit and hold
 only letters, digits and `._:-` (fullmatch), else exit 3, in view or not.
 
 The `risk` section feeds gi-sensitive.py's risk tier, so it is checked in view
-or not, and any bad value is exit 3: `risk.sensitive_paths`,
-`risk.standard_paths` and each area's `paths` are lists of at most 50 globs,
-each a non-empty string of at most 200 characters with no NUL, no line break,
-no leading `/` and no `..`; `risk.profile.areas` is a list of at most 50
-mappings with exactly the keys `name` (one line, non-empty), `paths`
-(non-empty) and optional `why`; `risk.profile.summary` is a string of at most
-2000 characters; `risk.profile_enforce` a boolean; `risk.break_glass_label`
-is "" or shaped like `resolver.claim_label`. A list item that opens a mapping
+or not (and never counted in the "outside this schema view" warning), and any
+bad value is exit 3: `risk.sensitive_paths`, `risk.standard_paths` and each
+area's `paths` are lists of at most 50 globs (all areas' `paths` at most 100
+together), each a non-empty string of at most 200 characters with no NUL, no
+line break, no backslash, no leading `/` and no `..`; `risk.profile.areas` is
+a list of at most 50 mappings with exactly the keys `name` (one line,
+non-empty), `paths` (non-empty) and optional `why`; `risk.profile.summary` is
+a string of at most 2000 characters; `risk.profile_enforce` a boolean;
+`risk.break_glass_label` is "" or shaped like `resolver.claim_label`, and
+never holds `security`, `cve` or `vulnerability` (any case: such a label is a
+security label, which no break-glass waives). A list item that opens a mapping
 (`- name: billing` with its keys indented under it) is read as YAML reads it,
 with or without PyYAML.
 
@@ -277,11 +280,14 @@ _CLAIM_LABEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,49}")
 _RISK_PREFIX = "risk."
 _RISK_GLOB_LISTS = ("risk.sensitive_paths", "risk.standard_paths")
 _RISK_MAX_ENTRIES = 50
+_RISK_MAX_AREA_GLOBS = 100
 _RISK_MAX_GLOB = 200
 _RISK_MAX_SUMMARY = 2000
 _RISK_MAX_TEXT = 500
 _RISK_AREA_KEYS = frozenset({"name", "paths", "why"})
 _RISK_LABEL_RE = _CLAIM_LABEL_RE
+# gi-sensitive.py's security label words, case-insensitive.
+_RISK_LABEL_WORDS = ("security", "cve", "vulnerability")
 _RISK_KEYS = frozenset({
     *_RISK_GLOB_LISTS, "risk.profile.summary", "risk.profile.areas",
     "risk.profile_enforce", "risk.break_glass_label",
@@ -298,6 +304,8 @@ def _glob_problem(glob: object) -> str | None:
         return "holds a NUL or a line break"
     if glob.startswith("/"):
         return "starts with / (globs are relative to the repository root)"
+    if "\\" in glob:
+        return "holds a backslash (use / between directories)"
     if ".." in glob:
         return "holds .."
     return None
@@ -342,6 +350,15 @@ def risk_problems(accepted: dict[str, object]) -> list[str]:
             problem = None if isinstance(value, str) and (
                 value == "" or _RISK_LABEL_RE.fullmatch(value)
             ) else "must be \"\" or 1-50 letters, digits and ._:- that starts with a letter or digit"
+            if problem is None and isinstance(value, str) and any(
+                word in value.lower() for word in _RISK_LABEL_WORDS
+            ):
+                # Such a label is itself a security label: the tier counts it
+                # as a reason no break-glass may waive, so it could never work.
+                problem = (
+                    "must not contain security, cve or vulnerability: such a label "
+                    "keeps the tier sensitive, so it could never break glass"
+                )
         else:  # risk.profile.areas
             problem = _areas_problem(value)
         if problem:
@@ -377,6 +394,9 @@ def _areas_problem(value: object) -> str | None:
             problem = _text_problem(area["why"], _RISK_MAX_TEXT, one_line=False)
             if problem:
                 return f"entry {position} why {problem}"
+    total = sum(len(area["paths"]) for area in value)
+    if total > _RISK_MAX_AREA_GLOBS:
+        return f"holds {total} path globs in all (at most {_RISK_MAX_AREA_GLOBS})"
     return None
 
 
@@ -1079,8 +1099,10 @@ def merge(
             else:
                 # Grouped into one line: a per-skill excerpt legitimately hides
                 # most of the file, and one warning per hidden key would bury
-                # the warnings that matter.
-                out_of_view[section] = out_of_view.get(section, 0) + 1
+                # the warnings that matter. `risk` is never "unvalidated":
+                # risk_problems below checks it in view or not.
+                if f"{section}." != _RISK_PREFIX:
+                    out_of_view[section] = out_of_view.get(section, 0) + 1
                 accepted[key] = value
             continue
         errors.append(f"{key} — not a documented key of section '{section}'")

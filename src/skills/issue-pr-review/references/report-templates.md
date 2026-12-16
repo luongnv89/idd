@@ -354,6 +354,13 @@ worktree). On a non-zero exit from `gh pr merge` itself, re-read `gh pr view {N}
 stopped before deleting the remote branch); anything else is the merge failure
 below.
 
+**Break-glass row** (#755). After a merge (exit 0, or `MERGED` above) whose
+floor set `break_glass_used`, append
+`{"issue":L,"mode":"interactive|auto","skill":"issue-pr-review","outcome":"break_glass_merged","pr":N,"break_glass":true}`
+(`L` the linked issue) with `python3 shared/scripts/gi-runlog.py --append`;
+never on `BLOCKED` or a failed merge. Exit 3: fix the record, never
+raw-append it; other failures are non-fatal.
+
 **Post-merge cleanup** <!-- a:rv-post-merge-cleanup --> runs after every merge
 this skill makes (`docs/post-merge-cleanup.md`):
 
