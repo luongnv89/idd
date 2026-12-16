@@ -448,7 +448,7 @@ cases = {
     "s-badglob": (STUB % 'print(json.dumps({"config": {"risk.sensitive_paths": ["/x"]}, "config_source": "ref:" + oid}))', 3),
     "s-exit3": (STUB % 'sys.stderr.write("x\\n"); sys.exit(3)', 3),
     # gi-sensitive's own checks, when gi-config lets a value through (#755 N10).
-    "s-dotdot": (STUB % 'print(json.dumps({"config": {"risk.sensitive_paths": ["a/../b"]}, "config_source": "ref:" + oid}))', 3),
+    "s-dotdot": (STUB % 'print(json.dumps({"config": {"risk.sensitive_paths": ["src/..x/**"]}, "config_source": "ref:" + oid}))', 3),
     "s-long": (STUB % 'print(json.dumps({"config": {"risk.sensitive_paths": ["a" * 201]}, "config_source": "ref:" + oid}))', 3),
     "s-backslash": (STUB % 'print(json.dumps({"config": {"risk.standard_paths": ["a\\\\b"]}, "config_source": "ref:" + oid}))', 3),
     "s-enforce": (STUB % 'print(json.dumps({"config": {"risk.profile_enforce": "yes"}, "config_source": "ref:" + oid}))', 3),
@@ -535,6 +535,11 @@ code, _, err = cfg_run("risk:\n  profile:\n    areas:\n      - name: x\n        
 check("R14: an unknown area key is exit 3", code == 3, f"{code} {err}")
 code, _, err = cfg_run("risk:\n  profile_enforce: \"yes\"\n")
 check("R14: a non-boolean profile_enforce is exit 3", code == 3, f"{code} {err}")
+code, _, err = cfg_run("risk:\n  sensitive_paths:\n    - 'src\\billing\\**'\n")
+check("R14: gi-config refuses a backslash glob itself (exit 3)", code == 3 and "backslash" in err, f"{code} {err}")
+code, _, err = cfg_run(POLICIES["p-areaglobs"])
+check("R14: gi-config refuses more than 100 area globs in all (exit 3)", code == 3 and "path globs in all" in err,
+      f"{code} {err}")
 
 # ── R15: no `risk` key → gi-config is never asked (#755 B2) ───────
 mask = os.path.join(WORK, "nopyyaml")

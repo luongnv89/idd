@@ -585,13 +585,12 @@ def _glob_list(value: object, where: str) -> list[Glob]:
         if (
             not isinstance(glob, str) or not glob or len(glob) > RISK_MAX_GLOB
             or any(c in glob for c in "\0\n\r") or glob.startswith("/") or ".." in glob
-            or "\\" in glob
         ):
             raise InvalidInput(
                 f"{where}[{position}] must be a relative glob of 1-{RISK_MAX_GLOB} "
-                "characters with no NUL, line break, backslash, leading / or .."
+                "characters with no NUL, line break, leading / or .."
             )
-        compiled.append(compile_glob(normalise_glob(glob)))
+        compiled.append(compile_glob(normalise_glob(glob)))  # refuses a backslash
     return compiled
 
 
