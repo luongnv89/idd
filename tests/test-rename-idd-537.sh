@@ -456,6 +456,8 @@ CODE = {
     "tests/test-secscan-policy-274.sh",               # pins the legacy policy read by commit id
     "tests/test-rename-idd-537.sh",
     "tests/test-webpage-ux-clarity-361.sh",
+    "tests/fixtures/risk-profile-755/gi-sensitive-5bf484d.py.txt",  # frozen gi-sensitive.py (#755 D1)
+    "tests/test-risk-profile-755.sh",                 # pins the legacy policy names (#755)
 }
 PROSE = {
     "README.md", "SPEC.md", "docs.html", "docs/DEVELOPMENT.md",
