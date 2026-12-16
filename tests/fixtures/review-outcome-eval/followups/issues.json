@@ -185,6 +185,71 @@
   "createdAt": "2026-04-01T00:00:00Z"
  },
  {
+  "number": 315,
+  "title": "issue 315",
+  "body": "Since #215 such a file gets the generic warning\n\n## Acceptance Criteria\n\n- [ ] What must NOT change: the fallback for output that can't be parsed, and the #215 skip rules",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 316,
+  "title": "Follow-up: re-bind the base before the merge floor classifies (R5 from #258)",
+  "body": "## Description\n\nFollow-up from PR #216 (#258, risk tier). Its final review cycle found R5.\n\n(Not in #216's Decision Record.)",
+  "labels": [
+   {
+    "name": "auto-pilot-followup"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 317,
+  "title": "issue 317",
+  "body": "Four regexes that #259 added (PR #217, merged as aabc487) backtrack quadratically.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 318,
+  "title": "issue 318",
+  "body": "- The regex has been on main since 1777b0a (#218, 2026-08-21), so npm 2.24.0 ships it.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 319,
+  "title": "issue 319",
+  "body": "## Context\n\nFollow-up from PR #219, spotted during review.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
   "number": 320,
   "title": "issue 320",
   "body": "This is not directly caused by #220.",
@@ -252,7 +317,7 @@
  {
   "number": 325,
   "title": "issue 325",
-  "body": "#225 introduced the setting. This is a scope question, not a defect in #225.",
+  "body": "#225 introduced the setting, a scope question and not a defect in #225.",
   "labels": [
    {
     "name": "bug"
@@ -369,7 +434,7 @@
  {
   "number": 335,
   "title": "issue 335",
-  "body": "Follow-up to #257. A scope question, not a defect in #235.",
+  "body": "Follow-up to PR #235, a scope question and not a defect in #257.",
   "labels": [
    {
     "name": "bug"
@@ -383,6 +448,97 @@
   "number": 336,
   "title": "issue 336",
   "body": "Follow-up to #236.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 337,
+  "title": "issue 337",
+  "body": "Neither problem is introduced by PR #237 (#960), which confines the import's own reads.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 338,
+  "title": "issue 338",
+  "body": "The log line says `Caused by #238` but the cause is elsewhere.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 339,
+  "title": "issue 339",
+  "body": "The parser drops a line.\n\n<!-- Regression from #239 -->",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 340,
+  "title": "issue 340",
+  "body": "Found by the independent review of PR #240: the cache key ignores case, introduced by #240.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 341,
+  "title": "issue 341",
+  "body": "Follow-up from PR #241, spotted during review.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 342,
+  "title": "issue 342",
+  "body": "Regression from #241, seen in production.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 343,
+  "title": "issue 343",
+  "body": "Regression from #242. It was not spotted during review.",
   "labels": [
    {
     "name": "bug"
@@ -458,6 +614,15 @@
  {
   "number": 257,
   "title": "feature 257",
+  "body": "",
+  "labels": [],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-01-01T00:00:00Z"
+ },
+ {
+  "number": 259,
+  "title": "feature 259",
   "body": "",
   "labels": [],
   "state": "CLOSED",

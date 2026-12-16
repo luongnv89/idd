@@ -1,5 +1,166 @@
 [
  {
+  "sha": "158b158b158b158b158b158b158b158b158b158b",
+  "parents": [
+   "158f158f158f158f158f158f158f158f158f158f"
+  ],
+  "message": "Revert \"Reapply \"feat: o (#157)\" (#158)\"\n\no still loses writes under load.\n\nThis reverts commit 158f158f158f158f158f158f158f158f158f158f.\n"
+ },
+ {
+  "sha": "158f158f158f158f158f158f158f158f158f158f",
+  "parents": [
+   "157b157b157b157b157b157b157b157b157b157b"
+  ],
+  "message": "Reapply \"feat: o (#157)\" (#158)\n\nThis reverts commit 157b157b157b157b157b157b157b157b157b157b.\n"
+ },
+ {
+  "sha": "157b157b157b157b157b157b157b157b157b157b",
+  "parents": [
+   "153f153f153f153f153f153f153f153f153f153f"
+  ],
+  "message": "Revert \"feat: o (#157)\"\n\nThis reverts commit 157f157f157f157f157f157f157f157f157f157f.\n"
+ },
+ {
+  "sha": "153f153f153f153f153f153f153f153f153f153f",
+  "parents": [
+   "152f152f152f152f152f152f152f152f152f152f"
+  ],
+  "message": "Revert \"Revert \"Revert \"feat: q (#150)\"\"\" (#153)\n\nStill broken: q corrupts the index again.\n\nReverts o/r#152\n"
+ },
+ {
+  "sha": "152f152f152f152f152f152f152f152f152f152f",
+  "parents": [
+   "151f151f151f151f151f151f151f151f151f151f"
+  ],
+  "message": "Revert \"Revert \"feat: q (#150)\"\" (#152)\n\nReverts o/r#151\n"
+ },
+ {
+  "sha": "151f151f151f151f151f151f151f151f151f151f",
+  "parents": [
+   "155d155d155d155d155d155d155d155d155d155d"
+  ],
+  "message": "Revert \"feat: q (#150)\" (#151)\n\nq corrupts the index on Windows.\n\nReverts o/r#150\n"
+ },
+ {
+  "sha": "155d155d155d155d155d155d155d155d155d155d",
+  "parents": [
+   "155c155c155c155c155c155c155c155c155c155c"
+  ],
+  "message": "Revert \"Reapply \"feat: p (#155)\"\"\n\np still drops the cache on restart.\n\nThis reverts commit 155c155c155c155c155c155c155c155c155c155c.\n"
+ },
+ {
+  "sha": "155c155c155c155c155c155c155c155c155c155c",
+  "parents": [
+   "155b155b155b155b155b155b155b155b155b155b"
+  ],
+  "message": "Reapply \"feat: p (#155)\"\n\nThis reverts commit 155b155b155b155b155b155b155b155b155b155b.\n"
+ },
+ {
+  "sha": "155b155b155b155b155b155b155b155b155b155b",
+  "parents": [
+   "9013901390139013901390139013901390139013"
+  ],
+  "message": "Revert \"feat: p (#155)\"\n\nThis reverts commit 155f155f155f155f155f155f155f155f155f155f.\n"
+ },
+ {
+  "sha": "9026902690269026902690269026902690269026",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore(index): refresh indexed skill sources\n"
+ },
+ {
+  "sha": "9025902590259025902590259025902590259025",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore(index): refresh indexed skill sources\n"
+ },
+ {
+  "sha": "9024902490249024902490249024902490249024",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore(index): refresh indexed skill sources\n"
+ },
+ {
+  "sha": "9023902390239023902390239023902390239023",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore(index): refresh indexed skill sources\n"
+ },
+ {
+  "sha": "9022902290229022902290229022902290229022",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore(index): refresh indexed skill sources\n"
+ },
+ {
+  "sha": "9021902190219021902190219021902190219021",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore(index): refresh indexed skill sources\n"
+ },
+ {
+  "sha": "9020902090209020902090209020902090209020",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore(index): refresh indexed skill sources\n"
+ },
+ {
+  "sha": "9019901990199019901990199019901990199019",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore(index): refresh indexed skill sources\n"
+ },
+ {
+  "sha": "9018901890189018901890189018901890189018",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore(index): refresh indexed skill sources\n"
+ },
+ {
+  "sha": "9017901790179017901790179017901790179017",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore(index): refresh indexed skill sources\n"
+ },
+ {
+  "sha": "9016901690169016901690169016901690169016",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore(index): refresh indexed skill sources\n"
+ },
+ {
+  "sha": "9015901590159015901590159015901590159015",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore(index): refresh indexed skill sources\n"
+ },
+ {
+  "sha": "9014901490149014901490149014901490149014",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore(index): refresh indexed skill sources\n"
+ },
+ {
+  "sha": "160b160b160b160b160b160b160b160b160b160b",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "Revert \"chore(index): refresh indexed skill sources (#160)\"\n\nThe refresh dropped every bundled skill.\n\nThis reverts commit 160f160f160f160f160f160f160f160f160f160f.\n"
+ },
+ {
   "sha": "e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3",
   "parents": [
    "e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2"
@@ -145,6 +306,125 @@
    "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
   ],
   "message": "fix: s (#117)\n\nFixes #216\n"
+ },
+ {
+  "sha": "160f160f160f160f160f160f160f160f160f160f",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore(index): refresh indexed skill sources (#160)\n"
+ },
+ {
+  "sha": "9013901390139013901390139013901390139013",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore(index): refresh indexed skill sources\n"
+ },
+ {
+  "sha": "9012901290129012901290129012901290129012",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore(index): refresh indexed skill sources\n"
+ },
+ {
+  "sha": "9011901190119011901190119011901190119011",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore(index): refresh indexed skill sources\n"
+ },
+ {
+  "sha": "9010901090109010901090109010901090109010",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore(index): refresh indexed skill sources\n"
+ },
+ {
+  "sha": "9009900990099009900990099009900990099009",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore(index): refresh indexed skill sources\n"
+ },
+ {
+  "sha": "9008900890089008900890089008900890089008",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore(index): refresh indexed skill sources\n"
+ },
+ {
+  "sha": "9007900790079007900790079007900790079007",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore(index): refresh indexed skill sources\n"
+ },
+ {
+  "sha": "9006900690069006900690069006900690069006",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore(index): refresh indexed skill sources\n"
+ },
+ {
+  "sha": "9005900590059005900590059005900590059005",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore(index): refresh indexed skill sources\n"
+ },
+ {
+  "sha": "9004900490049004900490049004900490049004",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore(index): refresh indexed skill sources\n"
+ },
+ {
+  "sha": "9003900390039003900390039003900390039003",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore(index): refresh indexed skill sources\n"
+ },
+ {
+  "sha": "9002900290029002900290029002900290029002",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore(index): refresh indexed skill sources\n"
+ },
+ {
+  "sha": "9001900190019001900190019001900190019001",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore(index): refresh indexed skill sources\n"
+ },
+ {
+  "sha": "155f155f155f155f155f155f155f155f155f155f",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "feat: p (#155)\n"
+ },
+ {
+  "sha": "157f157f157f157f157f157f157f157f157f157f",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "feat: o (#157)\n"
+ },
+ {
+  "sha": "150f150f150f150f150f150f150f150f150f150f",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "feat: q (#150)\n"
  },
  {
   "sha": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",

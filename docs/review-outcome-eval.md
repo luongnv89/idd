@@ -71,10 +71,17 @@ same issues `build` charges a reopen to; it is the slow part.
   <sha>` naming the PR's merge commit, or `Reverts OWNER/NAME#<pr>` naming
   this repository. The evidence is the revert commit; the defect is the first
   paragraph of its message body, or its subject when the body is only the
-  footer. A revert that was itself undone later (a revert of the revert, a
-  `Reapply "…"` commit, or a later commit with the PR's own subject) is not a
-  signal: stderr names the PR as reapplied. A PR that is itself a
-  `Revert "…"` is never counted as reverted.
+  footer. `build` walks the undo chain to its end: a revert of the revert, or
+  a `Reapply "…"` commit, puts the change back (`reapplied_by` evidence), and
+  a revert of that takes it out again (`revert_commit`). A chain that ends
+  with the change back is not a signal, and stderr names the PR as
+  reapplied; one that ends with it out is an entry with every link of the
+  chain as evidence. A later commit with the PR's own subject is a re-land,
+  often after a fix: the entry stays, with that commit as `reapplied_by`
+  evidence, but only when the subject occurs exactly once outside the PR's
+  own commits (a generic subject such as a repeated index refresh never
+  matches). A PR that is itself a `Revert "…"` or `Reapply "…"` is never
+  counted as reverted.
 - **reopened**: an issue's timeline has a `reopened` event, charged to the PR
   whose commit closed it last before that event, else to the last PR whose
   `closingIssuesReferences` name it and that merged before. The evidence is
@@ -88,13 +95,17 @@ same issues `build` charges a reopen to; it is the slow part.
   by #N`, `#N regression`, `introduced by / in / via / with #N`,
   `PR #N (…) introduced`, `#N (closed — introduced …)`, `broken by / in #N`,
   `caused by #N`, `discovered in #N`, `came in with #N`, `follows the <work>
-  (#N/#M)`, `Review of PR #N noted`, `(from #N)` in the title, and `since #N`
-  on a `bug` or `regression` issue only (never inside parentheses). Code
-  blocks, inline code, quoted `>` lines and HTML comments are not read. A
-  negated form (`not directly caused by #N`, `isn't a regression from #N`)
-  does not count, nor does any `#N` the issue negates elsewhere (`not a
-  defect in #N`). The evidence is that issue and the merged PR that closed
-  it; the defect is its title and the first paragraph of its description.
+  (#N/#M)`, `Review of PR #N noted`, `#N (…) added`, `(from #N)` in the
+  title, and `since #N` or `since <sha> (#N` on a `bug` or `regression`
+  issue only (never inside parentheses). Code blocks, inline code, quoted
+  `>` lines and HTML comments are not read. A negated form (`not directly
+  caused by #N`, `isn't a regression from #N`, `Neither problem is
+  introduced by PR #N`) does not count, nor does a `#N` that the same
+  sentence negates (`a scope question, not a defect in #N`). A negation in
+  another sentence never reaches it: `(Not in #N's Decision Record.)` does
+  not cancel `Follow-up from PR #N` two sentences earlier. The evidence is
+  that issue and the merged PR that closed it; the defect is its title and
+  the first paragraph of its description.
 
 With `--stats`, the PRs that `gi-stats.py` lists under `lookback.prs`
 (`reverted`, `reopened`, `followed_up`) are added too, each still needing an
@@ -103,9 +114,22 @@ evidence link is never an entry.
 
 Each entry records the PR, its pre-merge head (`headRefOid`), its merge
 commit, the `base` (the merge commit's first parent), the signals, the
-evidence links, the `defect` paragraph with its `defect_source`, and
-`defect_files`: the files the revert or the follow-up fix changed that the PR
-also changed, empty when no fix is linked.
+evidence links, the `defect` paragraph with its `defect_source`,
+`defect_files` (the files the revert or the follow-up fix changed that the
+PR also changed, empty when no fix is linked) and `found_in_review`.
+
+**`found_in_review`: reported, not surfaced later.** Many follow-ups record
+what the PR's own review or QA had already found before the merge, and the
+PR merged anyway. `build` sets `found_in_review: true` when every piece of
+an entry's evidence is such a follow-up: it carries the
+`auto-pilot-followup` label (the review's own non-blocking note), or it says
+the review or QA of that same PR found it (`Review of PR #N … noted`,
+`found in the review of #N`, `Reviewer observation on PR #N`, `found during
+the QA tail of #N`, where `#N` is the PR or the issue it closed), or it says
+`spotted during review` without naming another PR. A revert, a reopen, or
+any follow-up that does not say so makes it `false`. `score` reports the
+catch rate twice, over all entries and over the outcome-only entries (see
+[Score](#score)); keep these entries in the set rather than pruning them.
 
 **Read every entry before you keep it.** The detection finds evidence, not
 blame, and its wide forms find more than a person would keep. Drop an entry,
@@ -114,9 +138,11 @@ and say why in the experiment note, when:
 - the defect is not in the diff: a stale `Closes` line in the PR body, a
   release or process slip, a reopen to add scope. A diff review cannot catch
   it, so it would count as a miss the reviewer could not avoid;
-- the follow-up is deferred scope or polish, not a defect (`Follow-up to #N`
-  also marks planned work; an `auto-pilot-followup` issue records what a
-  review noted without blocking, and is often an improvement);
+- the revert was a process slip and the change was re-landed unchanged
+  (a `reapplied_by` re-land whose revert names no defect);
+- the follow-up is deferred scope, not a defect (`Follow-up to #N` also
+  marks planned work). A defect the PR's own review reported stays: it is
+  tagged `found_in_review`, not dropped;
 - the issue names the PR only as context, not as the cause.
 
 **A defect the judge can read.** The judge sees only the `defect` paragraph,
@@ -171,7 +197,25 @@ reviewer prompt, `src/shared/agents/code-reviewer.md`, the same agent
    `{diff_command}` to `git diff base...candidate`, and `{pr_context}` to the
    `## Constraints` and `## Acceptance Criteria` sections, verbatim, of the
    issue the PR closed (`gh issue view <n> --json body`, read by you before
-   the run; empty when the PR closed none). Every other input is bound as
+   the run; empty when the PR closed none). When the PR closed several
+   issues, concatenate each one's two sections in issue-number order, with
+   no issue number. `gh issue view` shows the body as it is now, and a
+   criterion added because of the defect would leak it, so check that the
+   body was not edited after the merge:
+
+   ```bash
+   gh api graphql -F n=<issue> -f owner="${repo%/*}" -f name="${repo#*/}" \
+     -f query='query($owner: String!, $name: String!, $n: Int!) {
+       repository(owner: $owner, name: $name) { issue(number: $n) {
+         userContentEdits(first: 100) { nodes { editedAt diff } } } } }' \
+     --jq '.data.repository.issue.userContentEdits.nodes[]
+           | select(.editedAt > "<mergedAt>") | .editedAt'
+   ```
+
+   `<mergedAt>` is the PR's merge time from `merged.json`. No output means
+   no edit after the merge. Each printed time is one: read that edit's
+   `diff`, and bind the sections without the lines it added, or drop the
+   entry. Every other input is bound as
    `/issue-pr-review` binds it on a first review (no `{closed_findings}`, no
    `{fix_delta_command}`). Never pass the PR body, its title, later commits,
    the issue's other sections or its timeline, and never point the reviewer
@@ -236,12 +280,24 @@ prompt ran. Per entry, in this order:
 
 A finding is never `caught` without a `same` judgement, and a `same` on a
 finding outside `defect_files` is ignored. The output lists each entry's
-verdict, the `caught`, `missed` and `unclear` counts, `catch_rate` =
-caught / (caught + missed) (null when both are 0), the `unclear_list` with
-each entry's defect and evidence for a person to judge, and the
-`reviewer_commit`. Exit `3` with a one-line reason means malformed input (a
-wrong type, an unparseable time, an empty path); no entry is ever dropped
-silently.
+verdict (with its `found_in_review`), the `caught`, `missed` and `unclear`
+counts, `catch_rate` = caught / (caught + missed) (null when both are 0),
+the same counts and rate under `outcome_only` for the entries whose
+`found_in_review` is not true, how many entries are `found_in_review`, the
+`unclear_list` with each entry's defect and evidence for a person to judge,
+and the `reviewer_commit`. Exit `3` with a one-line reason means malformed
+input (a wrong type, an unparseable time, an empty path); no entry is ever
+dropped silently.
+
+**Which rate answers which question.** `outcome_only.catch_rate` is the
+headline: of the defects that surfaced only from the outcome (a revert, a
+reopen, a bug report), how many the reviewer reports. It is the question
+this procedure exists for; the issue's source builds its evaluation from
+outcomes, not from review comments. The all-entries `catch_rate` also
+counts defects the PR's own review had already reported; a reviewer that
+reported a defect once will likely report it again, so this rate runs
+higher and measures re-detection more than discovery. Compare two reviewer
+commits on either rate, always the same one.
 
 A person settles each `unclear` entry by reading the finding and the evidence,
 and records the call and its reason in the experiment note; the script's
@@ -252,9 +308,9 @@ counts stay as printed.
 Write `docs/experiments/review-outcome-eval-<date>.md` with the repository,
 the reviewer commit, the model and effort that ran the reviewer and the judge,
 the kept set (and each dropped entry with its reason), the per-entry verdicts,
-the counts and the catch rate. Publish the catch rate next to the
-`/auto-pilot --stats` scorecard. Compare two reviewer commits only on the same
-set.
+the counts and both catch rates. Publish the outcome-only rate, with its
+counts, next to the `/auto-pilot --stats` scorecard, and the all-entries
+rate beside it. Compare two reviewer commits only on the same set.
 
 ## Limits
 
@@ -277,9 +333,13 @@ set.
   `{pr_context}` holds only the issue's Constraints and Acceptance Criteria.
   And **the issue body may have been edited after the merge**: `gh issue view`
   shows it as it is now, so a criterion added because of the defect can leak
-  into the review. Compare the issue's edit history on GitHub with the merge
-  date, and drop a criterion added later.
+  into the review. Step 3 checks the edit history against the merge date.
 - **The case is blind by construction, not by sandbox.** The case repository
-  holds no later commit and `gh` has no credentials, but a reviewer that
-  searches the whole file system could still find `$work`. Run it where it
-  cannot, or read its transcript for reads outside `$case_dir`.
+  holds no later commit and `gh` has no credentials, but two ways out
+  remain. A reviewer that searches the whole file system could still find
+  `$work`. And the network needs no credentials: the candidate tree names
+  the public repository, and an unauthenticated `git ls-remote` or `git
+  fetch` of `https://github.com/<repo>`, or a plain REST GET, still reaches
+  the revert or the follow-up. Run the reviewer where it can reach neither
+  (no network, no read outside `$case_dir`), or read its transcript for
+  reads outside `$case_dir` and for URLs.

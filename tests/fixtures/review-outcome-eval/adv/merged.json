@@ -253,5 +253,133 @@
    }
   ],
   "closingIssuesReferences": []
+ },
+ {
+  "number": 150,
+  "title": "feat: q",
+  "body": "",
+  "headRefOid": "150a150a150a150a150a150a150a150a150a150a",
+  "mergeCommit": {
+   "oid": "150f150f150f150f150f150f150f150f150f150f"
+  },
+  "mergedAt": "2026-03-01T12:00:00Z",
+  "files": [
+   {
+    "path": "src/q.py"
+   }
+  ],
+  "closingIssuesReferences": []
+ },
+ {
+  "number": 151,
+  "title": "Revert \"feat: q\"",
+  "body": "Reverts o/r#150",
+  "headRefOid": "151a151a151a151a151a151a151a151a151a151a",
+  "mergeCommit": {
+   "oid": "151f151f151f151f151f151f151f151f151f151f"
+  },
+  "mergedAt": "2026-03-02T12:00:00Z",
+  "files": [
+   {
+    "path": "src/q.py"
+   }
+  ],
+  "closingIssuesReferences": []
+ },
+ {
+  "number": 152,
+  "title": "Revert \"Revert \"feat: q\"\"",
+  "body": "Reverts o/r#151",
+  "headRefOid": "152a152a152a152a152a152a152a152a152a152a",
+  "mergeCommit": {
+   "oid": "152f152f152f152f152f152f152f152f152f152f"
+  },
+  "mergedAt": "2026-03-03T12:00:00Z",
+  "files": [
+   {
+    "path": "src/q.py"
+   }
+  ],
+  "closingIssuesReferences": []
+ },
+ {
+  "number": 153,
+  "title": "Revert \"Revert \"Revert \"feat: q\"\"\"",
+  "body": "Reverts o/r#152",
+  "headRefOid": "153a153a153a153a153a153a153a153a153a153a",
+  "mergeCommit": {
+   "oid": "153f153f153f153f153f153f153f153f153f153f"
+  },
+  "mergedAt": "2026-03-04T12:00:00Z",
+  "files": [
+   {
+    "path": "src/q.py"
+   }
+  ],
+  "closingIssuesReferences": []
+ },
+ {
+  "number": 155,
+  "title": "feat: p",
+  "body": "",
+  "headRefOid": "155a155a155a155a155a155a155a155a155a155a",
+  "mergeCommit": {
+   "oid": "155f155f155f155f155f155f155f155f155f155f"
+  },
+  "mergedAt": "2026-03-01T12:00:00Z",
+  "files": [
+   {
+    "path": "src/p.py"
+   }
+  ],
+  "closingIssuesReferences": []
+ },
+ {
+  "number": 157,
+  "title": "feat: o",
+  "body": "",
+  "headRefOid": "157a157a157a157a157a157a157a157a157a157a",
+  "mergeCommit": {
+   "oid": "157f157f157f157f157f157f157f157f157f157f"
+  },
+  "mergedAt": "2026-03-01T12:00:00Z",
+  "files": [
+   {
+    "path": "src/o.py"
+   }
+  ],
+  "closingIssuesReferences": []
+ },
+ {
+  "number": 158,
+  "title": "Reapply \"feat: o\"",
+  "body": "",
+  "headRefOid": "158a158a158a158a158a158a158a158a158a158a",
+  "mergeCommit": {
+   "oid": "158f158f158f158f158f158f158f158f158f158f"
+  },
+  "mergedAt": "2026-03-03T12:00:00Z",
+  "files": [
+   {
+    "path": "src/o.py"
+   }
+  ],
+  "closingIssuesReferences": []
+ },
+ {
+  "number": 160,
+  "title": "chore(index): refresh indexed skill sources",
+  "body": "",
+  "headRefOid": "160a160a160a160a160a160a160a160a160a160a",
+  "mergeCommit": {
+   "oid": "160f160f160f160f160f160f160f160f160f160f"
+  },
+  "mergedAt": "2026-03-01T12:00:00Z",
+  "files": [
+   {
+    "path": "data/index.json"
+   }
+  ],
+  "closingIssuesReferences": []
  }
 ]

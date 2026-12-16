@@ -15,30 +15,40 @@
 #   B5  determinism: the same files give the same bytes
 #   B6  follow-up forms: each form a real idd or asm follow-up used (title or
 #       body, `bug` / `regression` / `auto-pilot-followup`) makes its PR an
-#       entry; negations, quotes, code, a parenthetical `since`, a bare
-#       `Follows`, a cross-repo ref, a `since` without a bug label and an
-#       issue filed before the merge do not
-#   B7  reverts and reopens: a revert undone by a revert, a `Reapply` or the
-#       same subject is not a signal and is named on stderr; a revert PR is
-#       never reverted; `Reverts OWNER/NAME#N` counts for this repo only; a
-#       subject ending with an issue number is not a PR; a negated closing
-#       keyword charges nothing; the reopen comment comes from its window
-#   B8  a shallow history exits 3 and names `git fetch --unshallow`
+#       entry; a negation in another sentence does not reach it; negations
+#       (`neither` too) in the same sentence, quotes, fenced and inline code,
+#       HTML comments, a parenthetical `since`, a bare `Follows`, a cross-repo
+#       ref, a `since` without a bug label and an issue filed before the merge
+#       do not; found_in_review is true only when every follow-up says the
+#       PR's own review found the defect (label, numbered or bare form)
+#   B7  reverts and reopens: the undo chain is walked to its end (a revert of
+#       the reapply is an entry again); a revert undone by a revert or a
+#       `Reapply` is not a signal and is named on stderr; a same-subject
+#       re-land stays an entry with `reapplied_by` evidence, a generic subject
+#       (27 commits) never counts; a revert PR is never reverted;
+#       `Reverts OWNER/NAME#N` counts for this repo only; a subject ending
+#       with an issue number is not a PR; a negated closing keyword charges
+#       nothing; the reopen comment comes from its window
+#   B8  a shallow history, or one holding no PR merge commit, exits 3 and
+#       names `git fetch --unshallow`
 #   B9  wrong types and unparseable times exit 3 with one line, never a
 #       traceback and never a silently disabled check
 #   S1  score rules: caught only on a `same` judgement of a candidate; overlap
 #       with `different` is missed; overlap without a judgement is unclear;
 #       `same` on a non-candidate is ignored, also beside a `different`
 #       candidate; the first `same` is cited; no defect text and no review
-#       are unclear; locations count; the counts, catch rate and unclear list
+#       are unclear; locations count; the counts, catch rate and unclear list;
+#       the outcome-only rate leaves out found_in_review entries
 #   S2  catch rate null at 0/0
 #   S3  reviewer commit: required, 40 hex, echoed
 #   S4  score bad input: exit 3, never a dropped entry
 #   R   no writes: the script runs neither gh nor git, the doc's gh calls are
-#       reads only
+#       reads only (a GraphQL query, never a mutation)
 #   D   docs: the procedure's key sentences (no writes, the unshallow step,
 #       the blind case repository, the blind judge, the hand-written defect,
-#       the limits), replay-set and DEVELOPMENT.md pointers, the changelog
+#       found_in_review and the two rates, the undo chain, step 3's edit
+#       check, the limits), replay-set and DEVELOPMENT.md pointers, the
+#       changelog
 #
 # Hermetic: fixtures under tests/fixtures/review-outcome-eval/, no network.
 #
@@ -90,8 +100,9 @@ entries = {e["pr"]: e for e in json.load(open(sys.argv[1]))}
 assert sorted(entries) == [11, 13, 15, 17, 25], sorted(entries)
 for e in entries.values():
     assert set(e) == {"pr", "pre_merge_head", "merge_commit", "base", "signal", "evidence",
-                      "defect", "defect_source", "defect_files"}, e
+                      "defect", "defect_source", "defect_files", "found_in_review"}, e
     assert e["evidence"] and all(set(v) == {"kind", "ref", "url"} for v in e["evidence"]), e
+    assert e["found_in_review"] is False, e
 
 e = entries[11]
 assert e["signal"] == ["reverted"], e
@@ -234,36 +245,56 @@ entries = {e["pr"]: e for e in json.load(open(sys.argv[1]))}
 # 209 "been there since #209" (asm #967), 210 auto-pilot-followup "Review of PR #210
 # (#254) noted" and title "(from #254)" (asm #935), 211 `regression` label
 # "Broken by #211", 212 "introduced in PR #212", 213 "Caused by #213", 214 an
-# auto-pilot-followup whose title alone says "(from #256)"
-assert sorted(entries) == list(range(201, 215)), sorted(entries)
+# auto-pilot-followup whose title alone says "(from #256)", 215 "Since #215" beside a
+# "can't … the #215 skip rules" line in another sentence (asm #891), 216 "Follow-up from
+# PR #216" beside "(Not in #216's Decision Record.)" (idd #606), 217 "#259 added (PR
+# #217 …)" (asm #963), 218 "since 1777b0a (#218, …)" (asm #965), 219 "spotted during
+# review" (asm #327), 240 "Found by the independent review of PR #240 … introduced by
+# #240" (asm #972), 241 one follow-up from its review and one from production, 242 "It
+# was not spotted during review"
+assert sorted(entries) == [*range(201, 220), 240, 241, 242], sorted(entries)
 for n, e in entries.items():
     assert e["signal"] == ["followed_up"], e
-    assert e["evidence"] == [{"kind": "follow_up_issue", "ref": f"#{n + 100}",
-                              "url": f"https://github.com/o/r/issues/{n + 100}"}], e
+    refs = {241: ["#341", "#342"], 242: ["#343"]}.get(n, [f"#{n + 100}"])
+    assert e["evidence"] == [{"kind": "follow_up_issue", "ref": r,
+                              "url": f"https://github.com/o/r/issues/{r[1:]}"} for r in refs], e
     assert e["defect_source"] == "follow_up_issue" and e["defect"], e
 assert entries[205]["defect"].startswith("fix(auto-pilot): full-length digest (follow-up to #205)")
+# found in the PR's own review: the label (210, 214, 216), a numbered review of that PR
+# (240), a bare "spotted during review" (219). 204's issue names the review of another
+# PR (#299); 241 also has a production follow-up; 242's review form is negated.
+review = {n for n, e in entries.items() if e["found_in_review"]}
+assert review == {210, 214, 216, 219, 240}, sorted(review)
 PY
 then
-  pass "B6: every follow-up form from real idd and asm issues (title, body, bug/regression/auto-pilot-followup) makes its PR an entry"
+  pass "B6: every follow-up form from real idd and asm issues (title, body, bug/regression/auto-pilot-followup) makes its PR an entry, and found_in_review marks the review-reported ones"
 else
-  fail "B6: a follow-up form was missed, or the run warned: $(head -c 300 "$TMP/fu.err")"
+  fail "B6: a follow-up form was missed, found_in_review is wrong, or the run warned: $(head -c 300 "$TMP/fu.err")"
 fi
 # 220-222 negated (not directly / never / a line break), 223 quoted, 224 fenced code,
-# 225 negated elsewhere ("not a defect in #225"), 226 `since` on an auto-pilot-followup
-# only, 227 parenthetical `since`, 228 filed before the merge, 229-230 bare "Follows",
-# 231 other/repo#231, 232 "Isn't a regression from", 233 cites #255, which PR 233 says it
-# "does not fix", 234 "not really a follow-up from PR #234", 235 cites #257 (closed by
-# 235) but says "not a defect in #235", 236 is the PR whose body closes the follow-up
-# itself, 299 "follow-up from the review of"
+# 225 negated in its own sentence ("not a defect in #225"), 226 `since` on an
+# auto-pilot-followup only, 227 parenthetical `since`, 228 filed before the merge, 229-230
+# bare "Follows", 231 other/repo#231, 232 "Isn't a regression from", 233 cites #255, which
+# PR 233 says it "does not fix", 234 "not really a follow-up from PR #234", 235 is cited
+# in a sentence that says "not a defect in #257", the issue 235 closed, 236 is the PR whose body
+# closes the follow-up itself, 237 "Neither problem is introduced by PR #237" (asm #973),
+# 238 `Caused by #238` in inline code, 239 "Regression from #239" in an HTML comment,
+# 299 "follow-up from the review of"
 if python3 - "$TMP/fu.json" <<'PY'
 import json, sys
 prs = {e["pr"] for e in json.load(open(sys.argv[1]))}
-assert not prs & ({*range(220, 237)} | {299}), sorted(prs & ({*range(220, 237)} | {299}))
+bad = {*range(220, 240), 299}
+assert not prs & bad, sorted(prs & bad)
 PY
 then
-  pass "B6: negated, quoted, fenced, parenthetical, cross-repo, bare-Follows, wrong-label and earlier issues are not entries"
+  pass "B6: negated (in the same sentence), quoted, fenced, inline-code, commented, parenthetical, cross-repo, bare-Follows, wrong-label and earlier issues are not entries"
 else
   fail "B6: a negative follow-up case became an entry"
+fi
+if ! grep -qE '"pr": (238|239),' "$TMP/fu.json"; then
+  pass "B6: a cause form in inline code (\`Caused by #238\`) or an HTML comment (<!-- Regression from #239 -->) is not read"
+else
+  fail "B6: inline code or an HTML comment was read as a cause"
 fi
 
 # ── B7: reverts, reapplies and reopens ──
@@ -273,33 +304,59 @@ if python3 "$SCRIPT" build --repo O/R --merged "$FIX/adv/merged.json" \
    && python3 - "$TMP/adv.json" <<'PY'
 import json, sys
 entries = {e["pr"]: e for e in json.load(open(sys.argv[1]))}
-# 110 reverted then the revert reverted, 120 reverted then `Reapply "…"`, 125 reverted
-# then re-landed under its own subject: none counts. 111/112/132 are revert PRs. 113 is
-# reverted in other/repo. 116 "does not close #215". 117 closes #216 by a body keyword
-# only: a reopen is charged through closingIssuesReferences, never a keyword. #300's
-# closing commit ends `(#300)`, an issue: the reopen goes to 301.
-assert sorted(entries) == [130, 131, 140, 141, 301], sorted(entries)
+# 110 reverted then the revert reverted, 120 reverted then `Reapply "…"`: neither counts.
+# 125 reverted then re-landed by PR 126 under its own subject: an entry, with the re-land
+# as evidence. 150 revert → revert of the revert → revert again (PR merges); 155 the same
+# with git's own `Revert` / `Reapply` / `Revert "Reapply …"`: both are entries. 160's
+# subject occurs 27 times: a later commit with it is no re-land. 157 reverted, reapplied
+# by the `Reapply "…"` PR 158, then 158 reverted: charged to 157, never to 158.
+# 111/112/132/151-153 are revert PRs. 113 is reverted in other/repo. 116 "does not close
+# #215". 117 closes #216 by a body keyword only: a reopen is charged through
+# closingIssuesReferences, never a keyword. #300's closing commit ends `(#300)`, an
+# issue: the reopen goes to 301.
+assert sorted(entries) == [125, 130, 131, 140, 141, 150, 155, 157, 160, 301], sorted(entries)
+url = "https://github.com/O/R/commit/"
+def ev(*items): return [{"kind": k, "ref": s * 20, "url": url + s * 20} for k, s in items]
 e = entries[130]
 assert e["signal"] == ["reverted"] and e["defect"] == "w broke login for SSO users.", e
 assert e["evidence"][0]["ref"] == "f2" * 20, e
 e = entries[131]  # `Reverts O/R#131` only, no footer
 assert e["signal"] == ["reverted"] and e["evidence"][0]["ref"] == "f4" * 20, e
 assert e["defect_source"] == "revert_subject" and e["defect_files"] == ["src/v.py"], e
+e = entries[125]
+assert e["signal"] == ["reverted"], e
+assert e["evidence"] == ev(("revert_commit", "e2"), ("reapplied_by", "e3")), e
+e = entries[150]
+assert [v["kind"] for v in e["evidence"]] == ["revert_commit", "reapplied_by", "revert_commit"], e
+assert [v["ref"][:4] for v in e["evidence"]] == ["151f", "152f", "153f"], e
+assert e["defect"] == "q corrupts the index on Windows." and e["defect_source"] == "revert_body", e
+assert e["defect_files"] == ["src/q.py"], e
+e = entries[155]
+assert [(v["kind"], v["ref"][:4]) for v in e["evidence"]] == [
+    ("revert_commit", "155b"), ("reapplied_by", "155c"), ("revert_commit", "155d")], e
+assert e["defect"] == "p still drops the cache on restart.", e
+e = entries[157]
+assert [(v["kind"], v["ref"][:4]) for v in e["evidence"]] == [
+    ("revert_commit", "157b"), ("reapplied_by", "158f"), ("revert_commit", "158b")], e
+assert e["defect"] == "o still loses writes under load." and e["defect_files"] == [], e
+e = entries[160]
+assert [(v["kind"], v["ref"][:4]) for v in e["evidence"]] == [("revert_commit", "160b")], e
+assert e["defect"] == "The refresh dropped every bundled skill.", e
 assert entries[301]["signal"] == ["reopened"], entries[301]
 assert entries[140]["defect"] == "Still broken: the cache key ignores case.", entries[140]
 assert entries[141]["defect"] is None and entries[141]["defect_source"] == "missing", entries[141]
+assert not any(e["found_in_review"] for e in entries.values())
 PY
 then
-  pass "B7: reapplied reverts, revert PRs, other-repo reverts and a negated Closes are not entries; Reverts OWNER/NAME#N and the reopen window hold"
+  pass "B7: the undo chain is walked to its end; reapplied reverts, revert PRs, other-repo reverts and a negated Closes are not entries; a re-land is reapplied_by evidence, never a generic subject; Reverts OWNER/NAME#N and the reopen window hold"
 else
   fail "B7: the revert, reapply or reopen rules are wrong"
 fi
-if [ "$(grep -c 'reapplied' "$TMP/adv.err")" -eq 3 ] \
-   && grep -q "PR #110 was reverted" "$TMP/adv.err" && grep -q "PR #120 was reverted" "$TMP/adv.err" \
-   && grep -q "PR #125 was reverted" "$TMP/adv.err"; then
-  pass "B7: each reapplied PR is named on stderr"
+if [ "$(grep -c 'reapplied' "$TMP/adv.err")" -eq 2 ] \
+   && grep -q "PR #110 was reverted" "$TMP/adv.err" && grep -q "PR #120 was reverted" "$TMP/adv.err"; then
+  pass "B7: each PR whose revert was undone for good is named on stderr, and only those"
 else
-  fail "B7: reapplied PRs were not named: $(cat "$TMP/adv.err")"
+  fail "B7: reapplied PRs were not named, or a kept one was: $(cat "$TMP/adv.err")"
 fi
 
 # ── B8: shallow history ──
@@ -312,6 +369,12 @@ expect_exit 3 "B8: a history cut short (shallow clone) exits 3 and names git fet
   "^✗ review-outcome-eval: history: .*shallow.*git fetch --unshallow" -- \
   python3 "$SCRIPT" build --repo o/r --merged "$FIX/merged.json" --issues "$FIX/issues.json" \
   --history "$TMP/shallow.txt" --timeline "$FIX/timeline"
+# one direct-push commit and no PR merge commit at all: no revert is detectable
+printf '%s\nchore: direct push\n\0' "$(printf 'd0%.0s' $(seq 20))" > "$TMP/no-merges.txt"
+expect_exit 3 "B8: a history holding no PR merge commit exits 3 and names git fetch --unshallow" \
+  "^✗ review-outcome-eval: history: holds none of the merged PRs' merge commits.*git fetch --unshallow" -- \
+  python3 "$SCRIPT" build --repo o/r --merged "$FIX/merged.json" --issues "$FIX/issues.json" \
+  --history "$TMP/no-merges.txt" --timeline "$FIX/timeline"
 
 # ── B9: wrong types and bad times ──
 bad_build() {  # bad_build <label> <stderr pattern> <case>
@@ -393,16 +456,21 @@ expect = {
 assert {p: (e["verdict"], e["finding"]) for p, e in by.items()} == expect, by
 assert by[105]["reason"] == "no review", by[105]
 assert by[112]["reason"] == by[113]["reason"] == "no defect text", (by[112], by[113])
-assert all(set(e) == {"pr", "verdict", "finding", "reason"} for e in out["entries"])
+assert all(set(e) == {"pr", "verdict", "finding", "reason", "found_in_review"} for e in out["entries"])
 assert (out["caught"], out["missed"], out["unclear"]) == (4, 4, 5), out
 assert out["catch_rate"] == 0.5, out
+# 101, 103 and 107 are found_in_review; 113 has no tag and counts as outcome-only
+assert [e["pr"] for e in out["entries"] if e["found_in_review"]] == [101, 103, 107], out
+assert out["found_in_review"] == 3, out
+assert out["outcome_only"] == {"entries": 10, "caught": 2, "missed": 4, "unclear": 4,
+                               "catch_rate": 0.3333}, out["outcome_only"]
 assert [u["pr"] for u in out["unclear_list"]] == [103, 105, 106, 112, 113], out["unclear_list"]
 assert all(u["evidence"] for u in out["unclear_list"]), out["unclear_list"]
 assert all(u["defect"] for u in out["unclear_list"] if u["pr"] < 112), out["unclear_list"]
 assert out["reviewer_commit"] == sys.argv[2], out
 PY
 then
-  pass "S1: caught only on a same judgement of a candidate (the first cited); missed and unclear by rule; no defect text is unclear; counts 4/4/5, catch rate 0.5"
+  pass "S1: caught only on a same judgement of a candidate (the first cited); missed and unclear by rule; no defect text is unclear; counts 4/4/5, catch rate 0.5; outcome-only 2/4/4, 0.3333, without the 3 found_in_review entries"
 else
   fail "S1: score verdicts are wrong"
 fi
@@ -472,6 +540,7 @@ if case == "dup": s.append(dict(s[0]))
 elif case == "empty-path": s[0]["defect_files"] = [""]
 elif case == "evidence-str": s[0]["evidence"] = "https://github.com/o/r/commit/101"
 elif case == "defect-int": s[0]["defect"] = 7
+elif case == "fir-str": s[0]["found_in_review"] = "yes"
 else: raise SystemExit(f"unknown case {case}")
 json.dump(s, open(sys.argv[2], "w"))
 PY
@@ -483,6 +552,7 @@ bad_set "a PR twice in the set" "set: PR #101 appears twice" dup
 bad_set "an empty defect_files path" "set: PR #101: defect_files is not a list of paths" empty-path
 bad_set "evidence that is a string" "set: PR #101: evidence is not a list of objects" evidence-str
 bad_set "a defect that is not a string" "set: PR #101: .defect. is not a string" defect-int
+bad_set "a found_in_review that is not a boolean" "set: PR #101: found_in_review is not true or false" fir-str
 
 # ── R: no writes ──
 if ! grep -nE '^\s*(import|from)\s+(subprocess|socket|urllib|http)\b|os\.system|os\.popen' "$SCRIPT" \
@@ -502,13 +572,17 @@ assert gh, "no gh command found"
 for line in gh:
     for m in re.finditer(r"\bgh\s+(\w+)\s+(\S+)", line):
         group, verb = m.groups()
-        if group == "api":
+        if group == "api" and verb == "graphql":
+            # a GraphQL query is a POST with -f/-F fields; only a mutation writes
+            assert not re.search(r"(-X|--method|--input)\b", line) and "query=" in line, line
+        elif group == "api":
             assert not re.search(r"(-X|--method|-f|-F|--field|--raw-field|--input)\b", line), line
         else:
             assert verb in ("list", "view"), line
+assert not any(re.search(r"\bmutation\b", b) for b in blocks), "a GraphQL mutation"
 PY
 then
-  pass "R: every gh call in the doc is a list, view or api GET"
+  pass "R: every gh call in the doc is a list, view, api GET or GraphQL query (never a mutation)"
 else
   fail "R: the doc shows a gh call that can write"
 fi
@@ -560,10 +634,35 @@ if doc_has "**The set is small.**" \
    && doc_has "**The judge is a model.**" \
    && doc_has "**The reviewer runs with less context than in production.**" \
    && doc_has "**the issue body may have been edited after the merge**" \
-   && doc_has "**The case is blind by construction, not by sandbox.**"; then
-  pass "D: the doc states the limits"
+   && doc_has "**The case is blind by construction, not by sandbox.**" \
+   && doc_has "the network needs no credentials" \
+   && doc_has 'an unauthenticated `git ls-remote` or `git fetch` of `https://github.com/<repo>`'; then
+  pass "D: the doc states the limits, the network way out of the blind case among them"
 else
   fail "D: a limit is missing from the doc"
+fi
+# found_in_review: two rates, the outcome-only one is the headline, never pruned as polish
+if doc_has '**`found_in_review`: reported, not surfaced later.**' \
+   && doc_has '`outcome_only.catch_rate` is the headline' \
+   && doc_has 'builds its evaluation from outcomes, not from review comments' \
+   && doc_has 'tagged `found_in_review`, not dropped' \
+   && ! doc_has 'polish' \
+   && doc_has 'the revert was a process slip and the change was re-landed unchanged' \
+   && doc_has 'walks the undo chain to its end' \
+   && doc_has 'only when the subject occurs exactly once outside the PR' \
+   && doc_has 'A negation in another sentence never reaches it'; then
+  pass "D: the doc explains found_in_review and which rate answers which question, the undo chain, the re-land rule and the sentence-scoped negation"
+else
+  fail "D: found_in_review, the two rates, the undo chain, the re-land rule or the negation scope is missing from the doc"
+fi
+# step 3: the edit-after-merge check and a PR that closes several issues
+if doc_has 'userContentEdits(first: 100) { nodes { editedAt diff } }' \
+   && doc_has 'select(.editedAt > "<mergedAt>")' \
+   && doc_has "concatenate each one's two sections in issue-number order" \
+   && doc_has 'Step 3 checks the edit history against the merge date'; then
+  pass "D: step 3 checks issue edits after the merge (read-only GraphQL) and joins several closed issues"
+else
+  fail "D: step 3 lacks the edit-after-merge check or the several-issues rule"
 fi
 if grep -qF "docs/review-outcome-eval.md" "$REPO_ROOT/docs/replay-set.md" \
    && grep -qF "review-outcome-eval.md" "$REPO_ROOT/docs/DEVELOPMENT.md"; then
