@@ -185,5 +185,89 @@
   "defect_files": [
    "src/a.py"
   ]
+ },
+ {
+  "pr": 110,
+  "pre_merge_head": "dddddddddddddddddddddddddddddddddddddddd",
+  "merge_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "base": "ffffffffffffffffffffffffffffffffffffffff",
+  "signal": [
+   "reverted"
+  ],
+  "evidence": [
+   {
+    "kind": "revert_commit",
+    "ref": "0000000000000000000000000000000000000000",
+    "url": "https://github.com/o/r/commit/110"
+   }
+  ],
+  "defect": "defect of 110",
+  "defect_source": "revert_body",
+  "defect_files": [
+   "src/a.py"
+  ]
+ },
+ {
+  "pr": 111,
+  "pre_merge_head": "dddddddddddddddddddddddddddddddddddddddd",
+  "merge_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "base": "ffffffffffffffffffffffffffffffffffffffff",
+  "signal": [
+   "reverted"
+  ],
+  "evidence": [
+   {
+    "kind": "revert_commit",
+    "ref": "0000000000000000000000000000000000000000",
+    "url": "https://github.com/o/r/commit/111"
+   }
+  ],
+  "defect": "defect of 111",
+  "defect_source": "revert_body",
+  "defect_files": [
+   "src/a.py"
+  ]
+ },
+ {
+  "pr": 112,
+  "pre_merge_head": "dddddddddddddddddddddddddddddddddddddddd",
+  "merge_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "base": "ffffffffffffffffffffffffffffffffffffffff",
+  "signal": [
+   "reverted"
+  ],
+  "evidence": [
+   {
+    "kind": "revert_commit",
+    "ref": "0000000000000000000000000000000000000000",
+    "url": "https://github.com/o/r/commit/112"
+   }
+  ],
+  "defect": null,
+  "defect_source": "revert_body",
+  "defect_files": [
+   "src/a.py"
+  ]
+ },
+ {
+  "pr": 113,
+  "pre_merge_head": "dddddddddddddddddddddddddddddddddddddddd",
+  "merge_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "base": "ffffffffffffffffffffffffffffffffffffffff",
+  "signal": [
+   "reverted"
+  ],
+  "evidence": [
+   {
+    "kind": "revert_commit",
+    "ref": "0000000000000000000000000000000000000000",
+    "url": "https://github.com/o/r/commit/113"
+   }
+  ],
+  "defect": "   ",
+  "defect_source": "revert_body",
+  "defect_files": [
+   "src/a.py"
+  ]
  }
 ]

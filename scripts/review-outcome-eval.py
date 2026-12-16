@@ -6,7 +6,8 @@ maintainer tool: no skill reads it and nothing under skills/ ships it.
 
   build   Turn pre-fetched GitHub and git data into the evaluation set: one
           entry per merged PR that was later reverted, whose issue was
-          reopened after the merge, or that a bug issue names as its cause.
+          reopened after the merge, or that a later bug or follow-up issue
+          names as its cause.
 
   score   Read the set, the reviewer's output for each entry and the blind
           judge's verdicts, and print caught / missed / unclear per entry, the
@@ -17,15 +18,16 @@ file the doc's read-only commands produced, so the same files always give the
 same output.
 
 build inputs
-  --repo OWNER/NAME   used only to write evidence URLs
+  --repo OWNER/NAME   evidence URLs, and the repo a `Reverts OWNER/NAME#N`
+                      line must name
   --merged FILE       gh pr list --state merged --json number,title,body,
                       headRefOid,mergeCommit,mergedAt,files,
                       closingIssuesReferences
   --issues FILE       gh issue list --state all --json number,title,body,
                       labels,state,stateReason,createdAt
-  --history FILE      git log --format='%H %P%n%B%x00' origin/main
-                      (the parents give each entry's base; a history without
-                      them leaves `base` null)
+  --history FILE      git log --format='%H %P%n%B%x00' origin/main, from a
+                      full (not shallow) clone; the parents give each entry's
+                      base (a history without them leaves `base` null)
   --timeline DIR      optional: <N>.json per issue, from
                       gh api repos/OWNER/NAME/issues/<N>/timeline --paginate
                       --slurp (a list of events, or a list of pages)
@@ -35,18 +37,33 @@ build inputs
 
 Signals, each with an evidence link (a PR without one is never an entry):
   reverted     a history commit carries `This reverts commit <sha>` naming the
-               PR's merge commit (or a commit whose subject ends `(#PR)`), or
-               `Reverts OWNER/NAME#PR`. Evidence: the revert commit.
+               PR's merge commit (or a commit whose subject ends `(#PR)`, PR
+               a merged PR), or `Reverts OWNER/NAME#PR` for this repo.
+               Evidence: the revert commit. Not a signal when the revert was
+               itself undone later (a revert of the revert, a `Reapply "…"`,
+               or a later commit with the PR's own subject): stderr names the
+               PR as reapplied. A PR that is itself a `Revert "…"` is never
+               counted as reverted.
   reopened     an issue has a `reopened` timeline event, charged to the PR
                whose commit closed it last before the event (the `closed`
-               event's commit_id), else to the last PR that closed it and
-               merged before the event. Evidence: the reopen event. With
-               --stats only: an issue the PR closed is OPEN or REOPENED now.
-  followed_up  an issue labelled `bug` whose body names the PR, or the issue
-               it closed, as the cause: `Follow-up to #N`, `Regression from
-               #N`, `Discovered in #N` or `Caused by #N` (case-insensitive,
-               word-bounded, not after `not`), created after the merge when
-               both times are known. With --stats only: gi-stats's rule (a
+               event's commit_id), else to the last PR whose
+               closingIssuesReferences name it and that merged before the
+               event. Evidence: the reopen event. With --stats only: an issue
+               the PR closed is OPEN or REOPENED now.
+  followed_up  an issue labelled `bug`, `regression` or `auto-pilot-followup`
+               whose title or body names the PR, or the issue it closed, as
+               the cause, and that was created after the merge. The forms
+               (case-insensitive, `PR #N` or `#N`): follow-up to / from / for
+               #N; regression from / in / introduced by #N; #N regression;
+               introduced by / in / via / with #N; #N introduced; #N (closed —
+               introduced …); broken by / in #N; caused by #N; discovered in
+               #N; came in with #N; follows the <work> (#N/#M); review of PR
+               #N noted; `(from #N)` in the title; and `since #N` only on a
+               `bug` or `regression` issue. Code blocks, inline code, quoted
+               `>` lines and HTML comments are not read. A form within three
+               words after `not`, `never`, `n't` or `no longer` does not
+               count, nor does any #N the issue negates that way elsewhere
+               ("not a defect in #N"). With --stats only: gi-stats's rule (a
                bug created after the merge whose body references #PR or
                /pull/PR). Evidence: the follow-up issue, plus the merged PR
                that closed it.
@@ -59,6 +76,11 @@ Entry
   revert or the follow-up fix changed that the PR also changed; [] when
   unknown).
 
+Shallow history
+  A merged PR older than every PR whose merge commit the history holds, with
+  its own merge commit absent, means the history is cut short (a shallow
+  clone): build exits 3 and names `git fetch --unshallow`.
+
 score inputs
   --set FILE              the build output
   --reviews FILE          [{"pr": N, "review": <code-reviewer JSON>}, ...]
@@ -68,13 +90,15 @@ score inputs
   --reviewer-commit SHA   required, 40 hex: the commit of the reviewer measured
 
 score rules, in order, per entry
-  1. no review                                  → unclear (no review)
-  2. candidates = review.issues whose file, or any locations[].file, is in
-     defect_files; every finding when defect_files is empty
-  3. no candidate                               → missed
-  4. a `same` judgement on a candidate          → caught (cites the finding)
-  5. a `different` judgement on every candidate → missed
-  6. anything else                              → unclear
+  1. no defect text (null or blank)             → unclear (no defect text)
+  2. no review                                  → unclear (no review)
+  3. candidates = review.issues whose file, or any locations[].file, is in
+     defect_files; every finding when defect_files is empty (empty paths are
+     ignored on both sides)
+  4. no candidate                               → missed
+  5. a `same` judgement on a candidate          → caught (cites the first)
+  6. a `different` judgement on every candidate → missed
+  7. anything else                              → unclear
   A finding is never `caught` without a `same` judgement: a file overlap names
   a place, not the problem. A `same` on a finding that is not a candidate is
   ignored. catch_rate = caught / (caught + missed), null when that is 0.
@@ -82,8 +106,9 @@ score rules, in order, per entry
 Exit codes
   0  ok
   2  usage error
-  3  bad input; stderr carries one line `✗ review-outcome-eval: <reason>`.
-     Malformed input stops the run; it never drops an entry silently.
+  3  bad input (a wrong type, an unparseable time, a shallow history, …);
+     stderr carries one line `✗ review-outcome-eval: <reason>`. Malformed
+     input stops the run; it never drops an entry or a check silently.
 
 Authored at scripts/review-outcome-eval.py — maintainer tool; not bundled
 into skills.
@@ -100,18 +125,41 @@ from datetime import datetime
 
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 REVERT_FOOTER_RE = re.compile(r"^This reverts commit ([0-9a-fA-F]{40})\b", re.MULTILINE)
-REVERT_PR_RE = re.compile(r"^Reverts [\w.-]+/[\w.-]+#(\d+)\s*$", re.MULTILINE)
+REVERT_PR_RE = re.compile(r"^Reverts ([\w.-]+/[\w.-]+)#(\d+)\s*$", re.MULTILINE)
 SUBJECT_PR_RE = re.compile(r"\(#(\d+)\)\s*$")
-CLOSING_RE = re.compile(r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b")
-# A negated cause ("It is not caused by #N", "isn't a regression from #N") is
-# no cause.
-CAUSE_RE = re.compile(
-    r"(?i)(?<!\bnot )(?<!n't )(?<!\bnot a )(?<!n't a )"
-    r"\b(?:follow[- ]up to|regression from|discovered in|caused by)\s+#(\d+)\b"
-)
+TRAILING_PRS_RE = re.compile(r"(?:\s*\(#\d+\))+\s*$")
+REAPPLY_RE = re.compile(r'^Reapply "(.*)"\s*(?:\(#\d+\))?\s*$')
 VERDICTS = ("same", "different", "unsure")
 REOPEN_COMMENT_BEFORE = 600   # seconds: "reopen with comment" posts the comment first
 REOPEN_COMMENT_AFTER = 3600
+FOLLOW_LABELS = {"bug", "regression", "auto-pilot-followup"}
+SINCE_LABELS = {"bug", "regression"}
+
+# ── follow-up vocabulary ───────────────────────────────────────────────────
+# `#N` or `PR #N`; never `owner/repo#N` or `v1#N`.
+_REF = r"(?:(?:PR|pull\s+request)\s+)?(?<![\w/.#-])#(\d+)\b"
+_PAREN = r"(?:\s*\([^()]{0,60}\))?"
+CAUSE_FORMS = [re.compile(p, re.I) for p in (
+    rf"\bfollow[- ]?ups?\s+(?:to|from|for|of)\s+{_REF}",
+    rf"\bregression\s+(?:from|in|of|introduced\s+(?:by|in)|caused\s+by)\s+{_REF}",
+    rf"(?<![\w/.#-])#(\d+)\s+regression\b",
+    rf"\bintroduced\s+(?:by|in|via|with)\s+{_REF}",
+    rf"{_REF}{_PAREN}\s+introduced\b",
+    rf"{_REF}\s*\(\s*(?:closed\W+)?introduced\b",
+    rf"\bbroken\s+(?:by|in)\s+{_REF}",
+    rf"\bcaused\s+by\s+{_REF}",
+    rf"\bdiscovered\s+in\s+{_REF}",
+    rf"\bcame\s+in\s+with\s+{_REF}",
+    rf"\breview\s+of\s+{_REF}{_PAREN}\s+noted\b",
+)]
+SINCE_FORM = re.compile(rf"\bsince\s+{_REF}", re.I)
+FOLLOWS_THE_FORM = re.compile(r"\bfollows\s+the\s+[^.()\n#]{1,100}?\(((?:\s*#\d+\s*/?)+)\)", re.I)
+TITLE_FROM_FORM = re.compile(r"\(from\s+#(\d+)\)", re.I)
+_NEG = r"(?:\bnot|\bnever|n[’']t|\bno\s+longer)"
+NEG_BEFORE_RE = re.compile(rf"{_NEG}(?:[^\w.;:!?]+[\w’']+){{0,3}}[^\w.;:!?]*$", re.I)
+NEG_REF_RE = re.compile(rf"{_NEG}(?:[^\w.;:!?#]+[\w’']+){{0,4}}[^\w.;:!?#]+#(\d+)\b", re.I)
+CLOSING_RE = re.compile(r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b")
+FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?(?:^[ \t]*\1[ \t]*$|\Z)", re.S | re.M)
 
 
 class BadInput(Exception):
@@ -139,8 +187,22 @@ def _epoch(value) -> float | None:
         return None
 
 
+def _time(value, what: str) -> float:
+    """A required ISO-8601 time; a missing or unparseable one is bad input."""
+    t = _epoch(value)
+    if t is None:
+        shown = "missing" if value is None else f"not an ISO-8601 time: {str(value)[:40]!r}"
+        raise BadInput(f"{what} is {shown}")
+    return t
+
+
 def _int(value) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _opt_str(value, what: str) -> None:
+    if value is not None and not isinstance(value, str):
+        raise BadInput(f"{what} is not a string")
 
 
 def _labels(issue: dict) -> set[str]:
@@ -174,6 +236,17 @@ def _first_prose(body: str) -> str | None:
     return None
 
 
+def _prose(text: str) -> str:
+    """The text a person wrote: no HTML comments, fenced or inline code, or
+    quoted `>` lines; whitespace collapsed so a line break never hides a
+    negation."""
+    text = re.sub(r"<!--.*?-->", " ", text or "", flags=re.S)
+    text = FENCE_RE.sub(" ", text)
+    text = re.sub(r"`[^`\n]*`", " ", text)
+    text = "\n".join(line for line in text.split("\n") if not line.lstrip().startswith(">"))
+    return re.sub(r"\s+", " ", text)
+
+
 def _files(pr: dict) -> list[str]:
     out = []
     for item in pr.get("files") or []:
@@ -183,7 +256,16 @@ def _files(pr: dict) -> list[str]:
     return out
 
 
-# ── build ──────────────────────────────────────────────────────────────────
+def _subject(message: str) -> str:
+    return message.strip().split("\n", 1)[0].strip()
+
+
+def _bare(subject: str) -> str:
+    """A subject without its trailing `(#N)` groups."""
+    return TRAILING_PRS_RE.sub("", subject).strip()
+
+
+# ── build: input checks ────────────────────────────────────────────────────
 
 def parse_history(raw: str) -> list[dict]:
     """`%H %P%n%B%x00` records, newest first. Parents are optional."""
@@ -207,7 +289,51 @@ def _check_list(data, what: str) -> list[dict]:
     for i, item in enumerate(data):
         if not isinstance(item, dict) or _int(item.get("number")) is None:
             raise BadInput(f"{what}: item {i} has no integer `number`")
+    numbers = [item["number"] for item in data]
+    if len(set(numbers)) != len(numbers):
+        dup = min(n for n in numbers if numbers.count(n) > 1)
+        raise BadInput(f"{what}: #{dup} appears twice")
+    if len(data) == 1000:
+        print(f"⚠ review-outcome-eval: {what} has exactly 1000 items, the --limit; "
+              "it may be cut short", file=sys.stderr)
     return data
+
+
+def _check_pr(pr: dict) -> float:
+    """Type-check one merged PR; return its merge time."""
+    what = f"merged: PR #{pr['number']}"
+    for key in ("title", "body", "headRefOid"):
+        _opt_str(pr.get(key), f"{what}: `{key}`")
+    merge = pr.get("mergeCommit")
+    if merge is not None and not isinstance(merge, dict):
+        raise BadInput(f"{what}: `mergeCommit` is not an object")
+    _opt_str((merge or {}).get("oid"), f"{what}: `mergeCommit.oid`")
+    for key in ("files", "closingIssuesReferences"):
+        if pr.get(key) is not None and not isinstance(pr[key], list):
+            raise BadInput(f"{what}: `{key}` is not an array")
+    for item in pr.get("files") or []:
+        path = item.get("path") if isinstance(item, dict) else item
+        if not isinstance(path, str):
+            raise BadInput(f"{what}: a `files` item has no string path")
+    for ref in pr.get("closingIssuesReferences") or []:
+        if not isinstance(ref, dict) or _int(ref.get("number")) is None:
+            raise BadInput(f"{what}: a `closingIssuesReferences` item has no integer `number`")
+    return _time(pr.get("mergedAt"), f"{what}: `mergedAt`")
+
+
+def _check_issue(issue: dict) -> float:
+    """Type-check one issue; return its creation time."""
+    what = f"issues: #{issue['number']}"
+    for key in ("title", "body", "state", "stateReason"):
+        _opt_str(issue.get(key), f"{what}: `{key}`")
+    labels = issue.get("labels")
+    if labels is not None and not isinstance(labels, list):
+        raise BadInput(f"{what}: `labels` is not an array")
+    for label in labels or []:
+        name = label.get("name") if isinstance(label, dict) else label
+        if not isinstance(name, str):
+            raise BadInput(f"{what}: a label has no string name")
+    return _time(issue.get("createdAt"), f"{what}: `createdAt`")
 
 
 def _timeline_events(directory: str | None, number: int) -> list[dict] | None:
@@ -224,6 +350,9 @@ def _timeline_events(directory: str | None, number: int) -> list[dict] | None:
         for event in item if isinstance(item, list) else [item]:
             if not isinstance(event, dict):
                 raise BadInput(f"timeline #{number}: an event is not an object")
+            if event.get("event") in ("reopened", "commented"):
+                _time(event.get("created_at"),
+                      f"timeline #{number}: a {event['event']} event's created_at")
             events.append(event)
     return events
 
@@ -234,15 +363,50 @@ def _reopen_comment(events: list[dict], at: float) -> str | None:
         if event.get("event") != "commented":
             continue
         t = _epoch(event.get("created_at"))
-        if t is None or not (at - REOPEN_COMMENT_BEFORE <= t <= at + REOPEN_COMMENT_AFTER):
+        if not (at - REOPEN_COMMENT_BEFORE <= t <= at + REOPEN_COMMENT_AFTER):
             continue
         if best is None or abs(t - at) < best[0]:
-            best = (abs(t - at), event.get("body") or "")
+            body = event.get("body")
+            best = (abs(t - at), body if isinstance(body, str) else "")
     if best is None:
         return None
     paras = _paragraphs(best[1])
     return paras[0] if paras else None
 
+
+def _cause_refs(issue: dict) -> tuple[set[int], set[int]]:
+    """(numbers the issue names as its cause, numbers it negates)."""
+    body = _prose(issue.get("body") or "")
+    title = _prose(issue.get("title") or "")
+    text = f"{title} . {body}"
+    labels = _labels(issue)
+    hits: set[int] = set()
+
+    def take(m: re.Match, numbers) -> None:
+        before = text[max(0, m.start() - 80):m.start()]
+        if not NEG_BEFORE_RE.search(before):
+            hits.update(int(x) for x in numbers)
+
+    for form in CAUSE_FORMS:
+        for m in form.finditer(text):
+            take(m, [m.group(1)])
+    if labels & SINCE_LABELS:
+        for m in SINCE_FORM.finditer(text):
+            # a parenthetical "(…, since #N)" dates a fact; it names no cause
+            start = max(text.rfind(". ", 0, m.start()), text.rfind("? ", 0, m.start()),
+                        text.rfind("! ", 0, m.start())) + 1
+            lead = text[start:m.start()]
+            if lead.count("(") <= lead.count(")"):
+                take(m, [m.group(1)])
+    for m in FOLLOWS_THE_FORM.finditer(text):
+        take(m, re.findall(r"#(\d+)", m.group(1)))
+    for m in TITLE_FROM_FORM.finditer(title):
+        hits.add(int(m.group(1)))
+    negated = {int(x) for x in NEG_REF_RE.findall(text)}
+    return hits, negated
+
+
+# ── build ──────────────────────────────────────────────────────────────────
 
 def build(args) -> list[dict]:
     repo = args.repo
@@ -251,6 +415,8 @@ def build(args) -> list[dict]:
     base_url = f"https://github.com/{repo}"
     merged = _check_list(_load_json(args.merged, "merged"), "merged")
     issues = _check_list(_load_json(args.issues, "issues"), "issues")
+    merged_at = {pr["number"]: _check_pr(pr) for pr in merged}
+    created_at = {i["number"]: _check_issue(i) for i in issues}
     try:
         with open(args.history, encoding="utf-8", errors="replace") as fh:
             history = parse_history(fh.read())
@@ -261,33 +427,74 @@ def build(args) -> list[dict]:
         stats = _load_json(args.stats, "stats")
         if not isinstance(stats, dict):
             raise BadInput("stats: expected a JSON object")
-        prs = ((stats.get("lookback") or {}).get("prs")) or {}
+        lookback = stats.get("lookback")   # null when no run log was walked
+        if lookback is not None and not isinstance(lookback, dict):
+            raise BadInput("stats: lookback is not an object")
+        prs = (lookback or {}).get("prs") or {}
+        if not isinstance(prs, dict):
+            raise BadInput("stats: lookback.prs is not an object")
         for key in ("reverted", "reopened", "followed_up"):
-            stats_lists[key] = {n for n in prs.get(key) or [] if _int(n) is not None}
+            value = prs.get(key) or []
+            if not isinstance(value, list) or any(_int(n) is None for n in value):
+                raise BadInput(f"stats: lookback.prs.{key} is not a list of PR numbers")
+            stats_lists[key] = set(value)
 
     page = {pr["number"]: pr for pr in merged}
     issue_by_number = {i["number"]: i for i in issues}
     parents = {c["sha"]: c["parents"] for c in history}
+    position = {c["sha"]: i for i, c in enumerate(history)}   # 0 = newest
 
-    # PR → its commits: the page's merge commit plus subjects ending `(#PR)`.
+    def merge_oid(pr: dict) -> str:
+        return str((pr.get("mergeCommit") or {}).get("oid") or "").lower()
+
+    # A shallow clone cuts the history short: PRs older than the oldest merge
+    # commit it holds are missing, and so is any revert among them.
+    present = [merged_at[n] for n, pr in page.items() if merge_oid(pr) in parents]
+    if present:
+        oldest = min(present)
+        cut = sorted(n for n, pr in page.items()
+                     if merge_oid(pr) and merge_oid(pr) not in parents and merged_at[n] < oldest)
+        if cut:
+            raise BadInput(f"history: {len(cut)} merged PR(s) older than its oldest merged PR "
+                           f"are missing (e.g. #{cut[0]}); the clone looks shallow, run "
+                           "`git fetch --unshallow` and rebuild history.txt")
+
+    # PR → its commits: the page's merge commit plus subjects ending `(#PR)`,
+    # where PR is a merged PR (a subject may end with an issue number).
     commits_by_pr: dict[int, set[str]] = {}
     for c in history:
-        subject = c["message"].strip().split("\n", 1)[0].strip()
+        subject = _subject(c["message"])
         if subject.startswith('Revert "'):
             continue
         m = SUBJECT_PR_RE.search(subject)
-        if m:
+        if m and int(m.group(1)) in page:
             commits_by_pr.setdefault(int(m.group(1)), set()).add(c["sha"])
-    # PR → the issues it closed (closingIssuesReferences ∪ closing keywords).
+    for n, pr in page.items():
+        if merge_oid(pr):
+            commits_by_pr.setdefault(n, set()).add(merge_oid(pr))
+    pr_by_sha: dict[str, int] = {}
+    for n, shas in sorted(commits_by_pr.items()):
+        for sha in shas:
+            pr_by_sha.setdefault(sha, n)
+    for n, pr in page.items():
+        if merge_oid(pr):
+            pr_by_sha[merge_oid(pr)] = n
+
+    # PR → the issues it closed. closingIssuesReferences is GitHub's own
+    # record; closing keywords in the body (not negated) add to it for the
+    # follow-up rule only.
+    refs_closed_by: dict[int, list[int]] = {}
+    closed_by: dict[int, list[int]] = {}
     closes: dict[int, set[int]] = {}
     for n, pr in page.items():
-        nums = {_int(r.get("number")) for r in pr.get("closingIssuesReferences") or []
-                if isinstance(r, dict)}
-        nums |= {int(x) for x in CLOSING_RE.findall(pr.get("body") or "")}
-        closes[n] = {x for x in nums if x is not None}
-    closed_by: dict[int, list[int]] = {}
-    for n, nums in closes.items():
-        for issue in nums:
+        refs = {r["number"] for r in pr.get("closingIssuesReferences") or []}
+        body = _prose(pr.get("body") or "")
+        words = {int(m.group(1)) for m in CLOSING_RE.finditer(body)
+                 if not NEG_BEFORE_RE.search(body[max(0, m.start() - 80):m.start()])}
+        closes[n] = refs | words
+        for issue in refs:
+            refs_closed_by.setdefault(issue, []).append(n)
+        for issue in closes[n]:
             closed_by.setdefault(issue, []).append(n)
 
     found: dict[int, dict] = {}
@@ -306,21 +513,53 @@ def build(args) -> list[dict]:
         entry["files"].update(files)
 
     # reverted
+    def reverted_names(c: dict) -> tuple[set[str], set[int]]:
+        shas = {s.lower() for s in REVERT_FOOTER_RE.findall(c["message"])}
+        prs = {int(n) for r, n in REVERT_PR_RE.findall(c["message"]) if r.lower() == repo.lower()}
+        return shas, prs
+
+    def undone_by(revert: dict, pr: dict, n: int) -> dict | None:
+        """A later commit that undoes `revert`: a revert of it, a `Reapply`,
+        or a commit with the reverted PR's own subject."""
+        originals = {_bare(_subject(c["message"])) for c in history
+                     if c["sha"] in commits_by_pr.get(n, ())}
+        originals |= {_bare(pr.get("title") or "")}
+        originals.discard("")
+        revert_prs = {pr_by_sha[revert["sha"]]} if revert["sha"] in pr_by_sha else set()
+        for later in history[:position[revert["sha"]]]:
+            shas, prs = reverted_names(later)
+            subject = _subject(later["message"])
+            reapply = REAPPLY_RE.match(subject)
+            same_subject = (not subject.startswith(('Revert "', 'Reapply "'))
+                            and _bare(subject) in originals)
+            if (revert["sha"] in shas or prs & revert_prs or same_subject
+                    or (reapply and _bare(reapply.group(1)) in originals)):
+                return later
+        return None
+
     for c in history:
-        msg = c["message"]
-        named_shas = {s.lower() for s in REVERT_FOOTER_RE.findall(msg)}
-        named_prs = {int(n) for n in REVERT_PR_RE.findall(msg)}
+        named_shas, named_prs = reverted_names(c)
         if not named_shas and not named_prs:
             continue
-        subject = msg.strip().split("\n", 1)[0].strip()
+        subject = _subject(c["message"])
         m = SUBJECT_PR_RE.search(subject)
         revert_pr = page.get(int(m.group(1))) if m else None
+        if revert_pr is None and c["sha"] in pr_by_sha:
+            revert_pr = page[pr_by_sha[c["sha"]]]
         for n, pr in page.items():
-            oid = str((pr.get("mergeCommit") or {}).get("oid") or "").lower()
-            shas = commits_by_pr.get(n, set()) | ({oid} if oid else set())
+            shas = commits_by_pr.get(n, set())
             if n not in named_prs and not shas & named_shas:
                 continue
-            body = [p for p in _paragraphs(msg)[1:]
+            own = (pr.get("title") or "", *(_subject(x["message"]) for x in history
+                                             if x["sha"] == merge_oid(pr)))
+            if any(s.startswith('Revert "') for s in own):
+                continue   # a revert PR undone by a reapply is not a defect
+            later = undone_by(c, pr, n)
+            if later is not None:
+                print(f"⚠ review-outcome-eval: PR #{n} was reverted ({c['sha'][:12]}) and "
+                      f"reapplied ({later['sha'][:12]}); not counted as reverted", file=sys.stderr)
+                continue
+            body = [p for p in _paragraphs(c["message"])[1:]
                     if not REVERT_FOOTER_RE.match(p) and not REVERT_PR_RE.match(p)]
             defect, source = (body[0], "revert_body") if body else (subject, "revert_subject")
             files = set(_files(revert_pr)) & set(_files(pr)) if revert_pr else set()
@@ -329,16 +568,9 @@ def build(args) -> list[dict]:
 
     # reopened: a reopen event after the merge. It is charged to the PR whose
     # commit closed the issue last before it (the `closed` event's commit_id),
-    # else to the last PR that closed the issue and merged before it.
-    pr_by_sha: dict[str, int] = {}
-    for n, shas in commits_by_pr.items():
-        for sha in shas:
-            pr_by_sha.setdefault(sha, n)
-    for n, pr in page.items():
-        oid = str((pr.get("mergeCommit") or {}).get("oid") or "").lower()
-        if oid:
-            pr_by_sha[oid] = n
-    numbers = set(closed_by)
+    # else to the last PR whose closingIssuesReferences name the issue and
+    # that merged before it.
+    numbers = set(refs_closed_by)
     if args.timeline and os.path.isdir(args.timeline):
         numbers |= {int(f[:-5]) for f in os.listdir(args.timeline)
                     if f.endswith(".json") and f[:-5].isdigit()}
@@ -350,24 +582,23 @@ def build(args) -> list[dict]:
         for event in events:
             kind = event.get("event")
             if kind == "closed":
-                last_closer = pr_by_sha.get(str(event.get("commit_id") or "").lower())
+                commit_id = event.get("commit_id")
+                last_closer = pr_by_sha.get(commit_id.lower()) if isinstance(commit_id, str) else None
                 continue
             if kind != "reopened":
                 continue
             at = _epoch(event.get("created_at"))
-            if at is None:
-                raise BadInput(f"timeline #{issue_number}: a reopened event has no created_at")
             pr_number = last_closer
             if pr_number is None:
-                before = [(_epoch(page[n].get("mergedAt")), n)
-                          for n in closed_by.get(issue_number, [])]
-                before = [(t, n) for t, n in before if t is not None and t < at]
+                before = [(merged_at[n], n) for n in refs_closed_by.get(issue_number, [])
+                          if merged_at[n] < at]
                 pr_number = max(before)[1] if before else None
             last_closer = None
             if pr_number is None:
                 continue
             anchor = f"#event-{event['id']}" if _int(event.get("id")) is not None else ""
-            actor = ((event.get("actor") or {}).get("login")) or "?"
+            actor = event.get("actor")
+            actor = (actor.get("login") if isinstance(actor, dict) else None) or "?"
             comment = _reopen_comment(events, at)
             add(pr_number, "reopened", {
                 "kind": "reopen_event",
@@ -375,7 +606,8 @@ def build(args) -> list[dict]:
                 "url": f"{base_url}/issues/{issue_number}{anchor}",
             }, comment, "reopen_comment")
 
-    # followed_up: a bug issue naming the PR, or the issue it closed, as cause
+    # followed_up: a bug or follow-up issue naming the PR, or the issue it
+    # closed, as its cause
     def fix_files(follow: dict, pr: dict) -> set[str]:
         out: set[str] = set()
         for fix_n in closed_by.get(follow["number"], []):
@@ -394,25 +626,26 @@ def build(args) -> list[dict]:
         title = str(follow.get("title") or "").strip()
         return f"{title}\n\n{first}" if first else title
 
+    def target(cited: int, created: float) -> int | None:
+        """The merged PR a cited number stands for at `created`."""
+        if cited in page:
+            return cited
+        cands = [(merged_at[n], n) for n in closed_by.get(cited, []) if merged_at[n] < created]
+        return max(cands)[1] if cands else None
+
     for follow in issues:
-        if "bug" not in _labels(follow):
+        if not _labels(follow) & FOLLOW_LABELS:
             continue
-        created = _epoch(follow.get("createdAt"))
-        for cited in {int(x) for x in CAUSE_RE.findall(follow.get("body") or "")}:
-            targets = [cited] if cited in page else []
-            if not targets and cited in closed_by:
-                # the cited issue: the last PR that closed it before the follow-up
-                cands = [(_epoch(page[n].get("mergedAt")) or 0, n) for n in closed_by[cited]
-                         if created is None or (_epoch(page[n].get("mergedAt")) or 0) < created]
-                targets = [max(cands)[1]] if cands else []
-            for n in targets:
-                if n == follow["number"]:
-                    continue
-                merged_at = _epoch(page[n].get("mergedAt"))
-                if created is not None and merged_at is not None and created <= merged_at:
-                    continue
-                add(n, "followed_up", follow_evidence(follow), follow_defect(follow),
-                    "follow_up_issue", fix_files(follow, page[n]))
+        created = created_at[follow["number"]]
+        hits, negated = _cause_refs(follow)
+        refused = {target(x, created) for x in negated} | negated
+        for n in sorted({target(x, created) for x in hits if x not in negated} - refused - {None}):
+            if n == follow["number"] or follow["number"] in closes.get(n, ()):
+                continue
+            if created <= merged_at[n]:
+                continue
+            add(n, "followed_up", follow_evidence(follow), follow_defect(follow),
+                "follow_up_issue", fix_files(follow, page[n]))
 
     # --stats: gi-stats's look-back lists, each still needing its evidence
     unmatched = []
@@ -431,14 +664,11 @@ def build(args) -> list[dict]:
                                             "url": f"{base_url}/issues/{issue_number}"})
                         hit = True
             elif pr is not None and key == "followed_up":
-                merged_at = _epoch(pr.get("mergedAt"))
                 ref = re.compile(rf"(?:#|/pull/){n}\b")
                 for follow in issues:
-                    created = _epoch(follow.get("createdAt"))
                     if ("bug" not in _labels(follow) or follow["number"] in closes.get(n, ())
                             or not ref.search(follow.get("body") or "")
-                            or (merged_at is not None and created is not None
-                                and created <= merged_at)):
+                            or created_at[follow["number"]] <= merged_at[n]):
                         continue
                     add(n, "followed_up", follow_evidence(follow), follow_defect(follow),
                         "follow_up_issue", fix_files(follow, pr))
@@ -458,7 +688,7 @@ def build(args) -> list[dict]:
         head = str(pr.get("headRefOid") or "").lower()
         if not SHA_RE.match(head):
             raise BadInput(f"PR #{n}: headRefOid is not a 40-hex sha")
-        merge = str((pr.get("mergeCommit") or {}).get("oid") or "").lower()
+        merge = merge_oid(pr)
         if not SHA_RE.match(merge):
             raise BadInput(f"PR #{n}: mergeCommit.oid is not a 40-hex sha")
         first_parents = parents.get(merge) or []
@@ -487,6 +717,18 @@ def _norm(path) -> str | None:
     return path.removeprefix("./") if isinstance(path, str) and path else None
 
 
+def _check_finding(pr: int, idx: int, f: dict) -> None:
+    what = f"reviews: PR #{pr} finding {idx}"
+    _opt_str(f.get("file"), f"{what}: `file`")
+    locations = f.get("locations")
+    if locations is not None and not isinstance(locations, list):
+        raise BadInput(f"{what}: `locations` is not an array")
+    for loc in locations or []:
+        if not isinstance(loc, dict):
+            raise BadInput(f"{what}: a `locations` item is not an object")
+        _opt_str(loc.get("file"), f"{what}: `locations[].file`")
+
+
 def score(args) -> dict:
     commit = str(args.reviewer_commit or "").lower()
     if not SHA_RE.match(commit):
@@ -499,8 +741,13 @@ def score(args) -> dict:
         if not isinstance(entry, dict) or _int(entry.get("pr")) is None:
             raise BadInput(f"set: entry {i} has no integer `pr`")
         files = entry.get("defect_files")
-        if not isinstance(files, list) or not all(isinstance(f, str) for f in files):
+        if not isinstance(files, list) or not all(isinstance(f, str) and f for f in files):
             raise BadInput(f"set: PR #{entry['pr']}: defect_files is not a list of paths")
+        _opt_str(entry.get("defect"), f"set: PR #{entry['pr']}: `defect`")
+        evidence = entry.get("evidence")
+        if evidence is not None and (not isinstance(evidence, list)
+                                     or not all(isinstance(e, dict) for e in evidence)):
+            raise BadInput(f"set: PR #{entry['pr']}: evidence is not a list of objects")
         if entry["pr"] in by_pr:
             raise BadInput(f"set: PR #{entry['pr']} appears twice")
         by_pr[entry["pr"]] = entry
@@ -521,6 +768,8 @@ def score(args) -> dict:
         if not isinstance(review, dict) or not isinstance(review.get("issues"), list) \
                 or not all(isinstance(f, dict) for f in review["issues"]):
             raise BadInput(f"reviews: PR #{pr}: review has no `issues` array of objects")
+        for idx, f in enumerate(review["issues"]):
+            _check_finding(pr, idx, f)
         reviews[pr] = review["issues"]
 
     judgements: dict[tuple[int, int], dict] = {}
@@ -544,16 +793,18 @@ def score(args) -> dict:
     results, unclear_list = [], []
     for pr in sorted(by_pr):
         entry = by_pr[pr]
-        defect_files = {_norm(f) for f in entry["defect_files"]}
-        if pr not in reviews:
+        defect_files = {_norm(f) for f in entry["defect_files"]} - {None, ""}
+        if not (entry.get("defect") or "").strip():
+            verdict, finding, reason = "unclear", None, "no defect text"
+        elif pr not in reviews:
             verdict, finding, reason = "unclear", None, "no review"
         else:
             findings = reviews[pr]
             candidates = []
             for idx, f in enumerate(findings):
-                paths = {_norm(f.get("file"))} | {
+                paths = ({_norm(f.get("file"))} | {
                     _norm(loc.get("file")) for loc in f.get("locations") or []
-                    if isinstance(loc, dict)}
+                    if isinstance(loc, dict)}) - {None, ""}
                 if not defect_files or paths & defect_files:
                     candidates.append(idx)
             same = [i for i in candidates if judgements.get((pr, i), {}).get("verdict") == "same"]
@@ -577,8 +828,7 @@ def score(args) -> dict:
         if verdict == "unclear":
             unclear_list.append({
                 "pr": pr, "reason": reason, "defect": entry.get("defect"),
-                "evidence": [e.get("url") for e in entry.get("evidence") or []
-                             if isinstance(e, dict)],
+                "evidence": [e.get("url") for e in entry.get("evidence") or []],
             })
     counts = {v: sum(r["verdict"] == v for r in results) for v in ("caught", "missed", "unclear")}
     denominator = counts["caught"] + counts["missed"]

@@ -13,17 +13,32 @@
 #       usage errors exit 2
 #   B4  a history without parents leaves base null with a warning
 #   B5  determinism: the same files give the same bytes
+#   B6  follow-up forms: each form a real idd or asm follow-up used (title or
+#       body, `bug` / `regression` / `auto-pilot-followup`) makes its PR an
+#       entry; negations, quotes, code, a parenthetical `since`, a bare
+#       `Follows`, a cross-repo ref, a `since` without a bug label and an
+#       issue filed before the merge do not
+#   B7  reverts and reopens: a revert undone by a revert, a `Reapply` or the
+#       same subject is not a signal and is named on stderr; a revert PR is
+#       never reverted; `Reverts OWNER/NAME#N` counts for this repo only; a
+#       subject ending with an issue number is not a PR; a negated closing
+#       keyword charges nothing; the reopen comment comes from its window
+#   B8  a shallow history exits 3 and names `git fetch --unshallow`
+#   B9  wrong types and unparseable times exit 3 with one line, never a
+#       traceback and never a silently disabled check
 #   S1  score rules: caught only on a `same` judgement of a candidate; overlap
 #       with `different` is missed; overlap without a judgement is unclear;
-#       `same` on a non-candidate is ignored; no review is unclear; locations
-#       count; the counts, catch rate and unclear list
+#       `same` on a non-candidate is ignored, also beside a `different`
+#       candidate; the first `same` is cited; no defect text and no review
+#       are unclear; locations count; the counts, catch rate and unclear list
 #   S2  catch rate null at 0/0
 #   S3  reviewer commit: required, 40 hex, echoed
 #   S4  score bad input: exit 3, never a dropped entry
 #   R   no writes: the script runs neither gh nor git, the doc's gh calls are
 #       reads only
-#   D   docs: the procedure's key sentences, replay-set and DEVELOPMENT.md
-#       pointers, the changelog
+#   D   docs: the procedure's key sentences (no writes, the unshallow step,
+#       the blind case repository, the blind judge, the hand-written defect,
+#       the limits), replay-set and DEVELOPMENT.md pointers, the changelog
 #
 # Hermetic: fixtures under tests/fixtures/review-outcome-eval/, no network.
 #
@@ -48,16 +63,19 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 # history.json → the `git log --format='%H %P%n%B%x00'` text the doc produces
-python3 - "$FIX/history.json" "$TMP/history.txt" "$TMP/history-noparents.txt" <<'PY'
+hist_txt() {  # hist_txt <history.json> <out.txt> [noparents]
+  python3 - "$@" <<'PY'
 import json, sys
-commits = json.load(open(sys.argv[1]))
 with open(sys.argv[2], "w") as fh:
-    for c in commits:
-        fh.write(f"{c['sha']} {' '.join(c['parents'])}\n{c['message']}\0")
-with open(sys.argv[3], "w") as fh:
-    for c in commits:
-        fh.write(f"{c['sha']}\n{c['message']}\0")
+    for c in json.load(open(sys.argv[1])):
+        parents = "" if len(sys.argv) > 3 else " " + " ".join(c["parents"])
+        fh.write(f"{c['sha']}{parents}\n{c['message']}\0")
 PY
+}
+hist_txt "$FIX/history.json" "$TMP/history.txt"
+hist_txt "$FIX/history.json" "$TMP/history-noparents.txt" noparents
+hist_txt "$FIX/followups/history.json" "$TMP/followups-history.txt"
+hist_txt "$FIX/adv/history.json" "$TMP/adv-history.txt"
 
 build() {
   python3 "$SCRIPT" build --repo o/r --merged "$FIX/merged.json" \
@@ -202,6 +220,151 @@ else
   fail "B5: build output is not deterministic"
 fi
 
+# ── B6: follow-up forms ──
+if python3 "$SCRIPT" build --repo o/r --merged "$FIX/followups/merged.json" \
+     --issues "$FIX/followups/issues.json" --history "$TMP/followups-history.txt" \
+     > "$TMP/fu.json" 2> "$TMP/fu.err" \
+   && [ ! -s "$TMP/fu.err" ] && python3 - "$TMP/fu.json" <<'PY'
+import json, sys
+entries = {e["pr"]: e for e in json.load(open(sys.argv[1]))}
+# 201 title "(#201 regression)" (idd #156), 202 "Follows the … (#250/#202)" (idd #147),
+# 203 "PR #203 (issue #251) introduced" (idd #296), 204 "came in with #252" (idd #679),
+# 205 title "(follow-up to #205)" (idd #732), 206 "Follow-up from PR #206" (asm #327),
+# 207 "#253 (closed — introduced …)" (asm #772), 208 "Since #208, … fails" (asm #839),
+# 209 "been there since #209" (asm #967), 210 auto-pilot-followup "Review of PR #210
+# (#254) noted" and title "(from #254)" (asm #935), 211 `regression` label
+# "Broken by #211", 212 "introduced in PR #212", 213 "Caused by #213", 214 an
+# auto-pilot-followup whose title alone says "(from #256)"
+assert sorted(entries) == list(range(201, 215)), sorted(entries)
+for n, e in entries.items():
+    assert e["signal"] == ["followed_up"], e
+    assert e["evidence"] == [{"kind": "follow_up_issue", "ref": f"#{n + 100}",
+                              "url": f"https://github.com/o/r/issues/{n + 100}"}], e
+    assert e["defect_source"] == "follow_up_issue" and e["defect"], e
+assert entries[205]["defect"].startswith("fix(auto-pilot): full-length digest (follow-up to #205)")
+PY
+then
+  pass "B6: every follow-up form from real idd and asm issues (title, body, bug/regression/auto-pilot-followup) makes its PR an entry"
+else
+  fail "B6: a follow-up form was missed, or the run warned: $(head -c 300 "$TMP/fu.err")"
+fi
+# 220-222 negated (not directly / never / a line break), 223 quoted, 224 fenced code,
+# 225 negated elsewhere ("not a defect in #225"), 226 `since` on an auto-pilot-followup
+# only, 227 parenthetical `since`, 228 filed before the merge, 229-230 bare "Follows",
+# 231 other/repo#231, 232 "Isn't a regression from", 233 cites #255, which PR 233 says it
+# "does not fix", 234 "not really a follow-up from PR #234", 235 cites #257 (closed by
+# 235) but says "not a defect in #235", 236 is the PR whose body closes the follow-up
+# itself, 299 "follow-up from the review of"
+if python3 - "$TMP/fu.json" <<'PY'
+import json, sys
+prs = {e["pr"] for e in json.load(open(sys.argv[1]))}
+assert not prs & ({*range(220, 237)} | {299}), sorted(prs & ({*range(220, 237)} | {299}))
+PY
+then
+  pass "B6: negated, quoted, fenced, parenthetical, cross-repo, bare-Follows, wrong-label and earlier issues are not entries"
+else
+  fail "B6: a negative follow-up case became an entry"
+fi
+
+# ── B7: reverts, reapplies and reopens ──
+if python3 "$SCRIPT" build --repo O/R --merged "$FIX/adv/merged.json" \
+     --issues "$FIX/adv/issues.json" --history "$TMP/adv-history.txt" \
+     --timeline "$FIX/adv/timeline" > "$TMP/adv.json" 2> "$TMP/adv.err" \
+   && python3 - "$TMP/adv.json" <<'PY'
+import json, sys
+entries = {e["pr"]: e for e in json.load(open(sys.argv[1]))}
+# 110 reverted then the revert reverted, 120 reverted then `Reapply "…"`, 125 reverted
+# then re-landed under its own subject: none counts. 111/112/132 are revert PRs. 113 is
+# reverted in other/repo. 116 "does not close #215". 117 closes #216 by a body keyword
+# only: a reopen is charged through closingIssuesReferences, never a keyword. #300's
+# closing commit ends `(#300)`, an issue: the reopen goes to 301.
+assert sorted(entries) == [130, 131, 140, 141, 301], sorted(entries)
+e = entries[130]
+assert e["signal"] == ["reverted"] and e["defect"] == "w broke login for SSO users.", e
+assert e["evidence"][0]["ref"] == "f2" * 20, e
+e = entries[131]  # `Reverts O/R#131` only, no footer
+assert e["signal"] == ["reverted"] and e["evidence"][0]["ref"] == "f4" * 20, e
+assert e["defect_source"] == "revert_subject" and e["defect_files"] == ["src/v.py"], e
+assert entries[301]["signal"] == ["reopened"], entries[301]
+assert entries[140]["defect"] == "Still broken: the cache key ignores case.", entries[140]
+assert entries[141]["defect"] is None and entries[141]["defect_source"] == "missing", entries[141]
+PY
+then
+  pass "B7: reapplied reverts, revert PRs, other-repo reverts and a negated Closes are not entries; Reverts OWNER/NAME#N and the reopen window hold"
+else
+  fail "B7: the revert, reapply or reopen rules are wrong"
+fi
+if [ "$(grep -c 'reapplied' "$TMP/adv.err")" -eq 3 ] \
+   && grep -q "PR #110 was reverted" "$TMP/adv.err" && grep -q "PR #120 was reverted" "$TMP/adv.err" \
+   && grep -q "PR #125 was reverted" "$TMP/adv.err"; then
+  pass "B7: each reapplied PR is named on stderr"
+else
+  fail "B7: reapplied PRs were not named: $(cat "$TMP/adv.err")"
+fi
+
+# ── B8: shallow history ──
+python3 - "$TMP/history.txt" "$TMP/shallow.txt" <<'PY'
+import sys
+records = [r for r in open(sys.argv[1]).read().split("\0") if r.strip()]
+open(sys.argv[2], "w").write("".join(r + "\0" for r in records[:-1]))  # the oldest commit is cut
+PY
+expect_exit 3 "B8: a history cut short (shallow clone) exits 3 and names git fetch --unshallow" \
+  "^✗ review-outcome-eval: history: .*shallow.*git fetch --unshallow" -- \
+  python3 "$SCRIPT" build --repo o/r --merged "$FIX/merged.json" --issues "$FIX/issues.json" \
+  --history "$TMP/shallow.txt" --timeline "$FIX/timeline"
+
+# ── B9: wrong types and bad times ──
+bad_build() {  # bad_build <label> <stderr pattern> <case>
+  python3 - "$FIX/merged.json" "$FIX/issues.json" "$TMP/b9m.json" "$TMP/b9i.json" "$3" <<'PY'
+import json, sys
+m, i = json.load(open(sys.argv[1])), json.load(open(sys.argv[2]))
+case = sys.argv[5]
+if case == "body-int": m[0]["body"] = 5
+elif case == "merge-str": m[0]["mergeCommit"] = "abc"
+elif case == "closing-int": m[0]["closingIssuesReferences"] = 7
+elif case == "merged-at": m[0]["mergedAt"] = "yesterday"
+elif case == "no-created": [x.pop("createdAt") for x in i if x["number"] == 30]
+elif case == "label-none": i[0]["labels"] = [{"name": None}]
+elif case == "dup-pr": m.append(dict(m[0]))
+else: raise SystemExit(f"unknown case {case}")
+json.dump(m, open(sys.argv[3], "w")); json.dump(i, open(sys.argv[4], "w"))
+PY
+  expect_exit 3 "B9: $1 exits 3" "^✗ review-outcome-eval: $2" -- \
+    python3 "$SCRIPT" build --repo o/r --merged "$TMP/b9m.json" --issues "$TMP/b9i.json" \
+    --history "$TMP/history.txt" --timeline "$FIX/timeline"
+}
+bad_build "an integer PR body" "merged: PR #11: .body. is not a string" body-int
+bad_build "a string mergeCommit" "merged: PR #11: .mergeCommit. is not an object" merge-str
+bad_build "an integer closingIssuesReferences" "merged: PR #11: .closingIssuesReferences. is not an array" closing-int
+bad_build "an unparseable mergedAt" "merged: PR #11: .mergedAt. is not an ISO-8601 time" merged-at
+bad_build "a missing createdAt" "issues: #30: .createdAt. is missing" no-created
+bad_build "a label with no name" "issues: #10: a label has no string name" label-none
+bad_build "a PR listed twice" "merged: #11 appears twice" dup-pr
+python3 - "$FIX/issues.json" "$TMP/issues-1000.json" <<'PY'
+import json, sys
+issues = json.load(open(sys.argv[1]))
+issues += [{"number": 5000 + k, "title": "t", "body": "", "labels": [], "state": "OPEN",
+            "stateReason": "", "createdAt": "2026-01-01T00:00:00Z"} for k in range(1000 - len(issues))]
+json.dump(issues, open(sys.argv[2], "w"))
+PY
+if python3 "$SCRIPT" build --repo o/r --merged "$FIX/merged.json" --issues "$TMP/issues-1000.json" \
+     --history "$TMP/history.txt" --timeline "$FIX/timeline" > /dev/null 2> "$TMP/1000.err" \
+   && grep -q "issues has exactly 1000 items" "$TMP/1000.err"; then
+  pass "B9: a list of exactly 1000 items (the --limit) is named on stderr"
+else
+  fail "B9: a list cut at --limit 1000 was not named"
+fi
+echo '{"lookback": {"prs": {"reverted": ["19"]}}}' > "$TMP/bad-stats.json"
+expect_exit 3 "B9: a non-integer gi-stats PR exits 3" "^✗ review-outcome-eval: stats: lookback.prs.reverted" -- \
+  build --stats "$TMP/bad-stats.json"
+echo '{"lookback": null}' > "$TMP/null-stats.json"
+if build --stats "$TMP/null-stats.json" > "$TMP/null-stats-set.json" 2>/dev/null \
+   && cmp -s "$TMP/set.json" "$TMP/null-stats-set.json"; then
+  pass "B9: gi-stats with no run log (lookback null) adds nothing"
+else
+  fail "B9: lookback null changed the set or failed"
+fi
+
 # ── S1: score rules ──
 COMMIT="$(printf 'c%.0s' $(seq 40))"
 score() {
@@ -222,18 +385,24 @@ expect = {
     107: ("caught", 0),     # a pattern finding whose locations reach the defect file
     108: ("missed", None),  # PASS with no findings
     109: ("caught", 1),     # different on one candidate, same on the other
+    110: ("missed", None),  # different on the candidate, same on a non-candidate beside it
+    111: ("caught", 0),     # two candidates judged same: the first is cited
+    112: ("unclear", None), # null defect: never caught, whatever the judge said
+    113: ("unclear", None), # blank defect
 }
 assert {p: (e["verdict"], e["finding"]) for p, e in by.items()} == expect, by
 assert by[105]["reason"] == "no review", by[105]
+assert by[112]["reason"] == by[113]["reason"] == "no defect text", (by[112], by[113])
 assert all(set(e) == {"pr", "verdict", "finding", "reason"} for e in out["entries"])
-assert (out["caught"], out["missed"], out["unclear"]) == (3, 3, 3), out
+assert (out["caught"], out["missed"], out["unclear"]) == (4, 4, 5), out
 assert out["catch_rate"] == 0.5, out
-assert [u["pr"] for u in out["unclear_list"]] == [103, 105, 106], out["unclear_list"]
-assert all(u["defect"] and u["evidence"] for u in out["unclear_list"]), out["unclear_list"]
+assert [u["pr"] for u in out["unclear_list"]] == [103, 105, 106, 112, 113], out["unclear_list"]
+assert all(u["evidence"] for u in out["unclear_list"]), out["unclear_list"]
+assert all(u["defect"] for u in out["unclear_list"] if u["pr"] < 112), out["unclear_list"]
 assert out["reviewer_commit"] == sys.argv[2], out
 PY
 then
-  pass "S1: caught only on a same judgement of a candidate; missed and unclear by rule; counts 3/3/3, catch rate 0.5"
+  pass "S1: caught only on a same judgement of a candidate (the first cited); missed and unclear by rule; no defect text is unclear; counts 4/4/5, catch rate 0.5"
 else
   fail "S1: score verdicts are wrong"
 fi
@@ -288,6 +457,32 @@ expect_exit 3 "S4: a review for a PR outside the set exits 3" "^✗ .*not in the
 write shapeless.json '[{"pr":101,"review":{"result":"PASS"}}]'
 expect_exit 3 "S4: a review without an issues array exits 3" "^✗ .*issues" -- \
   python3 "$SCRIPT" score --set "$FIX/set.json" --reviews "$TMP/shapeless.json" --reviewer-commit "$COMMIT"
+write unreviewed.json '[{"pr":105,"finding_index":0,"verdict":"same","reason":"x"}]'
+expect_exit 3 "S4: a judgement for a PR with no review exits 3" "^✗ .*PR #105 has no reviewed finding" -- \
+  score --judgements "$TMP/unreviewed.json" --reviewer-commit "$COMMIT"
+write locations-int.json '[{"pr":101,"review":{"issues":[{"file":"src/z.py","locations":5}]}}]'
+expect_exit 3 "S4: a finding whose locations is not an array exits 3" "^✗ .*locations. is not an array" -- \
+  python3 "$SCRIPT" score --set "$FIX/set.json" --reviews "$TMP/locations-int.json" --reviewer-commit "$COMMIT"
+bad_set() {  # bad_set <label> <stderr pattern> <case>
+  python3 - "$FIX/set.json" "$TMP/bad-set.json" "$3" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))
+case = sys.argv[3]
+if case == "dup": s.append(dict(s[0]))
+elif case == "empty-path": s[0]["defect_files"] = [""]
+elif case == "evidence-str": s[0]["evidence"] = "https://github.com/o/r/commit/101"
+elif case == "defect-int": s[0]["defect"] = 7
+else: raise SystemExit(f"unknown case {case}")
+json.dump(s, open(sys.argv[2], "w"))
+PY
+  expect_exit 3 "S4: $1 exits 3" "^✗ review-outcome-eval: $2" -- \
+    python3 "$SCRIPT" score --set "$TMP/bad-set.json" --reviews "$FIX/reviews.json" \
+    --judgements "$FIX/judgements.json" --reviewer-commit "$COMMIT"
+}
+bad_set "a PR twice in the set" "set: PR #101 appears twice" dup
+bad_set "an empty defect_files path" "set: PR #101: defect_files is not a list of paths" empty-path
+bad_set "evidence that is a string" "set: PR #101: evidence is not a list of objects" evidence-str
+bad_set "a defect that is not a string" "set: PR #101: .defect. is not a string" defect-int
 
 # ── R: no writes ──
 if ! grep -nE '^\s*(import|from)\s+(subprocess|socket|urllib|http)\b|os\.system|os\.popen' "$SCRIPT" \
@@ -322,12 +517,12 @@ fi
 # Match across line wraps: collapse the doc's whitespace once.
 DOC_FLAT="$TMP/doc-flat.txt"
 tr -s ' \n' '  ' < "$DOC" > "$DOC_FLAT"
-doc_has() { grep -qF "$1" "$DOC_FLAT"; }
+doc_has() { grep -qF -- "$1" "$DOC_FLAT"; }
 if doc_has "Nothing here writes to GitHub" \
    && doc_has 'never runs `gh` or `git`' \
    && doc_has "never point the reviewer at the original PR" \
    && doc_has "Never pass the PR body" \
-   && doc_has 'git diff <base>...<pre_merge_head>' \
+   && doc_has 'git diff base...candidate' \
    && doc_has "src/shared/agents/code-reviewer.md" \
    && doc_has "sees only the defect paragraph and that one finding" \
    && doc_has "A finding is never \`caught\` without a \`same\` judgement"; then
@@ -335,11 +530,37 @@ if doc_has "Nothing here writes to GitHub" \
 else
   fail "D: the doc lost a no-write, blind-review or caught-rule sentence"
 fi
+# The case repository: two commits under neutral names, outside $work, no gh auth.
+if doc_has 'git init -q "$case_dir/repo"' \
+   && doc_has '"<base>:refs/heads/base" "<pre_merge_head>:refs/heads/candidate"' \
+   && doc_has '--no-tags --no-write-fetch-head' \
+   && doc_has 'Bind `{branch_name}` to `candidate`, `{base_branch}` to `base`' \
+   && doc_has '`set.json`, the inputs and `$work` are never inside or above `$case_dir`' \
+   && doc_has 'env -u GH_TOKEN -u GITHUB_TOKEN GH_CONFIG_DIR="$case_dir/no-gh"' \
+   && doc_has 'give the reviewer no URL, PR number or network instruction' \
+   && doc_has '`{pr_context}` to the `## Constraints` and `## Acceptance Criteria` sections' \
+   && ! doc_has 'git worktree add'; then
+  pass "D: the review runs in a two-commit case repository (base, candidate) outside \$work, with no gh auth, binding the issue's Constraints and ACs"
+else
+  fail "D: the blind case repository, its neutral names, the gh-less run or the pr_context binding is missing"
+fi
+if doc_has 'git rev-parse --is-shallow-repository' && doc_has 'git fetch --unshallow origin' \
+   && doc_has 'set `defect_source` to `hand`' \
+   && doc_has '`defect_source` is `revert_subject`' \
+   && doc_has '`auto-pilot-followup`' \
+   && doc_has 'no defect text (`defect` null or blank) → `unclear`'; then
+  pass "D: the doc unshallows first, has the hand-written defect step, the follow-up label and the no-defect rule"
+else
+  fail "D: the unshallow step, the hand-written defect step or the no-defect rule is missing"
+fi
 if doc_has "**The set is small.**" \
    && doc_has "**The history is public.**" \
    && doc_has "**Defects that never produced a revert, reopen or follow-up are missing.**" \
    && doc_has '**`defect_files` comes from the fix commits.**' \
-   && doc_has "**The judge is a model.**"; then
+   && doc_has "**The judge is a model.**" \
+   && doc_has "**The reviewer runs with less context than in production.**" \
+   && doc_has "**the issue body may have been edited after the merge**" \
+   && doc_has "**The case is blind by construction, not by sandbox.**"; then
   pass "D: the doc states the limits"
 else
   fail "D: a limit is missing from the doc"
