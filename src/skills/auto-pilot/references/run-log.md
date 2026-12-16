@@ -125,9 +125,9 @@ it on `failed` and `skipped`.
 `[]` when either review ran with none; omitted when neither ran. Batch: primary
 line only.
 
-**`break_glass`** is `true` only on a `merged` line whose review returned
-`break_glass: true` (*Step 3.2*): the merge floor was met through the repo's
-break-glass label. Omit it otherwise; never write `false`.
+**`break_glass`** is `true` only on a `merged` or `partial_followup` line
+whose review returned `break_glass: true` (*Step 3.2*): the merge floor was
+met through the repo's break-glass label. Omit it otherwise.
 
 **`agent_overrides`** records whether the configured `agents.*` overrides
 reached this issue's spawns (`docs/run-log-schema.md`). Merge the resolver's

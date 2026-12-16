@@ -32,9 +32,9 @@ that names its PR may carry it.
 
 `break_glass` (issue #755) records that the merge floor was met through the
 repo's break-glass label. It is a boolean: `true` is written, `false` is
-dropped like an absent field, anything else is exit 3, and it is allowed only
-on a row that records a merge (`merged`, `break_glass_merged`): on any other
-row, either value is exit 3. A standalone
+dropped like an absent field on every row, anything else is exit 3, and `true`
+is allowed only on a row that records a merge (`merged`, `partial_followup`,
+`break_glass_merged`): on any other row it is exit 3. A standalone
 `/issue-pr-review` that merged that way writes a `break_glass_merged` row,
 which needs an integer `pr` and `break_glass: true`; like `revert_opened` it
 marks a PR, it is not a run.
@@ -215,7 +215,7 @@ OUTCOMES_BY_SKILL = {
     "issue-pr-review": frozenset({"revert_opened", "break_glass_merged"}),
 }
 # The only rows that record a merge, so the only rows `break_glass` may mark.
-BREAK_GLASS_OUTCOMES = frozenset({"merged", "break_glass_merged"})
+BREAK_GLASS_OUTCOMES = frozenset({"merged", "partial_followup", "break_glass_merged"})
 
 PROFILES = frozenset({"light", "full"})
 
@@ -368,8 +368,8 @@ def normalize_record(record: object, *, now: str | None = None) -> dict[str, obj
     break_glass = record.get("break_glass")
     if break_glass is not None and not isinstance(break_glass, bool):
         raise RecordError("break_glass must be true or false")
-    if break_glass is not None and record["outcome"] not in BREAK_GLASS_OUTCOMES:
-        raise RecordError("break_glass is only allowed on a merged or break_glass_merged row")
+    if break_glass is True and record["outcome"] not in BREAK_GLASS_OUTCOMES:
+        raise RecordError("break_glass: true is only allowed on a row that records a merge")
     if record["outcome"] == "break_glass_merged" and not (
         _is_int(record["pr"]) and break_glass is True
     ):

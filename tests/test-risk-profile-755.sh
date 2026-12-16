@@ -23,7 +23,9 @@
 #   R8  --replay prints per-PR tiers and totals per direction, enforcing
 #       nothing (AC5).
 #   R9  invalid policy (leading /, `..`, over-long glob, 51 entries, a bad
-#       area) is exit 3, from gi-config and from gi-sensitive's own check.
+#       area, a glob naming no path, a line break but \n in profile text) is
+#       exit 3, from gi-config and from gi-sensitive's own check; exactly 100
+#       area globs is accepted.
 #   R10 a policy ref that is a local branch, shadowed, missing → exit 4;
 #       a malformed one → exit 3.
 #   R11 gi-config failing (absent, exit 4, no JSON, wrong source) → exit 4;
@@ -31,11 +33,15 @@
 #   R12 usage: --replay needs --policy-ref; --adjudicate takes none (exit 2).
 #   R13 glob semantics, and a pathological glob runs in linear time.
 #   R14 gi-config reads a list of mappings (areas) without PyYAML and
-#       refuses a mis-indented or unknown area key (exit 3).
-#   R15 a policy ref whose config has no `risk` key never runs gi-config: a
-#       claude-howto-style config (flow lists, `{}`) with PyYAML masked keeps
-#       every tier and exits 0; a `risk` key gi-config cannot parse is exit 4;
-#       the legacy .gitissue.yml is read when .idd.yml is absent (#755 B2).
+#       refuses a mis-indented or unknown area key (exit 3); it refuses the
+#       same no-path globs as gi-sensitive, and CR, NEL, U+2028 and U+2029 in
+#       profile text.
+#   R15 whenever the policy file exists gi-config's result decides (an
+#       indented root mapping, PyYAML-only forms when PyYAML is present); only
+#       on its exit 3 or 4 does the text: no `risk` key → today's tier (a
+#       claude-howto-style config with PyYAML masked keeps every tier), a
+#       `risk` key → exit 4 or 3; with both names .idd.yml decides; the legacy
+#       .gitissue.yml is read when .idd.yml is absent (#755 B2, F1).
 #   R16 globs are normalised like paths (`./`, `//`, trailing `/`), paths in
 #       odd spellings (`./`, `//`, upper case) still match, and a backslash
 #       glob is exit 3.
@@ -49,8 +55,9 @@
 #       deciding rule of a relaxed tier, only a person adds the label),
 #       reference, auto-pilot return field, and the run-log row written only
 #       after the merge succeeds (AC3).
-#   B2  gi-runlog accepts break_glass: true, drops false, rejects
-#       non-boolean and any break_glass outside a merge row; a
+#   B2  gi-runlog accepts break_glass: true on merged, partial_followup and
+#       break_glass_merged rows, drops false on every row, rejects
+#       non-boolean and true outside a merge row; a
 #       break_glass_merged row needs pr and true.
 #   B3  callers pass --policy-ref bound from defaultBranchRef; the profile
 #       reaches the reviewer's pr_context as repo-supplied data, indented so
@@ -164,6 +171,20 @@ POLICIES = {
     "p-areaglobs": "risk:\n  profile:\n    areas:\n" + "".join(
         f"      - name: a{j}\n        paths:\n" + "".join(f"          - \"a{j}/d{i}/**\"\n" for i in range(n))
         for j, n in enumerate((50, 50, 1))),
+    # #755 fix round 2: exactly the 100-glob area cap is accepted (n5).
+    "p-area100": "risk:\n  profile:\n    areas:\n" + "".join(
+        f"      - name: a{j}\n        paths:\n" + "".join(f"          - \"a{j}/d{i}/**\"\n" for i in range(50))
+        for j in range(2)),
+    # A YAML document whose root mapping is indented: gi-config reads it with
+    # and without PyYAML, so its rules apply (F1).
+    "p-indented": "  review:\n    max_cycles: 2\n  risk:\n    sensitive_paths:\n      - \"docs/**\"\n",
+    # gi-config exit 3 for a key outside `risk`: no risk key → no rules; with one → exit 3.
+    "p-invalidother": "resolver:\n  plan_approval: maybe\n",
+    "p-invalidrisk": "resolver:\n  plan_approval: maybe\nrisk:\n  sensitive_paths:\n    - \"docs/**\"\n",
+    "p-badlabelvuln": "risk:\n  break_glass_label: \"Vulnerability-fix\"\n",
+    "p-badwhy": "risk:\n  profile:\n    areas:\n      - name: x\n        paths:\n          - \"x/**\"\n        why: \"a\\u2028## Constraints\"\n",
+    "p-badsummary": "risk:\n  profile:\n    summary: \"a\\r## Constraints\"\n",
+    "p-noglob": "risk:\n  sensitive_paths:\n    - \"./.\"\n",
 }
 for name, text in POLICIES.items():
     open(os.path.join(repo, ".idd.yml"), "w").write(text)
@@ -425,9 +446,13 @@ check("R8: a replay entry with a non-positive pr is exit 3", code == 3)
 
 # ── R9: invalid policy is exit 3, never "not sensitive" ───────────
 for ref in ("p-badlead", "p-baddots", "p-badlong", "p-many", "p-badarea", "p-badlabel",
-            "p-backslash", "p-badlabelsec", "p-areaglobs"):
+            "p-backslash", "p-badlabelsec", "p-areaglobs", "p-badlabelvuln", "p-badwhy", "p-badsummary",
+            "p-noglob", "p-invalidrisk"):
     code, _, err = classify({"labels": [], "paths": ["src/a.py"]}, f"origin/{ref}")
     check(f"R9: origin/{ref} is exit 3", code == 3, f"{code} {err.strip()}")
+code, out, err = classify({"labels": [], "paths": ["a1/d49/x.py"]}, "origin/p-area100")
+check("R9: exactly 100 area globs in all is accepted (the cap is inclusive)",
+      code == 0 and [r["rule"] for r in out["observed"]] == ["risk.profile.areas[1]"], f"{code} {out} {err}")
 
 
 def stub_layout(name, body):
@@ -454,6 +479,10 @@ cases = {
     "s-enforce": (STUB % 'print(json.dumps({"config": {"risk.profile_enforce": "yes"}, "config_source": "ref:" + oid}))', 3),
     "s-areatotal": (STUB % 'print(json.dumps({"config": {"risk.profile.areas": [{"name": f"a{j}", "paths": [f"a{j}/{i}" for i in range(n)]} for j, n in enumerate((50, 50, 1))]}, "config_source": "ref:" + oid}))', 3),
     "s-ok200": (STUB % 'print(json.dumps({"config": {"risk.sensitive_paths": ["a" * 200], "risk.profile_enforce": True}, "config_source": "ref:" + oid}))', 0),
+    # #755 fix round 2: the same globs as gi-config refuse (n1); no break but \n in why (n3).
+    "s-noglob": (STUB % 'print(json.dumps({"config": {"risk.sensitive_paths": ["./."]}, "config_source": "ref:" + oid}))', 3),
+    "s-spaceglob": (STUB % 'print(json.dumps({"config": {"risk.standard_paths": ["   "]}, "config_source": "ref:" + oid}))', 3),
+    "s-badwhy": (STUB % 'print(json.dumps({"config": {"risk.profile.areas": [{"name": "x", "paths": ["x"], "why": "a\\u0085b"}]}, "config_source": "ref:" + oid}))', 3),
     "s-exit4": (STUB % 'sys.exit(4)', 4),
     "s-nojson": (STUB % 'print("hello")', 4),
     "s-wrongsrc": (STUB % 'print(json.dumps({"config": {}, "config_source": "ref:HEAD"}))', 4),
@@ -463,11 +492,23 @@ for name, (body, want) in cases.items():
     script = stub_layout(name, body)
     code, _, err = classify({"labels": [], "paths": ["src/a.py"]}, "origin/p-basic", script=script)
     label = "R9" if want == 3 and name in ("s-longlist", "s-badglob") else (
-        "R17" if name in ("s-dotdot", "s-long", "s-backslash", "s-enforce", "s-areatotal", "s-ok200") else "R11")
+        "R17" if name in ("s-dotdot", "s-long", "s-backslash", "s-enforce", "s-areatotal", "s-ok200",
+                          "s-noglob", "s-spaceglob", "s-badwhy") else "R11")
     check(f"{label}: gi-config {name[2:]} → exit {want}", code == want, f"{code} {err.strip()}")
     if name == "s-exit3":
         check("R11: gi-config's exit 3 is reported as its own refusal, not a bad risk policy (N9)",
               "refused the config there (exit 3): x" in err and "risk policy" not in err, err.strip())
+# F1: gi-config's payload decides whenever the file exists; the text decides
+# only on gi-config's exit 3 or 4 (origin/p-nokeys has no `risk` key).
+rules_stub = STUB % 'print(json.dumps({"config": {"risk.sensitive_paths": ["src/**"]}, "config_source": "ref:" + oid}))'
+for name, body, want, rules in (
+        ("f-rules", rules_stub, 0, ["risk.sensitive_paths[0]"]),
+        ("f-exit3", STUB % 'sys.exit(3)', 0, []), ("f-exit4", STUB % 'sys.exit(4)', 0, []),
+        ("f-exit5", STUB % 'sys.exit(5)', 4, None), ("f-nojson", STUB % 'print("hello")', 4, None)):
+    code, out, err = classify({"labels": [], "paths": ["src/a.py"]}, "origin/p-nokeys", script=stub_layout(name, body))
+    got = [r["rule"] for r in out["reasons"] if r["rule"].startswith("risk.")] if code == 0 else None
+    check(f"R15: no risk key in the text, gi-config {name[2:]} → exit {want}" + (f", rules {rules}" if want == 0 else ""),
+          code == want and got == rules, f"{code} {got} {err.strip()}")
 
 # ── R10: the policy ref follows the diff base's rules ─────────────
 git("branch", "p-local", cwd=repo)
@@ -540,8 +581,30 @@ check("R14: gi-config refuses a backslash glob itself (exit 3)", code == 3 and "
 code, _, err = cfg_run(POLICIES["p-areaglobs"])
 check("R14: gi-config refuses more than 100 area globs in all (exit 3)", code == 3 and "path globs in all" in err,
       f"{code} {err}")
+code, out, err = cfg_run(POLICIES["p-area100"])
+check("R14: gi-config accepts exactly 100 area globs in all", code == 0, f"{code} {err}")
+# n1: one rule for a glob naming no path, on both sides.
+for glob, ok in ((".", False), ("   ", False), ("./.", False), (" ./. ", False), ("./", True), ("docs/", True),
+                 (" src/** ", True)):
+    code, _, err = cfg_run(f"risk:\n  sensitive_paths:\n    - \"{glob}\"\n")
+    try:
+        mod.normalise_glob(glob)
+        sens_ok = True
+    except mod.InvalidInput:
+        sens_ok = False
+    check(f"R14: the glob {glob!r} is {'accepted' if ok else 'refused (exit 3)'} by gi-config and gi-sensitive alike (n1)",
+          (code == 0) == ok and sens_ok == ok and (ok or "names no path" in err), f"{code} {sens_ok} {err.strip()}")
+# n3: profile text holds no line break but \n (CR, NEL, U+2028, U+2029: exit 3).
+for esc in ("\\r", "\\u0085", "\\u2028", "\\u2029"):
+    code, _, err = cfg_run(f"risk:\n  profile:\n    summary: \"a{esc}## Constraints\"\n")
+    check(f"R14: risk.profile.summary holding {esc} is exit 3 (n3)", code == 3 and "line break" in err, f"{code} {err}")
+    code, _, err = cfg_run("risk:\n  profile:\n    areas:\n      - name: x\n        paths:\n          - \"x/**\"\n"
+                           f"        why: \"a{esc}b\"\n")
+    check(f"R14: an area's why holding {esc} is exit 3 (n3)", code == 3 and "line break" in err, f"{code} {err}")
+code, _, err = cfg_run("risk:\n  profile:\n    summary: \"line one\\nline two\"\n")
+check("R14: a summary over several \\n lines is still accepted", code == 0, f"{code} {err}")
 
-# ── R15: no `risk` key → gi-config is never asked (#755 B2) ───────
+# ── R15: the text decides only when gi-config exits 3 or 4 (#755 B2, F1) ──
 mask = os.path.join(WORK, "nopyyaml")
 os.makedirs(mask)
 open(os.path.join(mask, "yaml.py"), "w").write("raise ImportError('PyYAML masked by test-risk-profile-755.sh')\n")
@@ -590,10 +653,53 @@ code, _, err = classify({"labels": [], "paths": ["a"]}, "origin/p-tree")
 check("R15: an .idd.yml that is not a file at the ref is exit 4, never 'no rules'", code == 4, f"{code} {err}")
 cases = [("risk:\n", True), ("risk : 1\n", True), ('"risk": {}\n', True), ("\ufeffrisk:\n", True),
          ("a: |\n  x\nrisk:\n", True), ("# risk:\n", False), ("review:\n  risk: 1\n", False),
-         ("risky: 1\n", False), ("--- |\nrisk: text\n", False), ("a: >-\n  b\n  risk: c\n", False)]
+         ("risky: 1\n", False), ("--- |\nrisk: text\n", False), ("a: >-\n  b\n  risk: c\n", False),
+         ("'risk':\n", True), ("risk\t:\n", True), ("risk:\t{}\n", True), ("--- |2-\nrisk: text\n", False),
+         ("a: |2-\n  risk: x\nrisk:\n", True)]
 wrong = [c for c in cases if mod.declares_risk(c[0]) != c[1]]
 check(f"R15: {len(cases)} spellings of a top-level risk key (block scalars and comments never count)",
       not wrong, str(wrong))
+# F1: gi-config's result decides whenever the policy file exists.
+for env_name, runner in (("with the host's python", classify), ("PyYAML masked", None)):
+    if runner is None:
+        code, out, err = masked(["--classify", "--policy-ref", "origin/p-indented"],
+                                json.dumps({"labels": [], "paths": ["docs/a.md"]}))
+        out = json.loads(out) if code == 0 else None
+    else:
+        code, out, err = runner({"labels": [], "paths": ["docs/a.md"]}, "origin/p-indented")
+    check(f"R15: an indented root mapping's risk rules apply ({env_name}; F1)",
+          code == 0 and [r["rule"] for r in out["reasons"]] == ["risk.sensitive_paths[0]"], f"{code} {out} {err}")
+code, out, err = classify({"labels": [], "paths": ["src/auth/login.ts"]}, "origin/p-invalidother")
+check("R15: gi-config exit 3 for a key outside risk, with no risk key, keeps today's tier",
+      code == 0 and out["tier"] == "sensitive" and not out["relaxed"]
+      and all(r["rule"].startswith("table:") for r in out["reasons"]), f"{code} {out} {err}")
+# Both policy names at the ref: .idd.yml is the one read, as gi-config reads it (n5).
+plumb_commit("p-both-risk", [("100644", "blob", blob("risk: {}\n"), ".idd.yml"),
+                             ("100644", "blob", blob("review:\n  max_cycles: 2\n"), ".gitissue.yml")])
+plumb_commit("p-both-norisk", [("100644", "blob", blob(HOWTO), ".idd.yml"),
+                               ("100644", "blob", blob("risk:\n  sensitive_paths:\n    - \"legacy/**\"\n"), ".gitissue.yml")])
+code, _, err = masked(["--classify", "--policy-ref", "origin/p-both-risk"], json.dumps({"labels": [], "paths": ["a"]}))
+check("R15: with both files, .idd.yml's unreadable risk key decides (exit 4), never .gitissue.yml", code == 4,
+      f"{code} {err.strip()}")
+code, out, err = masked(["--classify", "--policy-ref", "origin/p-both-norisk"],
+                        json.dumps({"labels": [], "paths": ["legacy/x.py"]}))
+check("R15: with both files, .idd.yml without a risk key decides (no rules), never .gitissue.yml's",
+      code == 0 and json.loads(out)["reasons"] == [], f"{code} {out} {err.strip()}")
+# Forms only PyYAML reads: gi-config reads the rules, so they apply.
+if importlib.util.find_spec("yaml") is None:
+    print("  ○ R15 PyYAML-only forms skipped: PyYAML is not installed for this python3 (nothing is installed)")
+else:
+    RULE = "sensitive_paths:\n    - \"docs/**\"\n"
+    forms = {"flow-oneline": '{risk: {sensitive_paths: ["docs/**"]}}\n', "complex-key": "? risk\n: " + RULE,
+             "anchored-key": "&a risk:\n  " + RULE, "tagged-key": "!!str risk:\n  " + RULE,
+             "merge-key": "<<: {risk: {sensitive_paths: [\"docs/**\"]}}\n",
+             "merge-key-block": "review: &b\n  max_cycles: 2\n<<:\n  risk:\n    sensitive_paths:\n      - \"docs/**\"\n",
+             "escaped-key": '"ris\\x6b":\n  ' + RULE}
+    for name, text in forms.items():
+        plumb_commit(f"p-yaml-{name}", [("100644", "blob", blob(text), ".idd.yml")])
+        code, out, err = classify({"labels": [], "paths": ["docs/a.md"]}, f"origin/p-yaml-{name}")
+        check(f"R15: PyYAML form {name}: its risk rules apply (F1)",
+              code == 0 and [r["rule"] for r in out["reasons"]] == ["risk.sensitive_paths[0]"], f"{code} {out} {err}")
 
 # ── R16: globs normalised like paths (#755 S2, S6) ────────────────
 for path in ("src/billing/x.ts", "./src/billing/x.ts", "src//billing/x.ts", "SRC/Billing/X.ts",
@@ -609,12 +715,12 @@ norm = [("./src//billing/", "src/billing/**"), ("a/./b", "a/b"), ("docs/", "docs
 check("R16: normalise_glob drops ./ and //, and a trailing / becomes /**",
       all(mod.normalise_glob(g) == want for g, want in norm), str([(g, mod.normalise_glob(g)) for g, _ in norm]))
 refused = 0
-for glob in ("src\\billing\\**", "a/../b", "./", "."):
+for glob in ("src\\billing\\**", "a/../b", "./", ".", "./.", "   "):
     try:
         mod.normalise_glob(glob)
     except mod.InvalidInput:
         refused += 1
-check("R16: a backslash, a .. part or a glob naming no path is refused", refused == 3)  # "./" is "**"
+check("R16: a backslash, a .. part or a glob naming no path is refused", refused == 5)  # "./" is "**"
 
 # ── R17: the schema-view bundles validate risk; label words ───────
 view = os.path.join(WORK, "view")
@@ -632,20 +738,30 @@ p = subprocess.run([sys.executable, "-B", "-S", os.path.join(ROOT, "skills", "au
 check("R17: a break_glass_label holding cve is exit 3 with the reason, even outside the view (N2)",
       p.returncode == 3 and "could never break glass" in p.stderr.decode(), p.stderr.decode().strip()[:200])
 
-# ── R18: bounded matching (#755 N5) ───────────────────────────────
-shapes = ("*a", "**a", "*/**a", "?*", "*[!b]")
-worst = 0.0
-for shape in shapes:
-    rules = {"sensitive": [mod.compile_glob(((shape + chr(97 + k % 20)) * 200)[:200]) for k in range(50)],
-             "standard": [mod.compile_glob(((shape + chr(97 + k % 20)) * 200)[:200]) for k in range(50)],
-             "areas": [{"name": "x", "why": "", "globs": [mod.compile_glob(((shape + chr(97 + k % 20)) * 200)[:200])
-                                                         for k in range(100)]}], "enforce": True}
-    for path in ("a" * 4096, "a/" * 2048, "".join(chr(0x4E00 + i) for i in range(4096))):
+# ── R18: bounded matching (#755 N5, n2) ───────────────────────────
+# The true worst case: every one of the 200 globs the caps allow is evaluated
+# (none matches, so _first never stops early) and none dies early (each runs
+# to its trailing `q`), on a 4,096-character path of a table class, so the
+# standard_paths globs run too. Fresh globs per path: no memo is warm.
+shapes = (lambda k: ("**a" * 70)[:198] + "q" + chr(97 + k % 20),
+          lambda k: ("*/**a" * 40)[:198] + "q" + chr(97 + k % 20),
+          lambda k: ("**/" * 66)[:197] + "q" + chr(97 + k % 20),
+          lambda k: ("**[a-c]?" * 25)[:198] + "q" + chr(97 + k % 20))
+paths = ("a" * 4088 + "/main.tf", "a/" * 2044 + "main.tf", "".join(chr(0x4E00 + i) for i in range(4088)) + "/main.tf")
+worst, evaluated = 0.0, True
+for mk in shapes:
+    for path in paths:
+        G = lambda k: mod.compile_glob(mod.normalise_glob(mk(k)))
+        rules = {"sensitive": [G(k) for k in range(50)], "standard": [G(k + 50) for k in range(50)],
+                 "areas": [{"name": "x", "why": "", "globs": [G(k + 100) for k in range(100)]}], "enforce": True}
         start = time.monotonic()
-        mod.classify_with_policy([], [("path", path)], {"ref": "r", "oid": "o", "rules": rules})
+        res = mod.classify_with_policy([], [("path", path)], {"ref": "r", "oid": "o", "rules": rules})
         worst = max(worst, time.monotonic() - start)
-print(f"  ○ R18 worst case: 200 worst-shape globs on one 4,096-character path: {worst:.2f}s")
-check("R18: the largest policy the caps allow, on a 4,096-character path, stays under 3 s", worst < 3, f"{worst:.2f}s")
+        evaluated &= [r["rule"] for r in res["reasons"]] == ["table:infrastructure"] and not res["relaxed"]
+print(f"  ○ R18 worst case: 200 never-matching globs on one 4,096-character path: {worst:.2f}s")
+check("R18: no glob of the worst case matches, so all 200 run on every path", evaluated)
+check("R18: the largest policy the caps allow, every glob failing on a 4,096-character path, stays under 3 s",
+      worst < 3, f"{worst:.2f}s")
 start = time.monotonic()
 mod.compile_glob("[" + "\x00-\U0010ffff" * 60 + "]")
 check("R18: a class of 60 full code-point ranges compiles at once (ranges, never expanded)",
@@ -703,7 +819,7 @@ printf '%s' "$floor" | grep -qF '(a `standard` tier from `relaxed`: `standard vi
   && pass "B1: a standard tier from relaxed names its rule (S5)" || fail "B1: a standard tier from relaxed names its rule (S5)"
 has "$PR/references/steps/step-1-gates.md" 'a `standard` tier they produced reads `standard via risk.standard_paths[i]`' "B1: the Depth gate names a relaxed tier's rule (S5)"
 has "$AP/references/prompts/reviewer.md" '- break_glass: true only when' "B1: auto-pilot's reviewer returns break_glass"
-has "$AP/references/run-log.md" '**`break_glass`** is `true` only on a `merged` line' "B1: auto-pilot writes break_glass on its row"
+has "$AP/references/run-log.md" '**`break_glass`** is `true` only on a `merged` or `partial_followup` line' "B1: auto-pilot writes break_glass on its merged and partial_followup rows (F2)"
 has "$REPO_ROOT/docs/run-log-schema.md" '| `break_glass` | boolean | no |' "B1: the run-log schema defines break_glass"
 has "$REPO_ROOT/docs/run-log-schema.md" '`break_glass_merged`' "B1: the run-log schema lists break_glass_merged"
 
@@ -727,12 +843,36 @@ row issue-pr-review break_glass_merged ',"break_glass":true' | python3 "$RL" --e
 row issue-pr-review break_glass_merged '' | python3 "$RL" --echo >/dev/null 2>&1
 [ "$?" = 3 ] && pass "B2: a break_glass_merged row without break_glass is exit 3" \
   || fail "B2: a break_glass_merged row without break_glass is exit 3"
-for pair in 'auto-pilot failed true' 'auto-pilot left_open true' 'issue-resolver success true' 'auto-pilot failed false'; do
+for pair in 'auto-pilot failed' 'auto-pilot left_open' 'issue-resolver success' 'issue-resolver failed' \
+            'auto-pilot blocked_by_dependency'; do
   set -- $pair
-  row "$1" "$2" ",\"break_glass\":$3" | python3 "$RL" --echo >/dev/null 2>&1
-  [ "$?" = 3 ] && pass "B2: break_glass: $3 on a $1 $2 row is exit 3 (N1)" \
-    || fail "B2: break_glass: $3 on a $1 $2 row is exit 3 (N1)"
+  row "$1" "$2" ',"break_glass":true' | python3 "$RL" --echo >/dev/null 2>&1
+  [ "$?" = 3 ] && pass "B2: break_glass: true on a $1 $2 row is exit 3 (N1)" \
+    || fail "B2: break_glass: true on a $1 $2 row is exit 3 (N1)"
+  out="$(row "$1" "$2" ',"break_glass":false' | python3 "$RL" --echo 2>/dev/null)" \
+    && ! printf '%s' "$out" | grep -qF 'break_glass' \
+    && pass "B2: break_glass: false on a $1 $2 row is dropped (n4)" \
+    || fail "B2: break_glass: false on a $1 $2 row is dropped (n4)"
 done
+out="$(row auto-pilot partial_followup ',"break_glass":true' | python3 "$RL" --echo 2>/dev/null)" \
+  && printf '%s' "$out" | grep -qF '"break_glass":true' \
+  && pass "B2: a partial_followup row keeps break_glass: true (F2)" \
+  || fail "B2: a partial_followup row keeps break_glass: true (F2)"
+out="$(row auto-pilot partial_followup ',"break_glass":false' | python3 "$RL" --echo 2>/dev/null)" \
+  && ! printf '%s' "$out" | grep -qF 'break_glass' \
+  && pass "B2: a partial_followup row drops break_glass: false (F2)" \
+  || fail "B2: a partial_followup row drops break_glass: false (F2)"
+row auto-pilot partial_followup ',"break_glass":"yes"' | python3 "$RL" --echo >/dev/null 2>&1
+[ "$?" = 3 ] && pass "B2: a partial_followup row with a non-boolean break_glass is exit 3" \
+  || fail "B2: a partial_followup row with a non-boolean break_glass is exit 3"
+row issue-pr-review break_glass_merged ',"break_glass":false' | python3 "$RL" --echo >/dev/null 2>&1
+[ "$?" = 3 ] && pass "B2: a break_glass_merged row with break_glass: false is exit 3" \
+  || fail "B2: a break_glass_merged row with break_glass: false is exit 3"
+grep -qF 'break_glass: true` (*Step 3.2*)' "$AP/references/run-log.md" \
+  && grep -qF '`partial_followup`' "$AP/references/phases/phase-3-4-review.md" \
+  && grep -qF "apply Step 5.1's merge-floor check" "$AP/references/phases/phase-3-4-review.md" \
+  && pass "B2: auto-pilot's partial merge passes the same floor, so its row may carry break_glass (F2)" \
+  || fail "B2: auto-pilot's partial merge passes the same floor, so its row may carry break_glass (F2)"
 printf '%s' '{"issue":1,"mode":"auto","skill":"issue-pr-review","outcome":"revert_opened","pr":2,"revert_pr":3,"break_glass":true}' \
   | python3 "$RL" --echo >/dev/null 2>&1
 [ "$?" = 3 ] && pass "B2: break_glass on a revert_opened row is exit 3 (N1)" \

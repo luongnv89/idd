@@ -79,10 +79,12 @@ or not (and never counted in the "outside this schema view" warning), and any
 bad value is exit 3: `risk.sensitive_paths`, `risk.standard_paths` and each
 area's `paths` are lists of at most 50 globs (all areas' `paths` at most 100
 together), each a non-empty string of at most 200 characters with no NUL, no
-line break, no backslash, no leading `/` and no `..`; `risk.profile.areas` is
+line break, no backslash, no leading `/`, no `..` and naming a path (not `.`,
+`./.` or spaces); `risk.profile.areas` is
 a list of at most 50 mappings with exactly the keys `name` (one line,
 non-empty), `paths` (non-empty) and optional `why`; `risk.profile.summary` is
-a string of at most 2000 characters; `risk.profile_enforce` a boolean;
+a string of at most 2000 characters; `summary` and `why` hold no NUL and no
+line break but a newline (no CR, NEL, U+2028 or U+2029); `risk.profile_enforce` a boolean;
 `risk.break_glass_label` is "" or shaped like `resolver.claim_label`, and
 never holds `security`, `cve` or `vulnerability` (any case: such a label is a
 security label, which no break-glass waives). A list item that opens a mapping
@@ -285,6 +287,9 @@ _RISK_MAX_GLOB = 200
 _RISK_MAX_SUMMARY = 2000
 _RISK_MAX_TEXT = 500
 _RISK_AREA_KEYS = frozenset({"name", "paths", "why"})
+# Profile text is indented line by line on \n alone, so any other break a
+# reader may split on (CR, NEL, U+2028, U+2029) is refused, as is NUL.
+_TEXT_BREAKS = "\0\r\x85\u2028\u2029"
 _RISK_LABEL_RE = _CLAIM_LABEL_RE
 # gi-sensitive.py's security label words, case-insensitive.
 _RISK_LABEL_WORDS = ("security", "cve", "vulnerability")
@@ -308,6 +313,10 @@ def _glob_problem(glob: object) -> str | None:
         return "holds a backslash (use / between directories)"
     if ".." in glob:
         return "holds .."
+    stripped = glob.strip()
+    if not stripped.endswith("/") and not [p for p in stripped.split("/") if p not in ("", ".")]:
+        # gi-sensitive.py's normalise_glob refuses the same globs, by this rule.
+        return "names no path (only ., / or spaces)"
     return None
 
 
@@ -328,8 +337,8 @@ def _text_problem(value: object, limit: int, one_line: bool) -> str | None:
         return "must be a string"
     if len(value) > limit:
         return f"is longer than {limit} characters"
-    if "\0" in value or (one_line and ("\n" in value or "\r" in value)):
-        return "holds a NUL or a line break"
+    if any(char in value for char in _TEXT_BREAKS) or (one_line and "\n" in value):
+        return "holds a NUL or a line break" + ("" if one_line else " other than \\n")
     return None
 
 

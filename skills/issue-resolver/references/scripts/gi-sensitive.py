@@ -118,16 +118,18 @@ plan, writing rebuttals — stays with the agent.
   local branch is exit 4). The script resolves it to a commit id and reads
   the policy file there (`.idd.yml`, else the legacy `.gitissue.yml`, as
   gi-config.py does; a name that is not a readable file is exit 4). With no
-  file, or a file with no top-level `risk:` line outside a block scalar,
-  there are no rules: the tier and reasons are exactly the tables'. Only
-  when the file declares `risk` does it run the sibling `gi-config.py --ref
-  <commit id>` (absolute path beside this script, `sys.executable`, no
-  shell). gi-config's exit 3 (the config is invalid) is exit 3; any other
-  failure — no gi-config.py, another non-zero exit, no JSON, a payload whose
+  file there are no rules: the tier and reasons are exactly the tables'.
+  With a file it runs the sibling `gi-config.py --ref <commit id>` (absolute
+  path beside this script, `sys.executable`, no shell) and applies the
+  `risk` keys of its payload (none: no rules). When gi-config exits 3 (the
+  config is invalid) or 4 (it cannot read it, e.g. flow lists without
+  PyYAML) and the file has no top-level `risk:` line outside a block scalar,
+  there are no rules either; with one, exit 3 stays exit 3 and exit 4 stays
+  exit 4. Any other failure — no gi-config.py, no JSON, a payload whose
   `config_source` is not that commit — is exit 4. The rules are validated
   again here: each glob list at most 50 entries, all areas' `paths` at most
   100 globs together, each glob 1-200 characters with no NUL, line break,
-  backslash, leading `/` or `..` (exit 3).
+  backslash, leading `/` or `..` and naming a path (exit 3).
 
   A glob is normalised like a path (`.` parts and repeated `/` dropped; a
   trailing `/` names the folder and becomes `/**`), then matches the whole
@@ -299,10 +301,14 @@ PROTECTED_CLASSES = frozenset({
 RISK_MAX_ENTRIES = 50
 RISK_MAX_GLOB = 200
 RISK_MAX_AREA_GLOBS = 100  # every area's `paths` together
+# Breaks other than \n that a reader may split on, refused in profile text
+# (gi-config.py's `_TEXT_BREAKS`): every line of it is indented on \n alone.
+TEXT_BREAKS = "\0\r\x85\u2028\u2029"
 GLOB_MEMO = 512  # transitions one compiled glob remembers
 # The policy file names gi-config.py --ref reads, in order (issue #537).
 POLICY_FILES_AT_REF = (".idd.yml", ".gitissue.yml")
-# A top-level `risk` key: only then is gi-config.py asked for the rules.
+# A top-level `risk` key: when gi-config.py exits 3 or 4, only a file with
+# one may hold rules (load_policy).
 RISK_KEY_LINE = re.compile(r"""^(?:risk|"risk"|'risk')[ \t]*:(?:[ \t]|$)""")
 # A line that opens a block scalar (`key: |`, `- >-`): the lines indented
 # under it are text, never keys.
@@ -412,18 +418,20 @@ def normalise_glob(glob: str) -> str:
     """One `risk` glob in the form paths are tested in (see `_parts`).
 
     `.` parts and repeated `/` are dropped, and a trailing `/` names the folder,
-    so it becomes `/**`: `./src//billing/` is `src/billing/**`. A backslash or a
-    `..` part is refused (exit 3) rather than left to match nothing.
+    so it becomes `/**`: `./src//billing/` is `src/billing/**`. A backslash, a
+    `..` part or a glob naming no path (`.`, `./.`, spaces) is refused (exit
+    3) rather than left to match nothing; gi-config.py's `_glob_problem`
+    refuses the same globs by the same rule.
     """
     if "\\" in glob:
         raise InvalidInput(f"glob {glob!r} holds a backslash: use / between directories")
     parts = [p for p in glob.strip().split("/") if p not in ("", ".")]
     if ".." in parts:
         raise InvalidInput(f"glob {glob!r} holds a .. part")
+    if not parts and not glob.strip().endswith("/"):
+        raise InvalidInput(f"glob {glob!r} names no path")
     if glob.strip().endswith("/"):
         parts.append("**")
-    if not parts:
-        raise InvalidInput(f"glob {glob!r} names no path")
     return "/".join(parts)
 
 
@@ -612,6 +620,8 @@ def risk_rules(config: dict) -> dict:
         name, why = area.get("name"), area.get("why", "")
         if not isinstance(name, str) or not name or not isinstance(why, str):
             raise InvalidInput(f"{where} needs a non-empty name, and why must be a string")
+        if any(c in why for c in TEXT_BREAKS):
+            raise InvalidInput(f"{where}.why holds a NUL or a line break other than \\n")
         globs = _glob_list(area.get("paths"), f"{where}.paths")
         if not globs:
             raise InvalidInput(f"{where}.paths must not be empty")
@@ -627,8 +637,12 @@ def risk_rules(config: dict) -> dict:
     }
 
 
-def _risk_config(oid: str, ref: str) -> dict:
-    """The merged config at commit `oid`, from the sibling gi-config.py --ref."""
+def _risk_config(oid: str, ref: str, text: str) -> dict:
+    """The merged config at commit `oid`, from the sibling gi-config.py --ref.
+
+    When gi-config refuses (exit 3) or cannot read (exit 4) a policy file
+    whose `text` has no top-level `risk` key, there are no rules: `{}`.
+    """
     script = Path(__file__).resolve().parent / "gi-config.py"
     if not script.is_file():
         raise Unavailable(f"no gi-config.py beside this script ({script})")
@@ -642,6 +656,8 @@ def _risk_config(oid: str, ref: str) -> dict:
         raise Unavailable(f"cannot run gi-config.py — {exc}") from exc
     detail = proc.stderr.decode("utf-8", errors="replace").strip().splitlines()
     last = detail[-1] if detail else "no detail"
+    if proc.returncode in (3, 4) and not declares_risk(text):
+        return {}
     if proc.returncode == 3:
         # The whole config at the ref is validated, so the bad key may sit
         # outside `risk`: name gi-config's own reason, never "risk policy".
@@ -706,10 +722,10 @@ NO_RULES = {"sensitive": [], "standard": [], "areas": [], "enforce": False}
 def load_policy(ref: object) -> dict:
     """Resolve `--policy-ref` exactly like a `diff` base, then read its `risk` rules.
 
-    gi-config.py runs only when the policy file at the ref has a top-level
-    `risk` key: with no file, or a file without one, there are no rules and
-    the tier is the tables' (a config gi-config's restricted parser cannot
-    read must not turn a repo with no rules into "tier unknown").
+    With no policy file there are no rules. Otherwise gi-config.py reads it
+    and its `risk` keys apply; only when gi-config exits 3 or 4 does the text
+    decide: no top-level `risk` key → no rules and the tables' tier (a config
+    the no-PyYAML parser cannot read must not make every tier unknown).
     """
     if not isinstance(ref, str) or not RANGE_SIDE.fullmatch(ref) or ".." in ref:
         raise InvalidInput("--policy-ref must be a remote-tracking ref using only [A-Za-z0-9._/-]")
@@ -719,9 +735,9 @@ def load_policy(ref: object) -> dict:
         raise Unavailable(f"policy ref {ref} is {full or 'not a ref'}, not the remote-tracking {want}")
     oid = _commit(full)
     text = _policy_text(oid)
-    if text is None or not declares_risk(text):
+    if text is None:
         return {"ref": ref, "oid": oid, "rules": NO_RULES}
-    return {"ref": ref, "oid": oid, "rules": risk_rules(_risk_config(oid, ref))}
+    return {"ref": ref, "oid": oid, "rules": risk_rules(_risk_config(oid, ref, text))}
 
 
 def _first(globs: list[Glob], text: str) -> int | None:
