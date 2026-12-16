@@ -22,10 +22,12 @@ def _parse_yaml_scalar(value: str) -> object:
 
     The build must not depend on a third-party YAML library. This deliberately
     accepts mappings, block lists, quoted strings, booleans, integers, null,
-    and init-template replacement tokens; unsupported YAML is a build error
-    rather than a silently incomplete parity check.
+    the empty list `[]` and init-template replacement tokens; unsupported YAML
+    is a build error rather than a silently incomplete parity check.
     """
     value = value.strip()
+    if value == "[]":
+        return []
     if value.startswith('"'):
         try:
             return json.loads(value)

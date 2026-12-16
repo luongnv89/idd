@@ -1382,7 +1382,9 @@ EXPECTED_SITES = {
     # planned change and adjudicates its probe/challenge ledger (Step 2).
     # 4 since issue #569: the risk tier of the actual diff is classified at the
     # resolver's Deliver (step-5-deliver.md) and pr-review's Depth gate.
-    "gi-sensitive.py": 4,
+    # 5 since issue #755: docs/skills.md shows the read-only `--replay` of
+    # past PRs a repo runs before it sets risk.profile_enforce.
+    "gi-sensitive.py": 5,
     # 1 since issue #519: the resolver's premise-reset check (Step 4 QA).
     "gi-premise.py": 1,
     # 1 since issue #520: the resolver's design-sketch check (Step 2).

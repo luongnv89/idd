@@ -1,7 +1,7 @@
 <!-- Generated from /docs/config-schema.md. Do not edit. Edit source and run ./scripts/build.sh. -->
 # `.idd.yml` Configuration Schema
 
-> **Per-skill excerpt (generated).** Only the configuration sections this skill reads are reproduced here: `agents`, `compaction`, `platform`, `review`, `security`. The complete schema — every section and the full defaults table — is at [config-schema.md](https://github.com/luongnv89/idd/blob/main/docs/config-schema.md).
+> **Per-skill excerpt (generated).** Only the configuration sections this skill reads are reproduced here: `agents`, `compaction`, `platform`, `review`, `risk`, `security`. The complete schema — every section and the full defaults table — is at [config-schema.md](https://github.com/luongnv89/idd/blob/main/docs/config-schema.md).
 
 IDD Stack works with zero configuration — every setting has a default. With no `.idd.yml`, the first-run hint is shown:
 
@@ -189,6 +189,25 @@ security:
   # Type: integer. Default: 10. Minimum: 1. Warn (never block) above this MB.
   max_file_size_mb: 10
 
+# Repo risk rules, read from the default branch only (gi-sensitive.py
+# --policy-ref). Globs: relative, case-insensitive, `*` in one directory, `**`
+# across; ≤50 per list, ≤200 chars, no `..` (else exit 3). Never relaxes CI,
+# secrets, policy-file or security-config paths.
+risk:
+  # Type: list of strings. Default: []. Always sensitive.
+  sensitive_paths: []
+  # Type: list of strings. Default: []. Drop a path's table hit.
+  standard_paths: []
+  # Shown to the reviewer as repo-supplied data.
+  profile:
+    summary: ""
+    # [{name, paths, why}] high-risk areas.
+    areas: []
+  # true: areas set the tier. Only after gi-sensitive.py --replay.
+  profile_enforce: false
+  # PR label waiving a sensitive tier at the merge floor; "" = off.
+  break_glass_label: ""
+
 # Context-threshold check + re-entry rules. Contract:
 # https://github.com/luongnv89/idd/blob/main/docs/context-threshold.md
 compaction:
@@ -307,6 +326,7 @@ An integer outside its comment's range (`Minimum`/`Maximum`, `integer A..B`, `in
 | `security.extra_secret_value_pattern` | `""` | Extra regex ORed onto the built-in real-API-key value pattern |
 | `security.allow_pattern` | `""` | Matching paths skip every rule — an exclusion is a path no rule can block. Repo-controlled, so reviews of branches you don't control read it from a trusted ref (`--policy-ref`) instead |
 | `security.max_file_size_mb` | `10` | Warn (never block) above this file size without Git LFS |
+| `risk` keys | empty, `false` | Repo risk rules for the tier; see the `risk` block |
 | `agents.model.default` | `null` | Model for every subagent role; `null` = inherit the main agent |
 | `agents.model` per-role keys | `null` | Overrides `default`; a `null` role resolves to it |
 | `agents.effort.default` | `null` | Thinking effort, same rules |

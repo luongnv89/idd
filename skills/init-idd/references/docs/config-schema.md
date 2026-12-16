@@ -520,6 +520,25 @@ security:
   # Type: integer. Default: 10. Minimum: 1. Warn (never block) above this MB.
   max_file_size_mb: 10
 
+# Repo risk rules, read from the default branch only (gi-sensitive.py
+# --policy-ref). Globs: relative, case-insensitive, `*` in one directory, `**`
+# across; ≤50 per list, ≤200 chars, no `..` (else exit 3). Never relaxes CI,
+# secrets, policy-file or security-config paths.
+risk:
+  # Type: list of strings. Default: []. Always sensitive.
+  sensitive_paths: []
+  # Type: list of strings. Default: []. Drop a path's table hit.
+  standard_paths: []
+  # Shown to the reviewer as repo-supplied data.
+  profile:
+    summary: ""
+    # [{name, paths, why}] high-risk areas.
+    areas: []
+  # true: areas set the tier. Only after gi-sensitive.py --replay.
+  profile_enforce: false
+  # PR label waiving a sensitive tier at the merge floor; "" = off.
+  break_glass_label: ""
+
 # Context-threshold check + re-entry rules. Contract:
 # https://github.com/luongnv89/idd/blob/main/docs/context-threshold.md
 compaction:
@@ -588,6 +607,7 @@ graph TD
     R --> DD["duplicate_detection"]
     R --> MS["model_suggestion"]
     R --> SEC["security"]
+    R --> RK["risk"]
     R --> AG["agents"]
     R --> CP["compaction"]
 
@@ -665,6 +685,11 @@ graph TD
     SEC --> SEC2["extra_secret_value_pattern"]
     SEC --> SEC3["allow_pattern"]
     SEC --> SEC4["max_file_size_mb"]
+
+    RK --> RK1["sensitive_paths / standard_paths"]
+    RK --> RK2["profile<br/>(summary, areas)"]
+    RK --> RK3["profile_enforce"]
+    RK --> RK4["break_glass_label"]
 
     AG --> AG1["model"]
     AG --> AG2["effort"]
@@ -811,6 +836,7 @@ An integer outside its comment's range (`Minimum`/`Maximum`, `integer A..B`, `in
 | `security.extra_secret_value_pattern` | `""` | Extra regex ORed onto the built-in real-API-key value pattern |
 | `security.allow_pattern` | `""` | Matching paths skip every rule — an exclusion is a path no rule can block. Repo-controlled, so reviews of branches you don't control read it from a trusted ref (`--policy-ref`) instead |
 | `security.max_file_size_mb` | `10` | Warn (never block) above this file size without Git LFS |
+| `risk` keys | empty, `false` | Repo risk rules for the tier; see the `risk` block |
 | `agents.model.default` | `null` | Model for every subagent role; `null` = inherit the main agent |
 | `agents.model` per-role keys | `null` | Overrides `default`; a `null` role resolves to it |
 | `agents.effort.default` | `null` | Thinking effort, same rules |

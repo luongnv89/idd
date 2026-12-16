@@ -3,7 +3,7 @@ name: issue-pr-review
 description: "Review a PR end-to-end with CI checks, fix cycles, and optional auto-merge. Use for PR review, cleanup, or readiness checks. Don't use for creating PRs, raw issue analysis, or non-PR code review."
 license: MIT
 metadata:
-  version: 2.16.0
+  version: 2.17.0
   author: "Luong NGUYEN <luongnv89@gmail.com>"
   effort: high
   compatibility: "Requires git and GitHub CLI (gh) with authentication. Self-contained — uses shared agents from shared/agents/."
@@ -64,6 +64,7 @@ references/review-loop-mechanics.md
 references/progress-record-mechanics.md
 references/report-templates.md
 references/revert-path.md
+references/break-glass.md
 references/discovered-issues.md
 references/run-stats.md
 references/error-messages.md
@@ -227,7 +228,7 @@ Print the summary from `references/report-templates.md` and **apply its *Review 
 
 **Merge rule.** <!-- a:rv-merge-rule --> `/issue-pr-review` merges a PR only when `review.auto_merge` is `true` and the PR is clean, in interactive and `--auto` runs alike, and never under `--no-merge` or `--review-only`. Clean excludes two cases: pending CI is never clean; a CI failure held non-blocking by `review.ignore_ci_billing_failures` is never clean either. The merge uses `review.merge_method` (default: squash merge), deletes the head branch and is irreversible: on an unmet gate, report and stop — never delete a branch by hand.
 
-**Merge floor.** <!-- a:rv-merge-floor --> One home; `/auto-pilot` reads the `merge_floor` returned. `met` needs the acceptance-criteria check enabled, at least one criterion is `pass` and none is `unverified` or ends with `(needs review)` (unconfirmed), deferred rows excluded only on a `Refs #N` PR (`references/verification-checks.md` *Intentional reference*), on a bug PR a `red→green` *Bug proof* at `verified_head` (`not reproduced` never is), and a `standard` risk tier for `origin/${base_ref}...${verified_head}` from `references/scripts/gi-sensitive.py --classify` on the *Depth gate*'s labels, step 4's bind, fetch and classify rerun here (`sensitive` is `sensitive change ({classes})`, any other result `risk tier unknown`); else `unmet: {reason}`. `met` reads `met@{verified_head}:{floor_base}`. Print it under `Evidence`. An `--auto` / `IDD_AUTO_MODE=1` run never merges `unmet`; interactive asks `Merge with the floor unmet ({reason})? [y/N]`. <!-- auto:no -->
+**Merge floor.** <!-- a:rv-merge-floor --> One home; `/auto-pilot` reads the `merge_floor` returned. `met` needs the acceptance-criteria check enabled, at least one criterion is `pass` and none is `unverified` or ends with `(needs review)` (unconfirmed), deferred rows excluded only on a `Refs #N` PR (`references/verification-checks.md` *Intentional reference*), on a bug PR a `red→green` *Bug proof* at `verified_head` (`not reproduced` never is), and a `standard` risk tier for `origin/${base_ref}...${verified_head}` from `references/scripts/gi-sensitive.py --classify --policy-ref "origin/${policy_base}"` on the *Depth gate*'s labels, step 4's bind, fetch and classify rerun here (`sensitive` is `sensitive change ({class} by {rule}, …)`, any other result `risk tier unknown`) or a `sensitive` one `references/break-glass.md` waives (read it when `risk.break_glass_label` is set); else `unmet: {reason}`. `met` reads `met@{verified_head}:{floor_base}`. Print it under `Evidence` with the tier's `rule`s. An `--auto` / `IDD_AUTO_MODE=1` run never merges `unmet`; interactive asks `Merge with the floor unmet ({reason})? [y/N]`. <!-- auto:no -->
 
 **Merge identity (last gate before the merge).** <!-- a:rv-merge-identity --> Bind `verified_head` = Step 5's `ci_sha` (or, with no `ci_sha`, the `headRefOid` the final review cycle read). Re-read `headRefOid` and `baseRefName`, then compare that base with `verified_head`. Merge only when the head still equals `verified_head`, base tip `floor_base`, **and** `behind_by` is exactly `0` (the live base branch, never `baseRefOid`); anything else is `BLOCKED`, never a re-wait. Merge with `--{merge_method}` and `--match-head-commit "$verified_head"`. Patch-id equality never replaces fresh integration checks. Commands and reasons: `references/report-templates.md` (*Auto-Merge*).
 

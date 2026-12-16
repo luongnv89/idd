@@ -318,7 +318,7 @@ check "G7: step 5 weighs no label list and runs no classify of its own" "$?"
 floor="$(grep -F 'a:rv-merge-floor' "$PR_SRC")"
 printf '%s' "$floor" | grep -qF 'gi-sensitive.py --classify' \
   && printf '%s' "$floor" | grep -qF 'origin/${base_ref}...${verified_head}' \
-  && printf '%s' "$floor" | grep -qF '`sensitive` is `sensitive change ({classes})`' \
+  && printf '%s' "$floor" | grep -qF '`sensitive` is `sensitive change ({class} by {rule}, …)`' \
   && printf '%s' "$floor" | grep -qF '`risk tier unknown`'
 check "G7: the Merge floor is unmet on a sensitive or unknown tier of the verified head (AC3)" "$?"
 anchor_check "$PR_RVM" rvm-depth-gate '\*\*Risk tier\*\*' "G7: the review-loop Depth gate weighs the risk tier"

@@ -10,10 +10,10 @@
           "references/step-reports.md",
           "references/summary-format.md"
         ],
-        "measured": 32179
+        "measured": 32390
       },
-      "budget": 478715,
-      "measured": 478688,
+      "budget": 479534,
+      "measured": 479534,
       "skill_md": {
         "budget": 19880,
         "measured": 19035
@@ -25,8 +25,8 @@
         "files": [],
         "measured": 0
       },
-      "budget": 132948,
-      "measured": 132380,
+      "budget": 134143,
+      "measured": 134143,
       "skill_md": {
         "budget": 18938,
         "measured": 17965
@@ -75,13 +75,13 @@
           "references/report-templates.md",
           "references/review-loop-mechanics.md"
         ],
-        "measured": 83454
+        "measured": 83812
       },
-      "budget": 360298,
-      "measured": 360020,
+      "budget": 363362,
+      "measured": 363361,
       "skill_md": {
-        "budget": 18360,
-        "measured": 18222
+        "budget": 18426,
+        "measured": 18425
       }
     },
     "issue-resolver": {
@@ -94,8 +94,8 @@
         ],
         "measured": 11464
       },
-      "budget": 495326,
-      "measured": 494493,
+      "budget": 496457,
+      "measured": 496457,
       "skill_md": {
         "budget": 17227,
         "measured": 16203

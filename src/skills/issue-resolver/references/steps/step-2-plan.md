@@ -260,11 +260,16 @@ inline fallback — before Step 3, in auto mode too.
 
 **1. Trigger.** Build `{"labels": [...], "paths": [...]}` from the issue's labels and
 the selected option's `files_to_modify` + `files_to_create` paths (the `light` plan's
-named files), then run
-`printf '%s' "$sensitive_json" | python3 shared/scripts/gi-sensitive.py --classify`.
+named files). Bind `policy_base="$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)"`,
+run `git fetch origin -- "$policy_base"`, then
+`printf '%s' "$sensitive_json" | python3 shared/scripts/gi-sensitive.py --classify --policy-ref "origin/${policy_base}"`.
+The repo's `risk.*` rules (`risk.sensitive_paths`, `risk.standard_paths`, `risk.profile.areas`)
+come from the default branch only, never this run's branch: the change must not set
+its own tier. Each reason names the `rule` that decided it.
 `sensitive: false` prints `○ Sensitive-change gate: not triggered` and moves on;
 `tier: sensitive` also revises the profile to `full` (upward only, *Step 0g*).
-Exit 3 means you built a malformed record — fix it and re-run. No `python3`, exit 2
+Exit 3 means you built a malformed record — fix it and re-run — or, when stderr names
+the risk policy, the default branch's `.idd.yml` is invalid: stop. No `python3`, exit 2
 or 4: print `⚠ gi-sensitive unavailable — treating the change as sensitive` and run
 the gate; never re-derive the classes by hand. **Fail closed:** a classifier that
 could not run never means "not sensitive" — any doubt triggers the gate.
@@ -447,7 +452,7 @@ Every option lists `criteria_covered` (IDs from `shared/scripts/gi-ready.py --cr
 
 #### Sensitive-change gate (every profile, every mode)
 
-Size never exempts a change. Once an option is selected, `shared/scripts/gi-sensitive.py --classify` checks the labels and planned paths; when sensitive, run falsifiable load-bearing probes, a **fresh** code-reviewer challenge, and adjudication where one unrebutted blocker at any confidence holds the plan. `--adjudicate` decides; `stop` is a safety stop in auto mode (*Step 2 — Plan → Sensitive-change gate*).
+Size never exempts a change. Once an option is selected, `shared/scripts/gi-sensitive.py --classify --policy-ref` (the default branch's `risk.*` rules) checks the labels and planned paths; when sensitive, run falsifiable load-bearing probes, a **fresh** code-reviewer challenge, and adjudication where one unrebutted blocker at any confidence holds the plan. `--adjudicate` decides; `stop` is a safety stop in auto mode (*Step 2 — Plan → Sensitive-change gate*).
 
 #### Design-confirm checkpoint (high-complexity, interactive only)
 

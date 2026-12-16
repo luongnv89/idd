@@ -74,6 +74,18 @@ is put on `gh issue edit --add-label/--remove-label` and passed to
 claim is off) or 1-50 characters that start with a letter or digit and hold
 only letters, digits and `._:-` (fullmatch), else exit 3, in view or not.
 
+The `risk` section feeds gi-sensitive.py's risk tier, so it is checked in view
+or not, and any bad value is exit 3: `risk.sensitive_paths`,
+`risk.standard_paths` and each area's `paths` are lists of at most 50 globs,
+each a non-empty string of at most 200 characters with no NUL, no line break,
+no leading `/` and no `..`; `risk.profile.areas` is a list of at most 50
+mappings with exactly the keys `name` (one line, non-empty), `paths`
+(non-empty) and optional `why`; `risk.profile.summary` is a string of at most
+2000 characters; `risk.profile_enforce` a boolean; `risk.break_glass_label`
+is "" or shaped like `resolver.claim_label`. A list item that opens a mapping
+(`- name: billing` with its keys indented under it) is read as YAML reads it,
+with or without PyYAML.
+
 Legacy name (issue #537). With no `--config`, `.idd.yml` in the working
 directory is read; when it is absent the pre-rename `.gitissue.yml` is read in
 its place (`first_run` false, `config_file` naming it) with
@@ -194,6 +206,8 @@ _FULL_SCHEMA_FENCE_RE = re.compile(
 )
 _YAML_MAPPING_RE = re.compile(r"^(?P<indent> *)(?P<key>[A-Za-z_][A-Za-z0-9_-]*):(?:[ ]+(?P<value>.*))?$")
 _YAML_LIST_RE = re.compile(r"^(?P<indent> *)- (?P<value>.*)$")
+# A list item that opens a mapping (`- name: billing`), as YAML reads it.
+_MAPPING_ITEM_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*:(?:[ ]|$)")
 # A YAML comment starts at a "#" that follows whitespace; a single-quoted
 # scalar doubles its quotes and may be followed by one.
 _COMMENT_RE = re.compile(r"\s+#.*")
@@ -255,6 +269,115 @@ _PLAN_APPROVAL = "resolver.plan_approval"
 _PLAN_APPROVALS = ("auto", "human")
 _CLAIM_LABEL = "resolver.claim_label"
 _CLAIM_LABEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,49}")
+# The `risk` block decides a change's risk tier (gi-sensitive.py --policy-ref
+# reads it back through this script), so a value of the wrong shape must stop
+# the run, never read as "no rule": every key is checked in view or not. A
+# glob is matched against a normalised repository path, so it is relative
+# (no leading `/`), holds no `..` and no NUL or line break.
+_RISK_PREFIX = "risk."
+_RISK_GLOB_LISTS = ("risk.sensitive_paths", "risk.standard_paths")
+_RISK_MAX_ENTRIES = 50
+_RISK_MAX_GLOB = 200
+_RISK_MAX_SUMMARY = 2000
+_RISK_MAX_TEXT = 500
+_RISK_AREA_KEYS = frozenset({"name", "paths", "why"})
+_RISK_LABEL_RE = _CLAIM_LABEL_RE
+_RISK_KEYS = frozenset({
+    *_RISK_GLOB_LISTS, "risk.profile.summary", "risk.profile.areas",
+    "risk.profile_enforce", "risk.break_glass_label",
+})
+
+
+def _glob_problem(glob: object) -> str | None:
+    """Why one `risk` path glob is invalid, or None."""
+    if not isinstance(glob, str) or not glob:
+        return "must be a non-empty string"
+    if len(glob) > _RISK_MAX_GLOB:
+        return f"is longer than {_RISK_MAX_GLOB} characters"
+    if any(char in glob for char in "\0\n\r"):
+        return "holds a NUL or a line break"
+    if glob.startswith("/"):
+        return "starts with / (globs are relative to the repository root)"
+    if ".." in glob:
+        return "holds .."
+    return None
+
+
+def _glob_list_problem(value: object) -> str | None:
+    if not isinstance(value, list):
+        return "must be a list of path globs"
+    if len(value) > _RISK_MAX_ENTRIES:
+        return f"holds {len(value)} entries (at most {_RISK_MAX_ENTRIES})"
+    for position, glob in enumerate(value):
+        problem = _glob_problem(glob)
+        if problem:
+            return f"entry {position} {problem}"
+    return None
+
+
+def _text_problem(value: object, limit: int, one_line: bool) -> str | None:
+    if not isinstance(value, str):
+        return "must be a string"
+    if len(value) > limit:
+        return f"is longer than {limit} characters"
+    if "\0" in value or (one_line and ("\n" in value or "\r" in value)):
+        return "holds a NUL or a line break"
+    return None
+
+
+def risk_problems(accepted: dict[str, object]) -> list[str]:
+    """Every invalid `risk.*` value, as `key — why` lines."""
+    errors: list[str] = []
+    for key in sorted(k for k in accepted if k.startswith(_RISK_PREFIX)):
+        value = accepted[key]
+        if key not in _RISK_KEYS:
+            problem = "not a documented key of section 'risk'"
+        elif key in _RISK_GLOB_LISTS:
+            problem = _glob_list_problem(value)
+        elif key == "risk.profile.summary":
+            problem = _text_problem(value, _RISK_MAX_SUMMARY, one_line=False)
+        elif key == "risk.profile_enforce":
+            problem = None if isinstance(value, bool) else "must be true or false"
+        elif key == "risk.break_glass_label":
+            problem = None if isinstance(value, str) and (
+                value == "" or _RISK_LABEL_RE.fullmatch(value)
+            ) else "must be \"\" or 1-50 letters, digits and ._:- that starts with a letter or digit"
+        else:  # risk.profile.areas
+            problem = _areas_problem(value)
+        if problem:
+            errors.append(f"{key} — {problem}")
+    return errors
+
+
+def _areas_problem(value: object) -> str | None:
+    if not isinstance(value, list):
+        return "must be a list of {name, paths, why} entries"
+    if len(value) > _RISK_MAX_ENTRIES:
+        return f"holds {len(value)} entries (at most {_RISK_MAX_ENTRIES})"
+    for position, area in enumerate(value):
+        if not isinstance(area, dict):
+            return f"entry {position} must be a mapping of name, paths and why"
+        unknown = sorted(str(k) for k in area if k not in _RISK_AREA_KEYS)
+        if unknown:
+            return f"entry {position} has unknown key(s): {', '.join(unknown)}"
+        if "name" not in area or "paths" not in area:
+            return f"entry {position} needs name and paths"
+        problem = (
+            _text_problem(area["name"], _RISK_MAX_TEXT, one_line=True)
+            or ("must not be empty" if area["name"] == "" else None)
+        )
+        if problem:
+            return f"entry {position} name {problem}"
+        problem = _glob_list_problem(area["paths"]) or (
+            "must not be empty" if area["paths"] == [] else None
+        )
+        if problem:
+            return f"entry {position} paths {problem}"
+        if "why" in area:
+            problem = _text_problem(area["why"], _RISK_MAX_TEXT, one_line=False)
+            if problem:
+                return f"entry {position} why {problem}"
+    return None
 
 
 class ConfigError(Exception):
@@ -317,6 +440,21 @@ def _parse_yaml_scalar(value: str) -> object:
     raise ParseError(f"unsupported YAML scalar: {value!r}")
 
 
+def _unflatten(flat: dict[str, object]) -> dict[str, object]:
+    """Nest one list item's dotted keys again: `{"a.b": 1}` → `{"a": {"b": 1}}`."""
+    nested: dict[str, object] = {}
+    for dotted, value in flat.items():
+        node = nested
+        *parents, leaf = dotted.split(".")
+        for part in parents:
+            child = node.setdefault(part, {})
+            if not isinstance(child, dict):
+                raise DuplicateKey(f"{dotted} is given more than once")
+            node = child
+        node[leaf] = value
+    return nested
+
+
 def _parse_config_mapping(text: str, label: str) -> dict[str, object]:
     """Flatten the project's restricted YAML config syntax into dotted keys.
 
@@ -333,7 +471,12 @@ def _parse_config_mapping(text: str, label: str) -> dict[str, object]:
     empty: dict[str, None] = {}  # valueless keys nothing has been put under yet
     kinds: dict[str, str] = {}  # what a valueless key holds: keys or list items
 
-    for line_number, raw_line in enumerate(text.splitlines(), start=1):
+    lines = text.splitlines()
+    index = 0
+    while index < len(lines):
+        raw_line = lines[index]
+        index += 1
+        line_number = index
         if not raw_line.strip() or raw_line.lstrip().startswith("#"):
             continue
         mapping = _YAML_MAPPING_RE.fullmatch(raw_line)
@@ -381,7 +524,34 @@ def _parse_config_mapping(text: str, label: str) -> dict[str, object]:
                 raise ParseError(
                     f"mixed YAML container types for {path} in {label}:{line_number}"
                 )
-            result[path].append(_parse_yaml_scalar(list_item.group("value")))
+            value = list_item.group("value")
+            if _MAPPING_ITEM_RE.match(value.lstrip(" ")):
+                # `- key: value` opens a mapping item: its keys are the item's
+                # first line plus every following line indented past the dash.
+                inner = indent + 2 + len(value) - len(value.lstrip(" "))
+                block = [" " * inner + value.lstrip(" ")]
+                while index < len(lines):
+                    follow = lines[index]
+                    if follow.strip() and not follow.lstrip().startswith("#"):
+                        if len(follow) - len(follow.lstrip(" ")) <= indent:
+                            break
+                        if follow[:inner].strip():
+                            raise DuplicateKey(
+                                f"{label}:{index + 1}: a key of the list item is indented "
+                                "unlike the keys beside it"
+                            )
+                    block.append(follow)
+                    index += 1
+                item = _parse_config_mapping(
+                    "\n".join(
+                        line[inner:] if line.strip() and not line.lstrip().startswith("#") else ""
+                        for line in block
+                    ),
+                    f"{label}:{line_number}",
+                )
+                result[path].append(_unflatten(item))
+                continue
+            result[path].append(_parse_yaml_scalar(value))
             continue
 
         raise ParseError(f"unsupported YAML syntax in {label}:{line_number}: {raw_line!r}")
@@ -990,6 +1160,8 @@ def merge(
                 f"{_CLAIM_LABEL} — must be \"\" or 1-50 letters, digits and ._:- that "
                 "starts with a letter or digit"
             )
+
+    errors.extend(error for error in risk_problems(accepted) if error not in errors)
 
     merged = {**defaults, **accepted}
     # Default fill: a null `agents.<knob>.<role>` takes `agents.<knob>.default`,

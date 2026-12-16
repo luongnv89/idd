@@ -237,6 +237,36 @@ Medium `action: note` findings and non-blocking `partial` dimensions may remain 
 
 Use `--review-only` when you want an audit report but do not want the agent to edit files, commit fixes, push, loop, or merge.
 
+### Risk profile, path overrides and break-glass
+
+The risk tier (`sensitive` or `standard`) that `/issue-resolver` and `/issue-pr-review` compute starts from built-in tables: auth and secret names, CI files, policy files, dependency manifests, infrastructure, migrations and verification config. A repository can adjust it in the `risk` block of `.idd.yml` (schema: `docs/config-schema.md`). The skills read that block only from the default branch (`gi-sensitive.py --classify --policy-ref origin/<default>`), never from the branch under review, so a PR cannot loosen its own tier. Without the block the tier is unchanged.
+
+- `risk.sensitive_paths` — globs that are always sensitive (`src/billing/**`).
+- `risk.standard_paths` — globs whose table match no longer counts (`docs/**/package.json`). This never applies to a CI workflow, a secrets file, a policy file (`CODEOWNERS`, `SECURITY.md`, Dependabot) or security config (`.idd.yml`, the recipe, the pre-commit and secret-scan config), and never to a security, CVE or vulnerability label.
+- `risk.profile` — a plain-language `summary` and high-risk `areas` (`name`, `paths`, `why`). The code reviewer sees them as repo-supplied context. Areas affect the tier only when `risk.profile_enforce: true`; until then each match appears under `observed`.
+- `risk.break_glass_label` — a PR label for incident fixes. When the PR carries it at verify time, a `sensitive` tier no longer fails the merge floor, unless a reason is one of the protected classes above or a security label. All other gates still run and still gate. The review prints `met@… (break-glass: <label>)`, and the run log records `break_glass: true`.
+
+Every reason in the classifier's output names the `rule` that produced it (`table:auth`, `label`, `risk.sensitive_paths[0]`, `risk.profile.areas[1]`). Table matches removed by `risk.standard_paths` are listed under `relaxed`.
+
+**Replay before enforcing.** Set `risk.profile_enforce: true` only after replaying past PRs. The replay is read-only:
+
+```bash
+gh pr list --state merged --limit 200 --json number,labels,files \
+  --jq '[.[] | {pr: .number, labels: [.labels[].name], paths: [.files[].path]}]' > prs.json
+git fetch origin main
+python3 references/scripts/gi-sensitive.py --replay --policy-ref origin/main < prs.json
+```
+
+It prints one JSON line. For each PR it gives the tier today, with path overrides only (`overrides`), and with the profile enforced as well (`enforced`), plus the rules that changed each tier. Totals count each direction:
+
+```json
+{"policy": {"oid": "…", "ref": "origin/main"},
+ "prs": [{"pr": 41, "today": "sensitive", "overrides": "standard", "overrides_rules": ["risk.standard_paths[0]"], "enforced": "standard", "enforced_rules": ["risk.standard_paths[0]"]},
+         {"pr": 44, "today": "standard", "overrides": "standard", "overrides_rules": [], "enforced": "sensitive", "enforced_rules": ["risk.profile.areas[0]"]}],
+ "totals": {"overrides": {"standard→sensitive": 0, "sensitive→standard": 1, "unchanged": 1},
+            "enforced": {"standard→sensitive": 1, "sensitive→standard": 1, "unchanged": 0}}}
+```
+
 ### Requirements
 
 - Requires `git`, authenticated `gh`, a GitHub remote, and access to the PR branch.

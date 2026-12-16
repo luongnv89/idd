@@ -64,6 +64,8 @@ When done, report back ONLY these fields:
 - disabled_dimensions: dimensions reported disabled by config ([] if none)
 - merge_floor: "met" or "unmet: {reason}" — the skill's *Merge floor* verdict,
   `met` returned whole as `met@<sha40>:<sha40>` (the head and base tip it classified)
+- break_glass: true only when that `met` floor waived a sensitive tier through
+  the repo's break-glass label (the skill's *Merge floor*), else false
 - pre_pass_fixes: number of files auto-fixed by lint/format tools
 - tests_passed: true/false
 - ci_status: "passed@<sha40>", "failed@<sha40>", or "no_ci" — the Step 5 verdict

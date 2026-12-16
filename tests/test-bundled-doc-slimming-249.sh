@@ -358,7 +358,15 @@ FAIL=0
 # excerpt keeps the `autopilot` section (auto-pilot, init-idd): +648. HEAD
 # measured 632,299, so 632,299 + 648 = 632,947; six bytes of headroom keep
 # the ratchet as tight.
-BUDGET=632953
+#
+# Issue #755 is the twenty-seventh raise (2026-12-16): the repo's own risk
+# rules are a new config section, `risk`. Its schema block ships to the 3
+# skills whose excerpt keeps the `risk` section (init-idd, issue-pr-review,
+# issue-resolver), its Defaults Table row and Section Map entry to init-idd,
+# and run-log-schema.md's `break_glass` row and `break_glass_merged` outcome
+# to its 2 copies. This tree measures 636,559; six bytes of headroom keep the
+# ratchet as tight.
+BUDGET=636565
 
 pass() { echo "  ✓ $1"; PASS=$((PASS + 1)); }
 fail() { echo "  ✗ $1"; FAIL=$((FAIL + 1)); }

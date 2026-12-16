@@ -30,6 +30,13 @@ row may carry `revert_pr`.
 `/auto-pilot` records for `--stats`' first-pass rate. Only an auto-pilot row
 that names its PR may carry it.
 
+`break_glass` (issue #755) records that the merge floor was met through the
+repo's break-glass label. It is a boolean: `true` is written, `false` is
+dropped like an absent field, anything else is exit 3. A standalone
+`/issue-pr-review` that merged that way writes a `break_glass_merged` row,
+which needs an integer `pr` and `break_glass: true`; like `revert_opened` it
+marks a PR, it is not a run.
+
 `--failure-streak N` is the one **read** mode. It scans the log backwards and
 counts the issue's leading run of `failed` outcomes — the consecutive
 most-recent records for that issue — stopping at the first record for that
@@ -137,6 +144,7 @@ KEY_ORDER = (
     "pr",
     "revert_pr",
     "first_review",
+    "break_glass",
     "verification",
     "rules_hit",
     "duration_s",
@@ -160,6 +168,7 @@ OPTIONAL_KEYS = (
     "breach_reason",
     "revert_pr",
     "first_review",
+    "break_glass",
     "verification",
     "rules_hit",
     "duration_s",
@@ -200,7 +209,8 @@ OUTCOMES_BY_SKILL = {
     ),
     # `/issue-pr-review <M> --revert` (#571): `pr` is the reverted PR M and
     # `revert_pr` the new PR; the row links them, it is not a run.
-    "issue-pr-review": frozenset({"revert_opened"}),
+    # A standalone review that merged through break-glass (#755): a marker row.
+    "issue-pr-review": frozenset({"revert_opened", "break_glass_merged"}),
 }
 
 PROFILES = frozenset({"light", "full"})
@@ -351,6 +361,13 @@ def normalize_record(record: object, *, now: str | None = None) -> dict[str, obj
         raise RecordError("revert_pr is only allowed on a revert_opened row")
     if revert_pr is not None and revert_pr < 1:
         raise RecordError("revert_pr must be a positive integer")
+    break_glass = record.get("break_glass")
+    if break_glass is not None and not isinstance(break_glass, bool):
+        raise RecordError("break_glass must be true or false")
+    if record["outcome"] == "break_glass_merged" and not (
+        _is_int(record["pr"]) and break_glass is True
+    ):
+        raise RecordError("a break_glass_merged row needs integer pr and break_glass: true")
     if record.get("first_review") is not None and not (
         skill == "auto-pilot" and _is_int(record["pr"])
     ):
@@ -448,6 +465,8 @@ def normalize_record(record: object, *, now: str | None = None) -> dict[str, obj
     if skill_version is not None and not SKILL_VERSION_RE.match(skill_version):
         raise RecordError("skill_version must be X.Y.Z")
 
+    if out.get("break_glass") is False:
+        out["break_glass"] = None  # only `true` is written
     # Absent optional fields are omitted, never written as null. `pr` is the
     # single documented exception and is required, so it is never dropped.
     for key in OPTIONAL_KEYS:
