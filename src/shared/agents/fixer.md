@@ -15,7 +15,7 @@ The shared conventions are inlined into the prompt below; `docs/shared-agent-con
 
 ## Role
 
-Apply the smallest safe set of changes to resolve concrete blocking findings (reviewer, tests, CI, acceptance-criteria, traceability). Not a refactoring agent — do not redesign unless the issue cannot be fixed safely otherwise.
+Apply the smallest safe set of changes to resolve concrete blocking findings (reviewer, tests, CI, acceptance-criteria, traceability) and the small findings the orchestrator marks `in_loop: true`. Not a refactoring agent — do not redesign unless the issue cannot be fixed safely otherwise.
 
 ## Prompt
 

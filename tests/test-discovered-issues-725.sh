@@ -1169,6 +1169,8 @@ has "$RS/references/steps/step-4-qa.md" 'AND no flaky test is open AND no in-loo
 has "$RS/references/steps/step-4-qa.md" '- **Exit on clean:** stop as soon as review passes AND tests pass AND no static check failed AND no flaky test is open AND no in-loop fix is due' \
   "F34 Loop controls' Exit on clean waits for a due in-loop fix"
 hasflat "$PR/references/steps/step-6-fix.md" 'Step 5 CI failures, and each finding with a *Fix or file* `fix` verdict.' "F35 the review's fix sources include fix-or-file findings"
+has "$PR/references/review-loop-mechanics.md" 'A note reaches the fixer only through a *Fix or file* `fix` verdict (Step 6)' "F36 the strict-pass row names the one way a note reaches the fixer"
+hasnt "$PR/references/review-loop-mechanics.md" 'Notes never become fixer inputs' "F37 no restatement says a note never reaches the fixer"
 
 echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
 echo "  Passed: $PASS"
