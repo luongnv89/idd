@@ -6,9 +6,9 @@ The single home of this skill's progress record, read from SKILL.md's *Progress 
 
 A killed review leaves its commits and the PR on GitHub, but not its place in
 the loop or the facts neither can reproduce: the cycle count, the open and noted
-findings, the in-loop fixes, the profile, the pre-pass head, and which push,
-body edit or merge was in flight. `shared/scripts/gi-progress.py` keeps one
-record per PR under the git common dir — shared by every worktree, never committed, never sent anywhere — so
+findings, the profile, the pre-pass head, and which push, body edit or merge was
+in flight. `shared/scripts/gi-progress.py` keeps one record per PR under the git
+common dir — shared by every worktree, never committed, never sent anywhere — so
 a fresh session resumes where the dead one stopped.
 
 **A record is a hint, never an authority.** It never satisfies or skips a gate,
@@ -35,10 +35,10 @@ python3 shared/scripts/gi-progress.py --start --skill issue-pr-review --number {
 |------|-------|
 | After Step 1 binds the PR and `branch_name`, fresh reviews only | `{"step": 1, "linked_issue": <n or null>, "profile": "light|full"}`, plus `"caller_run_id": "<run_id>"` under `/auto-pilot` (the spawn prompt's `run_id:` line) |
 | Each `[N/7]` start | `{"step": k}`; at `[3/7]` after Step 2, also `prepass_head` (HEAD after the auto-fix) |
-| Each cycle start, then after Step 6 | `{"cycle": c}`, in the same patch as that cycle's `{"step": 3}`, so `current` 3 never pairs with the previous cycle's count; after Step 6, `findings` (`open`, `noted`; a finding's `locations` as one `file:line, …` string: the record keeps scalars only), `history` (the last two cycles' finding signatures) and `in_loop.fixed` |
-| Step 6, before the fixer spawn | `{"in_loop": {"tried": […]}}` (*In-loop fix state* in `references/steps/step-6-fix.md`) |
+| Each cycle start, then after Step 6 | `{"cycle": c}`, in the same patch as that cycle's `{"step": 3}`, so `current` 3 never pairs with the previous cycle's count; after Step 6, `findings` (`open`, `noted`; a finding's `locations` as one `file:line, …` string: the record keeps scalars only) and `history` (the last two cycles' finding signatures) |
+| Step 6, before the fixer spawn | `in_loop.tried`: each `in_loop: true` finding sent, in order, as `{kind, title, location, observation, description}`; the push intent carries `in_loop.fixed`, those the fixer fixed |
 | Immediately **before** an effect | `{"effect": {"kind": "…", "state": "intent", "key": {…}}}` — Step 2's auto-fix push and each Step 6 push (`push`, `key.sha` = the local HEAD), the `Closes #N` body edit (`body_edit`), the merge in any mode (`merge`, `key.sha` = the head being merged) |
-| Before the Step 7 report | `{"step": "closing", "outcome": "<Result>"}`, plus any `in_loop.fixed` |
+| Before the Step 7 report | `{"step": "closing", "outcome": "<Result>"}` |
 
 Exit 0 is written. Exit 3 is a wrong patch: fix it and retry once, else treat it
 as exit 4. Exit 4, or no `python3`, prints *Progress record unavailable* once and
@@ -97,12 +97,10 @@ not spawn.
   ○ Completed:    steps {completed}
   ○ Profile:      {profile}
   ○ Findings:     {open} open, {noted} noted (hints, re-verified)
-  ○ In-loop:      {tried} tried, {fixed} fixed
   ○ Last effect:  {kind} {state} → {reconcile result}
 ```
 
-Whatever the re-entry row, restore `in_loop` by *In-loop fix state* in
-`references/steps/step-6-fix.md`.
+Every resume restores `in_loop` first: `attempted` is the length of `tried`; a finding with a `tried` entry's `kind` and `location` gets `tried: true`; a `fixed` entry is a `fixed` row unless reported again; other `tried` entries are `in_loop_tried`.
 
 ### Unpushed commits <!-- a:rvm-progress-secscan -->
 
@@ -137,7 +135,7 @@ cycle's Step 6 has started (the loop's 6 → 3 is a re-walk), so under a mark of
 | 3-5 | That cycle's Step 6 never started, so the loop re-runs it: Step 2 is skipped when `prepass_head` equals the live head or is its ancestor, and Step 3 re-enters at the restored `cycle` with a **fresh** reviewer — the dead one cannot be re-messaged — seeded with `findings.open` as hints to verify. It adds no cycle: fixable issues go to that same cycle's Step 6, and only the cycle after it counts as new. Acceptance criteria and traceability are recomputed; Step 4 runs unless this session's own skip rule applies; the Step 5 CI wait always runs. A run killed in Steps 3-5 at the cap — the CI wait included — can still finish; a restored cycle already above this session's cap takes the max-cycles path |
 | 6 | Its fixes may be applied, pushed or in flight: as 3-5, but Step 3 re-enters at `cycle + 1`, a new fix cycle. A cycle above `review.max_cycles` takes the max-cycles path |
 | 7 | The fix-conditional *Confirmation pass* — a fresh reviewer, then Steps 4-5 — because soft-pass and the merge need this session's review, acceptance-criteria, traceability and CI legs. It consumes a cycle only when it finds fixable issues, so a run killed at a clean Step 7 at the cap can still finish. Then Step 7, with *Merge identity* live |
-| `closing` | Report from live state and the recorded `in_loop.fixed`, then `--clear` |
+| `closing` | Report from live state, then `--clear` |
 
 A `--review-only` record re-enters by the same rows: it never reaches 6, and a
 recorded 7 takes the 3-5 row, because there was no fix to confirm.
@@ -155,8 +153,8 @@ separate file, so a review-only run never reads, replaces or clears a fix-mode
 record, and a fix-mode run never adopts a review-only one: a record of the other
 mode reads `absent`. Write it at each `[N/7]` start for Steps 1-5, with
 `findings` in the `[4/7]` patch once Step 3 returns, and `closing` before the
-report. It carries no `effect`, no `in_loop` and no step 6; the script refuses
-all three. A resumed review-only run still never edits, commits, pushes or merges, and Step 1
+report. It carries no `effect` and no step 6; the script refuses both. A
+resumed review-only run still never edits, commits, pushes or merges, and Step 1
 — the receipt check and the Depth gate — always runs live.
 
 ### Reconciling effects <!-- a:rvm-progress-reconcile -->

@@ -756,13 +756,19 @@ put "$L" write issue-resolver 91 '{"in_loop": {"tried": []}}'; RCR=$RC
 RC=0; (cd "$L" && printf '%s' '{"in_loop": {"tried": []}}' | python3 "$SCRIPT" --write --skill issue-pr-review --number 91 --mode review-only >/dev/null 2>&1) || RC=$?
 [ "$RCR" = 3 ] && [ "$RC" = 3 ]
 check "p760e-reviewer-fix-only: in_loop is refused on a resolver record and a review-only record (rc=$RCR/$RC)" "$?"
-anchor_check_flat "$RV" rv-step6-inloop 'written \*\*before\*\* the fixer spawn' "p760f the review records an attempt before the fixer spawn"
-anchor_check_flat "$RV" rv-step6-inloop '.attempted. is the length of .tried.' "p760g a resume restores the attempts spent (AC2)"
-anchor_check_flat "$RV" rv-step6-inloop 'same .kind. and .location. as a .tried. entry goes in with .tried: true.' "p760h a resume never attempts a tried finding again (AC3)"
-anchor_check_flat "$RV" rv-step6-inloop 'each .fixed. entry is a .fixed. row unless a review this session reports it again' "p760i a resume reports the restored fixed rows (AC1)"
-grep -qE '^\| Step 6, before the fixer spawn \| `\{"in_loop": \{"tried"' "$RV/references/progress-record-mechanics.md"
-check "p760j the patch table writes in_loop.tried before the fixer spawn" "$?"
-anchor_check_flat "$RV" rvm-progress-resume 'Whatever the re-entry row, restore .in_loop.' "p760k every resume row restores the in-loop state"
+SHA760="$(git -C "$L" rev-parse HEAD)"
+put "$L" write issue-pr-review 91 "{\"effect\": {\"kind\": \"push\", \"state\": \"intent\", \"key\": {\"sha\": \"$SHA760\"}}, \"in_loop\": {\"fixed\": [$T1]}}"; RCP=$RC
+gp "$L" --read --skill issue-pr-review --number 91
+[ "$RCP" = 0 ] && [ "$(js 'd["record"]["in_loop"]["fixed"][0]["location"]')" = "a.md:3" ] && [ "$(js 'd["record"]["effect"]["kind"]')" = push ]
+check "p760l-fixed-with-push-intent: in_loop.fixed rides in the push-intent patch, so a kill after the fixer returns keeps it (rc=$RCP)" "$?"
+ROW760="$(grep -E '^\| Step 6, before the fixer spawn \| `in_loop\.tried`' "$RV/references/progress-record-mechanics.md")"
+[ -n "$ROW760" ]; check "p760f the patch table writes in_loop.tried before the fixer spawn" "$?"
+printf '%s' "$ROW760" | grep -qF 'the push intent carries `in_loop.fixed`'
+check "p760j the fixer's fixes ride in the push-intent patch, so a kill after the fixer returns keeps them (AC1)" "$?"
+anchor_check_flat "$RV" rvm-progress-resume 'Every resume restores .in_loop. first' "p760k every resume restores the in-loop state"
+anchor_check_flat "$RV" rvm-progress-resume '.attempted. is the length of .tried.' "p760g a resume restores the attempts spent (AC2)"
+anchor_check_flat "$RV" rvm-progress-resume 'a finding with a .tried. entry.s .kind. and .location. gets .tried: true.' "p760h a resume never attempts a tried finding again (AC3)"
+anchor_check_flat "$RV" rvm-progress-resume 'a .fixed. entry is a .fixed. row unless reported again' "p760i a resume reports the restored fixed rows (AC1)"
 
 # ─── S5: clear, usage and degrade exits; text stays data ─────────────────────
 gp "$C" --clear --skill issue-resolver --number 23
