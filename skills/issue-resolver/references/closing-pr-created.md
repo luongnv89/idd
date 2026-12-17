@@ -16,8 +16,8 @@ lines and are not repeated here.
   profile's single QA cycle, and a resumed run's restored plan and findings.
 - **Next action:** `/issue-pr-review {pr_number}` (review, then merge).
 - **Discovered issues:** when Step 5 listed any finding, print the *Report* of
-  `references/discovered-issues.md` right after the block: `✓ filed #{n}`,
-  `○ already filed #{n}` and `○ not filed` (with its reason) lines.
+  `references/discovered-issues.md` right after the block: `✓ fixed in this run`,
+  `✓ filed #{n}`, `○ already filed #{n}` and `○ not filed` (with its reason) lines.
 
 ## DONE
 

@@ -12,8 +12,8 @@
         ],
         "measured": 32179
       },
-      "budget": 478715,
-      "measured": 478688,
+      "budget": 478740,
+      "measured": 478740,
       "skill_md": {
         "budget": 19880,
         "measured": 19035
@@ -69,19 +69,19 @@
     },
     "issue-pr-review": {
       "always_read": {
-        "budget": 83835,
+        "budget": 84234,
         "files": [
           "references/progress-record-mechanics.md",
           "references/report-templates.md",
           "references/review-loop-mechanics.md"
         ],
-        "measured": 83454
+        "measured": 84219
       },
-      "budget": 360298,
-      "measured": 360020,
+      "budget": 365229,
+      "measured": 364241,
       "skill_md": {
         "budget": 18360,
-        "measured": 18222
+        "measured": 18338
       }
     },
     "issue-resolver": {
@@ -94,8 +94,8 @@
         ],
         "measured": 11464
       },
-      "budget": 495326,
-      "measured": 494493,
+      "budget": 498339,
+      "measured": 498339,
       "skill_md": {
         "budget": 17227,
         "measured": 16203

@@ -30,6 +30,10 @@
 #   W   prose pins: SPEC §2.2, the split check before 0e, a failed save or
 #       bind writes nothing to the parent, both report blocks, /auto-pilot
 #       files nothing itself, and CI runs this test;
+#   F   fix or file: gi-spinoff.py inloop fixes a little-effort finding in the
+#       run and files the rest, by a stated boundary with one reason per
+#       filed finding, the same answer on every run, and both skills, the
+#       fixer and the reports wired to it;
 #   T   a title is data: the create command of both procedures, run as
 #       written against a stub gh, hands over a title made of shell syntax
 #       unchanged and runs none of it, and creates nothing without a title.
@@ -961,7 +965,7 @@ has "$AP/references/prompts/reviewer.md" '- discovered_issues: the issue numbers
 has "$RS/references/steps/step-4-qa.md" 'Without confirmed tracking keep it open: no clean marker or receipt.' \
   "W43 an unconfirmed follow-up stays open with no clean marker or receipt"
 has "$RS/references/report-templates.md" ' | left to a follow-up | open; omit otherwise}' "W44 the Flaky tests line is true before the follow-up is filed, and names no issue"
-has "$RS/references/steps/step-4-qa.md" 'Checkpoint them and flaky dispositions for Step 5.' \
+has "$RS/references/steps/step-4-qa.md" 'Checkpoint every finding left to file, and flaky dispositions, for Step 5.' \
   "W29 Step 4 checkpoints findings and flaky dispositions for Step 5"
 has "$ROOT/src/shared/agents/implementer.md" '- **Out of scope** — one line per problem you noticed in code the plan does not touch' \
   "W25 the implementer reports out-of-scope items"
@@ -1057,6 +1061,134 @@ for pair in "$SHARED:answer-discovered.json:--label" "$RS/references/split.md:an
   run_create "$doc" "$INJ/blank.json" 0
   [ ! -s "$INJ/gh.log" ] && pass "T11 $name: a blank title creates nothing" || fail "T11 $name: gh ran with a blank title"
 done
+
+# ── F: fix or file (#758) ─────────────────────────────────────────────────
+# A finding that takes little effort is fixed in the run instead of filed; the
+# boundary is a script verdict, so one finding in one run state always gets
+# the same answer.
+python3 - "$SPIN" > "$TMP/inloop.txt" <<'PY' || true
+import json, subprocess, sys
+
+spin = sys.argv[1]
+
+
+def check(label, ok, why=""):
+    print(f"ok {label}" if ok else f"FAIL {label} — {why}")
+
+
+def inloop(request):
+    proc = subprocess.run([sys.executable, spin, "inloop"], input=json.dumps(request), capture_output=True, text=True)
+    return proc.returncode, (json.loads(proc.stdout) if proc.returncode == 0 else None), proc.stderr
+
+
+CHANGED = ["src/app.py", "./src/util.py"]
+
+
+def one(finding, **extra):
+    request = {"changed": CHANGED, "cycle_left": True, "attempted": 0, "findings": [finding]}
+    request.update(extra)
+    code, out, err = inloop(request)
+    return out["verdicts"][0] if code == 0 else {"exit": code, "err": err}
+
+
+v = one({"kind": "pre-existing", "category": "correctness", "location": "src/app.py:12"})
+check("F1 a pre-existing finding in a changed file is fixed in the run", v == {"index": 0, "verdict": "fix"}, v)
+v = one({"kind": "note", "category": "code_quality", "location": "src//util.py:3", "locations": ["./src/util.py:9"]})
+check("F2 places spelled ./ or with // in one changed file are one file", v.get("verdict") == "fix", v)
+for label, finding, reason in [
+    ("F3 a flaky test is always filed", {"kind": "flaky-test", "location": "src/app.py:1"}, "kind"),
+    ("F4 a review remainder is always filed", {"kind": "review-remainder", "location": "src/app.py:1"}, "kind"),
+    ("F5 a security finding is filed", {"kind": "note", "category": "Security", "location": "src/app.py:1"}, "category"),
+    ("F6 a constraints finding is filed", {"kind": "note", "category": "constraints", "location": "src/app.py:1"}, "category"),
+    ("F7 a finding with no place is filed", {"kind": "note"}, "no-location"),
+    ("F8 a finding across two files is filed", {"kind": "note", "location": "src/app.py:1", "locations": ["src/util.py:2"]}, "several-files"),
+    ("F9 a finding outside the change is filed", {"kind": "out-of-scope", "location": "src/other.py:4"}, "outside-diff"),
+    ("F10 a finding already tried in this run is filed", {"kind": "note", "location": "src/app.py:1", "tried": True}, "tried"),
+]:
+    v = one(finding)
+    check(label, v == {"index": 0, "verdict": "file", "reason": reason}, v)
+v = one({"kind": "note", "location": "src/app.py:1", "locations": [{"file": "src/app.py", "line": 4}, {"file": "src/util.py", "line": 2}]})
+check("F38 reviewer-shaped locations objects count their files", v.get("reason") == "several-files", v)
+v = one({"kind": "note", "location": "src/app.py:1", "locations": [{"file": "./src/app.py", "line": 9}]})
+check("F39 a reviewer-shaped location in the same changed file is fixed", v.get("verdict") == "fix", v)
+v = one({"kind": "note", "location": "src/app.py:1"}, cycle_left=False)
+check("F11 with no review cycle left to check the fix, it is filed", v.get("reason") == "no-cycle", v)
+v = one({"kind": "note", "location": "src/app.py:1"}, attempted=3)
+check("F12 a run that spent its budget files the rest", v.get("reason") == "budget", v)
+
+many = [{"kind": "note", "location": f"src/app.py:{n}"} for n in range(1, 6)]
+code, out, _ = inloop({"changed": CHANGED, "cycle_left": True, "attempted": 1, "findings": many})
+check("F13 the budget is three attempts per run, in the reviewer's order",
+      code == 0 and out["budget"] == 3 and out["fix"] == [0, 1]
+      and [v.get("reason") for v in out["verdicts"][2:]] == ["budget"] * 3, out)
+
+mixed = {"changed": CHANGED, "cycle_left": True, "findings": [
+    {"kind": "pre-existing", "category": "edge_cases", "location": "src/app.py:40"},
+    {"kind": "note", "category": "code_quality", "location": "src/util.py:7"},
+    {"kind": "note", "category": "test_coverage", "location": "src/legacy.py:90"},
+    {"kind": "out-of-scope", "location": "docs/guide.md:3"},
+    {"kind": "pre-existing", "category": "security", "location": "src/app.py:5"},
+]}
+answers = {json.dumps(inloop(mixed)[1], sort_keys=True) for _ in range(3)}
+check("F14 the same request gets the same verdicts on every run", len(answers) == 1, answers)
+out = json.loads(answers.pop())
+filed = [v for v in out["verdicts"] if v["verdict"] == "file"]
+check("F15 fewer findings are left to file than before, where every one was filed",
+      len(filed) < len(mixed["findings"]) and out["fix"] == [0, 1], out)
+
+for label, request in [
+    ("F16 a request without changed is exit 3", {"cycle_left": True, "findings": []}),
+    ("F17 a request without cycle_left is exit 3", {"changed": [], "findings": []}),
+    ("F18 an unknown kind is exit 3", {"changed": [], "cycle_left": True, "findings": [{"kind": "idea"}]}),
+    ("F19 a negative attempted count is exit 3", {"changed": [], "cycle_left": True, "attempted": -1, "findings": []}),
+]:
+    code, _, _ = inloop(request)
+    check(label, code == 3, code)
+PY
+while IFS= read -r line; do
+  case "$line" in
+    ok\ *) pass "${line#ok }" ;;
+    *) fail "${line#FAIL }" ;;
+  esac
+done < "$TMP/inloop.txt"
+[ "$(grep -c '^ok F' "$TMP/inloop.txt" || true)" = 21 ] && pass "F20 every fix-or-file check ran" \
+  || fail "F20 only $(grep -c '^ok F' "$TMP/inloop.txt" || true) of 21 fix-or-file checks passed"
+
+has "$SHARED" '## Fix or file' "F21 the shared reference states the fix-or-file rule"
+has "$SHARED" 'python3 references/scripts/gi-spinoff.py inloop' "F22 the rule runs the script verdict"
+has "$SHARED" 'apply the seven rules by hand, in order' "F23 the rule keeps a prose fallback"
+has "$SHARED" '`✓ fixed in this run — {title} ({location})`' "F24 a fixed finding is named in the report"
+hasflat "$RS/references/steps/step-4-qa.md" 'Run *Fix or file* in `references/discovered-issues.md` on this cycle'"'"'s `pre_existing` and `action: "note"` findings' \
+  "F25 the resolver runs fix-or-file in each QA cycle"
+hasflat "$(skill_flat "$RS")" 'A finding Step 4 closed under *Fix or file* (`in_loop_fixed`) is never filed' \
+  "F26 the resolver never files a finding it fixed in the loop"
+has "$RS/references/report-templates.md" '- **Fixed in loop:**' "F27 the resolver's PR Decision Record names each in-loop fix"
+hasflat "$(skill_flat "$PR")" 'plus the findings *Fix or file* in `references/discovered-issues.md` decides to fix in this run' \
+  "F28 the review fixes the findings fix-or-file selects"
+hasflat "$(skill_flat "$PR")" 'A finding Step 6 fixed under *Fix or file* is never filed' "F29 the review never files a finding it fixed"
+has "$PR/references/report-templates.md" '    ✓ fixed in this run — {title} ({location})' "F30 the review summary lists in-loop fixes"
+has "$ROOT/src/shared/agents/fixer.md" 'per finding marked `in_loop: true`' "F31 the fixer takes in-loop findings"
+has "$ROOT/src/shared/agents/fixer.md" 'change only the one file it names' "F32 the fixer keeps an in-loop fix to its one file"
+has "$RS/references/steps/step-4-qa.md" 'AND no flaky test is open AND no in-loop fix is due → exit loop, QA passed.' "F33 the resolver's clean exit waits for a due in-loop fix"
+has "$RS/references/steps/step-4-qa.md" '- **Exit on clean:** stop as soon as review passes AND tests pass AND no static check failed AND no flaky test is open AND no in-loop fix is due' \
+  "F34 Loop controls' Exit on clean waits for a due in-loop fix"
+hasflat "$PR/references/steps/step-6-fix.md" 'Step 5 CI failures, and each finding with a *Fix or file* `fix` verdict.' "F35 the review's fix sources include fix-or-file findings"
+has "$PR/references/review-loop-mechanics.md" 'A note reaches the fixer only through a *Fix or file* `fix` verdict (Step 6)' "F36 the strict-pass row names the one way a note reaches the fixer"
+hasnt "$PR/references/review-loop-mechanics.md" 'Notes never become fixer inputs' "F37 no restatement says a note never reaches the fixer"
+# A finding the fixer tried and did not close is filed even when the final
+# review cycle no longer reports it, so no attempted finding leaves the run
+# without a Report row (issue #761).
+hasflat "$SHARED" 'A `tried` finding is filed even when the final review cycle does not report it again' \
+  "F38 a tried finding is filed when the final cycle no longer reports it"
+hasflat "$SHARED" 'Every attempted finding so ends the run as a row in *Report*' "F39 every attempted finding ends the run as a Report row"
+hasflat "$RS/references/steps/step-4-qa.md" 'Carry each `tried` finding to Deliver as `in_loop_tried`' "F40 the resolver carries each tried finding to Deliver"
+hasflat "$(skill_flat "$RS")" 'and Step 4'"'"'s `in_loop_tried` findings' "F41 the resolver files the tried findings Step 4 carried"
+hasflat "$PR/references/steps/step-6-fix.md" 'Carry each `tried` finding to Step 7 as `in_loop_tried`' "F42 the review carries each tried finding to Step 7"
+hasflat "$(skill_flat "$PR")" 'and Step 6'"'"'s `in_loop_tried` findings' "F43 the review files the tried findings Step 6 carried"
+hasflat "$PR/references/review-loop-mechanics.md" 'plus Step 6'"'"'s `in_loop_tried`, subject to' \
+  "F44 the review's pre-existing rule names the tried findings Step 7 lists"
+hasnt "$PR/references/review-loop-mechanics.md" 'Step 7 lists the final review cycle'"'"'s `pre_existing` only' \
+  "F45 no rule says Step 7 lists the final cycle's pre-existing findings only"
 
 echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
 echo "  Passed: $PASS"

@@ -33,7 +33,8 @@ critical-issue ask: it never changes the verdict, the merge decision or the
 critical-label path. The reviewer files its own findings
 (`discovered_issues`); this skill creates no issue for a review.
 Read `reviewed_head` and `discoveries`. Before either result, print every
-disposition with title and number or reason, including waivers and failures.
+disposition with title and number, location (a `fixed` row) or reason, including
+waivers and failures.
 
 **`PASS` is not proof.** Derive `verification` from `criteria`, `partial_dimensions` and
 `disabled_dimensions` by `docs/run-log-schema.md` (*`verification`*); a missing
