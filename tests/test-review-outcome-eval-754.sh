@@ -15,17 +15,23 @@
 #   B5  determinism: the same files give the same bytes
 #   B6  follow-up forms: each form a real idd or asm follow-up used (title or
 #       body, `bug` / `regression` / `auto-pilot-followup`) makes its PR an
-#       entry; a negation in another sentence does not reach it; negations
-#       (`neither` too) in the same sentence, quotes, fenced and inline code,
-#       HTML comments, a parenthetical `since`, a bare `Follows`, a cross-repo
-#       ref, a `since` without a bug label and an issue filed before the merge
-#       do not; found_in_review is true only when every follow-up says the
-#       PR's own review found the defect (label, numbered or bare form)
-#   B7  reverts and reopens: the undo chain is walked to its end (a revert of
+#       entry; a generic negation in another sentence does not reach it, an
+#       explicit cause negation ("not a defect in #N") anywhere does;
+#       negations (`neither` too) in the same sentence, quotes, fenced and
+#       inline code, HTML comments, a parenthetical or `Fixed since`, a bare
+#       `Follows`, `Issue #N added to`, a cross-repo ref, a `since` without a
+#       bug label and an issue filed before the merge do not;
+#       found_in_review is true only when every follow-up says the PR's own
+#       review found the defect (label, numbered or bare form), never when
+#       that sentence says the review missed it
+#   B7  reverts and reapplies: the undo chain is walked to its end (a revert of
 #       the reapply is an entry again); a revert undone by a revert or a
-#       `Reapply` is not a signal and is named on stderr; a same-subject
-#       re-land stays an entry with `reapplied_by` evidence, a generic subject
-#       (27 commits) never counts; a revert PR is never reverted;
+#       `Reapply` is not a signal and is named on stderr; a Reapply with a
+#       footer matches only what the footer names, one without only by a
+#       unique subject; a reapplied PR reverted again is named as counted; a
+#       same-subject re-land stays an entry with `reapplied_by` evidence, a
+#       generic subject (27 commits) never counts; a revert PR is never
+#       reverted;
 #       `Reverts OWNER/NAME#N` counts for this repo only; a subject ending
 #       with an issue number is not a PR; a negated closing keyword charges
 #       nothing; the reopen comment comes from its window
@@ -42,8 +48,10 @@
 #   S2  catch rate null at 0/0
 #   S3  reviewer commit: required, 40 hex, echoed
 #   S4  score bad input: exit 3, never a dropped entry
-#   R   no writes: the script runs neither gh nor git, the doc's gh calls are
-#       reads only (a GraphQL query, never a mutation)
+#   R   no writes: the script runs neither gh nor git; every gh call in the
+#       doc (any fence, inline code, plain text) is a read: list/view, an api
+#       GET, or a GraphQL query shown in the doc and never a mutation; the
+#       check itself refuses each writing form
 #   D   docs: the procedure's key sentences (no writes, the unshallow step,
 #       the blind case repository, the blind judge, the hand-written defect,
 #       found_in_review and the two rates, the undo chain, step 3's edit
@@ -251,8 +259,16 @@ entries = {e["pr"]: e for e in json.load(open(sys.argv[1]))}
 # #217 …)" (asm #963), 218 "since 1777b0a (#218, …)" (asm #965), 219 "spotted during
 # review" (asm #327), 240 "Found by the independent review of PR #240 … introduced by
 # #240" (asm #972), 241 one follow-up from its review and one from production, 242 "It
-# was not spotted during review"
-assert sorted(entries) == [*range(201, 220), 240, 241, 242], sorted(entries)
+# was not spotted during review", 263 "wasn't the cause" in another sentence, 270-276
+# a bug report whose review sentence says the review missed it (did not catch, should
+# have been caught, review (#299) of an unrelated change, QA passed, about something
+# else, reviewing again, review (#299)), 277 "found during review (#277)", 282 "found in
+# the review of #282" (idd #731), 283 "the independent re-review of #283" (asm #891),
+# 284 "found during the QA tail of #284 but were never committed" (idd #296), 280 "The
+# regex #280 added", 266 "Regression from #266" beside "Not a defect in #299" (an
+# explicit negation of another PR)
+assert sorted(entries) == [*range(201, 220), 240, 241, 242, 263, 266, *range(270, 278), 280,
+                           282, 283, 284], sorted(entries)
 for n, e in entries.items():
     assert e["signal"] == ["followed_up"], e
     refs = {241: ["#341", "#342"], 242: ["#343"]}.get(n, [f"#{n + 100}"])
@@ -261,10 +277,11 @@ for n, e in entries.items():
     assert e["defect_source"] == "follow_up_issue" and e["defect"], e
 assert entries[205]["defect"].startswith("fix(auto-pilot): full-length digest (follow-up to #205)")
 # found in the PR's own review: the label (210, 214, 216), a numbered review of that PR
-# (240), a bare "spotted during review" (219). 204's issue names the review of another
-# PR (#299); 241 also has a production follow-up; 242's review form is negated.
+# (240, 277, 282, 283, 284), a bare "spotted during review" (219). 204's issue names the
+# review of another PR (#299); 241 also has a production follow-up; 242's review form is
+# negated; 270-276 say the review missed it or name another PR's review.
 review = {n for n, e in entries.items() if e["found_in_review"]}
-assert review == {210, 214, 216, 219, 240}, sorted(review)
+assert review == {210, 214, 216, 219, 240, 277, 282, 283, 284}, sorted(review)
 PY
 then
   pass "B6: every follow-up form from real idd and asm issues (title, body, bug/regression/auto-pilot-followup) makes its PR an entry, and found_in_review marks the review-reported ones"
@@ -272,22 +289,27 @@ else
   fail "B6: a follow-up form was missed, found_in_review is wrong, or the run warned: $(head -c 300 "$TMP/fu.err")"
 fi
 # 220-222 negated (not directly / never / a line break), 223 quoted, 224 fenced code,
-# 225 negated in its own sentence ("not a defect in #225"), 226 `since` on an
+# 225 "not a defect in #225" in the next sentence, 226 `since` on an
 # auto-pilot-followup only, 227 parenthetical `since`, 228 filed before the merge, 229-230
 # bare "Follows", 231 other/repo#231, 232 "Isn't a regression from", 233 cites #255, which
-# PR 233 says it "does not fix", 234 "not really a follow-up from PR #234", 235 is cited
-# in a sentence that says "not a defect in #257", the issue 235 closed, 236 is the PR whose body
+# PR 233 says it "does not fix", 234 "not really a follow-up from PR #234", 235 is the PR
+# a later sentence calls "not a defect in #235" after "Follow-up to #257", the issue 235
+# closed, 236 is the PR whose body
 # closes the follow-up itself, 237 "Neither problem is introduced by PR #237" (asm #973),
 # 238 `Caused by #238` in inline code, 239 "Regression from #239" in an HTML comment,
-# 299 "follow-up from the review of"
+# 299 "follow-up from the review of"; an explicit cause negation anywhere in the issue:
+# 260 "Not a regression from #260" after "Follow-up to #260.", 261 "not a defect in #261"
+# in the next paragraph, 262 in the next list item, 264 "#264 is not the cause", 265 "not
+# caused by #265" in the next sentence; 278 "Issue #278 added to the project board", 279
+# "Fixed since 1234567 (#279) landed"
 if python3 - "$TMP/fu.json" <<'PY'
 import json, sys
 prs = {e["pr"] for e in json.load(open(sys.argv[1]))}
-bad = {*range(220, 240), 299}
+bad = {*range(220, 240), 299, 260, 261, 262, 264, 265, 278, 279}
 assert not prs & bad, sorted(prs & bad)
 PY
 then
-  pass "B6: negated (in the same sentence), quoted, fenced, inline-code, commented, parenthetical, cross-repo, bare-Follows, wrong-label and earlier issues are not entries"
+  pass "B6: negated (in the same sentence, or an explicit cause negation anywhere), quoted, fenced, inline-code, commented, parenthetical, cross-repo, bare-Follows, wrong-label, earlier, board-added and fixed-since issues are not entries"
 else
   fail "B6: a negative follow-up case became an entry"
 fi
@@ -313,8 +335,13 @@ entries = {e["pr"]: e for e in json.load(open(sys.argv[1]))}
 # 111/112/132/151-153 are revert PRs. 113 is reverted in other/repo. 116 "does not close
 # #215". 117 closes #216 by a body keyword only: a reopen is charged through
 # closingIssuesReferences, never a keyword. #300's closing commit ends `(#300)`, an
-# issue: the reopen goes to 301.
-assert sorted(entries) == [125, 130, 131, 140, 141, 150, 155, 157, 160, 301], sorted(entries)
+# issue: the reopen goes to 301. A `Reapply "…"` with a footer matches by the footer
+# only: 170 "Update README.md" stays reverted when the Reapply's footer names 171's
+# revert, 172 when it names an unrelated commit; a footer-less Reapply matches by subject
+# only when the subject is unique, so 173 "chore: bump deps" (also 174's subject) stays.
+# 175 is reverted, reapplied and its original commit reverted again: an entry.
+assert sorted(entries) == [125, 130, 131, 140, 141, 150, 155, 157, 160, 170, 172, 173, 175,
+                           301], sorted(entries)
 url = "https://github.com/O/R/commit/"
 def ev(*items): return [{"kind": k, "ref": s * 20, "url": url + s * 20} for k, s in items]
 e = entries[130]
@@ -342,6 +369,14 @@ assert e["defect"] == "o still loses writes under load." and e["defect_files"] =
 e = entries[160]
 assert [(v["kind"], v["ref"][:4]) for v in e["evidence"]] == [("revert_commit", "160b")], e
 assert e["defect"] == "The refresh dropped every bundled skill.", e
+e = entries[170]
+assert e["evidence"][0]["ref"][:4] == "17a0" and e["defect"].startswith("The README change"), e
+assert all(v["ref"][:4] != "17c0" for v in e["evidence"]), e   # never 171's Reapply
+assert [v["ref"][:4] for v in entries[172]["evidence"]] == ["17d0"], entries[172]
+assert [v["ref"][:4] for v in entries[173]["evidence"]] == ["18a0"], entries[173]
+e = entries[175]
+assert [(v["kind"], v["ref"][:4]) for v in e["evidence"]] == [("revert_commit", "18e0")], e
+assert e["defect"] == "m still drops the queue on restart.", e
 assert entries[301]["signal"] == ["reopened"], entries[301]
 assert entries[140]["defect"] == "Still broken: the cache key ignores case.", entries[140]
 assert entries[141]["defect"] is None and entries[141]["defect_source"] == "missing", entries[141]
@@ -352,11 +387,15 @@ then
 else
   fail "B7: the revert, reapply or reopen rules are wrong"
 fi
-if [ "$(grep -c 'reapplied' "$TMP/adv.err")" -eq 2 ] \
-   && grep -q "PR #110 was reverted" "$TMP/adv.err" && grep -q "PR #120 was reverted" "$TMP/adv.err"; then
-  pass "B7: each PR whose revert was undone for good is named on stderr, and only those"
+if [ "$(grep -c 'not counted as reverted' "$TMP/adv.err")" -eq 3 ] \
+   && grep -q "PR #110 was reverted.*not counted" "$TMP/adv.err" \
+   && grep -q "PR #120 was reverted.*not counted" "$TMP/adv.err" \
+   && grep -q "PR #171 was reverted.*not counted" "$TMP/adv.err" \
+   && grep -q "PR #175 was reverted (18c0.*), reapplied (18d0.*) and reverted by 18e0.*; counted as reverted$" "$TMP/adv.err" \
+   && [ "$(wc -l < "$TMP/adv.err")" -eq 4 ]; then
+  pass "B7: each PR whose revert was undone for good is named on stderr, and a reapplied PR reverted again is named as counted"
 else
-  fail "B7: reapplied PRs were not named, or a kept one was: $(cat "$TMP/adv.err")"
+  fail "B7: reapplied PRs were not named, or stderr contradicts the set: $(cat "$TMP/adv.err")"
 fi
 
 # ── B8: shallow history ──
@@ -562,29 +601,126 @@ if ! grep -nE '^\s*(import|from)\s+(subprocess|socket|urllib|http)\b|os\.system|
 else
   fail "R: the script can run commands or reach the network, or is not executable"
 fi
-if python3 - "$DOC" <<'PY'
+# The doc's gh calls are reads. Every gh command anywhere in the doc counts: any fenced
+# block (bash, sh, text, graphql, …), inline code and plain-text lines. A non-api command
+# must be `list` or `view` (or `gh search` / `gh status`); `gh api` must stay a GET (no
+# -X/--method other than GET, glued `-XDELETE` too, no --input, no -f/-F on REST); a
+# GraphQL call needs its query shown and free of `mutation`: an inline literal, or an
+# @file the doc writes from a heredoc. No fenced block of any language holds a mutation.
+cat > "$TMP/rcheck.py" <<'PY'
 import re, sys
-text = open(sys.argv[1]).read()
-blocks = re.findall(r"```bash\n(.*?)```", text, re.S)
-gh = [l.strip() for b in blocks for l in b.replace("\\\n", " ").splitlines()
-      if re.search(r"\bgh\s+(issue|pr|api|repo)\b", l)]
-assert gh, "no gh command found"
-for line in gh:
-    for m in re.finditer(r"\bgh\s+(\w+)\s+(\S+)", line):
-        group, verb = m.groups()
-        if group == "api" and verb == "graphql":
-            # a GraphQL query is a POST with -f/-F fields; only a mutation writes
-            assert not re.search(r"(-X|--method|--input)\b", line) and "query=" in line, line
-        elif group == "api":
-            assert not re.search(r"(-X|--method|-f|-F|--field|--raw-field|--input)\b", line), line
-        else:
-            assert verb in ("list", "view"), line
-assert not any(re.search(r"\bmutation\b", b) for b in blocks), "a GraphQL mutation"
+text = open(sys.argv[1]).read().replace("\\\n", " ")
+GROUPS = ("issue|pr|api|repo|release|label|workflow|run|gist|secret|variable|cache|project|"
+          "ruleset|search|auth|codespace|extension|alias|config|org|ssh-key|gpg-key|"
+          "attestation|status|browse")
+READ_GROUPS = {"search", "status"}
+
+
+def extent(start):
+    """The command from `start`: up to a newline, backtick, `)`, `|`, `;` or `&`
+    outside quotes (a quoted query may span lines)."""
+    quote, i = None, start
+    while i < len(text) and i - start < 2000:
+        ch = text[i]
+        if quote:
+            if ch == quote:
+                quote = None
+        elif ch in "'\"":
+            quote = ch
+        elif ch in "\n`)|;&":
+            break
+        i += 1
+    return text[start:i]
+
+
+def literal(value):
+    """The text of a field value: a quoted literal, or the bare token."""
+    if value[:1] in "'\"":
+        end = value.find(value[0], 1)
+        return value[1:end if end > 0 else None]
+    return value.split()[0] if value.split() else ""
+
+
+def shown_file(name):
+    """The body of a heredoc the doc writes to `name`, or None."""
+    base = re.escape(name.rsplit("/", 1)[-1])
+    m = re.search(rf"[^\n]*{base}['\"]?\s*<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n(.*?)^\s*\1\s*$",
+                  text, re.S | re.M)
+    return m.group(2) if m else None
+
+
+fences = [m.group(2) for m in re.finditer(r"^[ \t]*(`{3,}|~{3,})[^\n]*\n(.*?)^[ \t]*\1[ \t]*$",
+                                          text, re.S | re.M)]
+assert not any(re.search(r"\bmutation\b", f) for f in fences), "a GraphQL mutation in a fence"
+cmds = [(m.group(1), extent(m.start())) for m in
+        re.finditer(rf"(?<![\w/.-])gh\s+({GROUPS})(?![\w-])", text)]
+assert any(g == "api" for g, _ in cmds) and any(g != "api" for g, _ in cmds), "no gh command found"
+for group, cmd in cmds:
+    rest = cmd.split(None, 2)[2] if len(cmd.split(None, 2)) > 2 else ""
+    if group != "api":
+        verb = rest.split()[0] if rest.split() else ""
+        assert group in READ_GROUPS or verb in ("list", "view"), cmd
+        continue
+    for m in re.finditer(r"(?:^|\s)(?:-X|--method)(?:=|\s*)['\"]?([A-Za-z]*)", cmd):
+        assert m.group(1).upper() == "GET", cmd
+    assert not re.search(r"(?:^|\s)--input\b", cmd), cmd
+    endpoint = next((t for t in rest.split() if not t.startswith("-")), "")
+    if endpoint.strip("'\"") != "graphql":
+        assert not re.search(r"(?:^|\s)(?:-[fF]|--(?:raw-)?field)", cmd), cmd
+        continue
+    q = re.search(r"(?:^|\s)(?:-[fF]|--(?:raw-)?field)(?:=|\s*)query=(.*)", cmd, re.S)
+    assert q, f"a GraphQL call without a shown query: {cmd}"
+    value = q.group(1)
+    if value.startswith("@"):
+        body = shown_file(value[1:].split()[0].strip("'\""))
+    else:
+        body = literal(value)
+    assert body is not None, f"the GraphQL query is not shown: {cmd}"
+    assert body.lstrip().startswith(("query", "{")) and not re.search(r"\bmutation\b", body), cmd
 PY
-then
-  pass "R: every gh call in the doc is a list, view, api GET or GraphQL query (never a mutation)"
+if python3 "$TMP/rcheck.py" "$DOC"; then
+  pass "R: every gh call in the doc (any fence, inline code, plain text) is a list, view, api GET or a shown GraphQL query (never a mutation)"
 else
   fail "R: the doc shows a gh call that can write"
+fi
+# The check itself: each writing form, wherever the doc shows it, is refused; a GET and
+# a shown query file pass.
+r_variant() {  # r_variant <expect pass|fail> <label> <text appended to the doc>
+  { cat "$DOC"; printf '\n%s\n' "$3"; } > "$TMP/rvar.md"
+  local got=fail
+  python3 "$TMP/rcheck.py" "$TMP/rvar.md" 2>/dev/null && got=pass
+  [ "$got" = "$1" ] || R_BAD="$R_BAD $2"
+}
+R_BAD=""
+fence() { printf '```%s\n%s\n```' "$1" "$2"; }
+r_variant fail gql-file "$(fence bash 'gh api graphql -F query=@close.graphql -f id=x')"
+r_variant fail gql-var "$(fence bash 'gh api graphql -f query="$q" -f id=x')"
+r_variant fail gql-inline-mutation "$(fence bash "gh api graphql -f query='mutation { closeIssue(input:{issueId:\"x\"}) { clientMutationId } }'")"
+r_variant fail graphql-fence "$(fence bash 'gh api graphql -f query='"'"'{ viewer { login } }'"'"'')
+$(fence graphql 'mutation { closeIssue(input:{issueId:"x"}) { clientMutationId } }')"
+r_variant fail gql-file-mutation "$(fence bash "cat > q.graphql <<'EOF'
+mutation { closeIssue(input:{issueId:\"x\"}) { clientMutationId } }
+EOF
+gh api graphql -F query=@q.graphql")"
+r_variant fail gql-X-POST "$(fence bash "gh api graphql -X POST -f query='{ viewer { login } }'")"
+r_variant fail rest-XDELETE "$(fence bash 'gh api -XDELETE repos/o/r/issues/comments/1')"
+r_variant fail rest-method-eq "$(fence sh 'gh api --method=PATCH repos/o/r/issues/1')"
+r_variant fail rest-glued-field "$(fence bash 'gh api repos/o/r/issues/1/labels -finput=x')"
+r_variant fail release-delete "$(fence bash 'gh release delete v1 --yes')"
+r_variant fail label-create "$(fence text 'gh label create x')"
+r_variant fail workflow-run "$(fence bash 'gh workflow run ci.yml')"
+r_variant fail plain-line 'gh issue close 5'
+r_variant fail inline-code 'Then run `gh pr merge 5 --squash` to finish.'
+r_variant fail tilde-fence "$(printf '~~~\ngh issue comment 5 -b x\n~~~')"
+r_variant pass rest-get "$(fence bash 'gh api -X GET repos/o/r/issues/1 --jq .title')"
+r_variant pass gql-file-shown "$(fence bash "cat > q.graphql <<'EOF'
+query { viewer { login } }
+EOF
+gh api graphql -F query=@q.graphql")"
+if [ -z "$R_BAD" ]; then
+  pass "R: the check refuses an unshown or mutating GraphQL query (file, variable, any fence), -X other than GET (-XDELETE, --method=PATCH), REST fields, and release/label/workflow writes in any fence, inline code or plain text; a GET and a shown query file pass"
+else
+  fail "R: the read-only check misjudged:$R_BAD"
 fi
 
 # ── D: docs ──
@@ -650,8 +786,13 @@ if doc_has '**`found_in_review`: reported, not surfaced later.**' \
    && doc_has 'the revert was a process slip and the change was re-landed unchanged' \
    && doc_has 'walks the undo chain to its end' \
    && doc_has 'only when the subject occurs exactly once outside the PR' \
-   && doc_has 'A negation in another sentence never reaches it'; then
-  pass "D: the doc explains found_in_review and which rate answers which question, the undo chain, the re-land rule and the sentence-scoped negation"
+   && doc_has 'An explicit cause negation refuses `#N` anywhere in the issue' \
+   && doc_has 'a negation in another sentence never reaches it' \
+   && doc_has 'spot-check every entry tagged `found_in_review` before you publish a rate' \
+   && doc_has 'A review phrase never counts when its sentence says the review did not report the defect' \
+   && doc_has 'matches only the revert its footer names' \
+   && doc_has 'stderr says it is counted'; then
+  pass "D: the doc explains found_in_review, its miss rule and spot-check, which rate answers which question, the undo chain, the re-land and Reapply rules and the negation scope"
 else
   fail "D: found_in_review, the two rates, the undo chain, the re-land rule or the negation scope is missing from the doc"
 fi

@@ -1,5 +1,117 @@
 [
  {
+  "sha": "18e018e018e018e018e018e018e018e018e018e0",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "Revert \"feat: m\"\n\nm still drops the queue on restart.\n\nThis reverts commit 175f175f175f175f175f175f175f175f175f175f.\n"
+ },
+ {
+  "sha": "18d018d018d018d018d018d018d018d018d018d0",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "Reapply \"feat: m\"\n\nThis reverts commit 18c018c018c018c018c018c018c018c018c018c0.\n"
+ },
+ {
+  "sha": "18c018c018c018c018c018c018c018c018c018c0",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "Revert \"feat: m\"\n\nThis reverts commit 175f175f175f175f175f175f175f175f175f175f.\n"
+ },
+ {
+  "sha": "175f175f175f175f175f175f175f175f175f175f",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "feat: m (#175)\n"
+ },
+ {
+  "sha": "18b018b018b018b018b018b018b018b018b018b0",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "Reapply \"chore: bump deps\"\n"
+ },
+ {
+  "sha": "18a018a018a018a018a018a018a018a018a018a0",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "Revert \"chore: bump deps\"\n\nThe bump broke the lockfile.\n\nThis reverts commit 173f173f173f173f173f173f173f173f173f173f.\n"
+ },
+ {
+  "sha": "173f173f173f173f173f173f173f173f173f173f",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore: bump deps (#173)\n"
+ },
+ {
+  "sha": "174f174f174f174f174f174f174f174f174f174f",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "chore: bump deps (#174)\n"
+ },
+ {
+  "sha": "17e017e017e017e017e017e017e017e017e017e0",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "Reapply \"feat: n\"\n\nThis reverts commit 9d999d999d999d999d999d999d999d999d999d99.\n"
+ },
+ {
+  "sha": "17d017d017d017d017d017d017d017d017d017d0",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "Revert \"feat: n\"\n\nn corrupts the index.\n\nThis reverts commit 172f172f172f172f172f172f172f172f172f172f.\n"
+ },
+ {
+  "sha": "172f172f172f172f172f172f172f172f172f172f",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "feat: n (#172)\n"
+ },
+ {
+  "sha": "17c017c017c017c017c017c017c017c017c017c0",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "Reapply \"Update README.md\"\n\nThis reverts commit 17b017b017b017b017b017b017b017b017b017b0.\n"
+ },
+ {
+  "sha": "17b017b017b017b017b017b017b017b017b017b0",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "Revert \"Update README.md\"\n\nTypo only.\n\nThis reverts commit 171f171f171f171f171f171f171f171f171f171f.\n"
+ },
+ {
+  "sha": "171f171f171f171f171f171f171f171f171f171f",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "Update README.md (#171)\n"
+ },
+ {
+  "sha": "17a017a017a017a017a017a017a017a017a017a0",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "Revert \"Update README.md\"\n\nThe README change broke the install docs link checker.\n\nThis reverts commit 170f170f170f170f170f170f170f170f170f170f.\n"
+ },
+ {
+  "sha": "170f170f170f170f170f170f170f170f170f170f",
+  "parents": [
+   "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+  ],
+  "message": "Update README.md (#170)\n"
+ },
+ {
   "sha": "158b158b158b158b158b158b158b158b158b158b",
   "parents": [
    "158f158f158f158f158f158f158f158f158f158f"

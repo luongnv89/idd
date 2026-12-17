@@ -317,7 +317,7 @@
  {
   "number": 325,
   "title": "issue 325",
-  "body": "#225 introduced the setting, a scope question and not a defect in #225.",
+  "body": "#225 introduced the setting. This is a scope question, not a defect in #225.",
   "labels": [
    {
     "name": "bug"
@@ -434,7 +434,7 @@
  {
   "number": 335,
   "title": "issue 335",
-  "body": "Follow-up to PR #235, a scope question and not a defect in #257.",
+  "body": "Follow-up to #257. A scope question, not a defect in #235.",
   "labels": [
    {
     "name": "bug"
@@ -628,5 +628,278 @@
   "state": "CLOSED",
   "stateReason": "COMPLETED",
   "createdAt": "2026-01-01T00:00:00Z"
+ },
+ {
+  "number": 360,
+  "title": "issue 360",
+  "body": "Follow-up to #260. Not a regression from #260; this is planned scope.",
+  "labels": [
+   {
+    "name": "auto-pilot-followup"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 361,
+  "title": "issue 361",
+  "body": "Follow-up to #261.\n\nIt is not a defect in #261 at all.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 362,
+  "title": "issue 362",
+  "body": "- Regression from #262\n- not a defect in #262, per triage",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 364,
+  "title": "issue 364",
+  "body": "Regression from #264.\n\n#264 is not the cause; the config is.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 365,
+  "title": "issue 365",
+  "body": "Broken by #265. The parser was not caused by #265 after all.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 363,
+  "title": "issue 363",
+  "body": "Caused by #263. Previously we thought #263 wasn't the cause, but it is.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 370,
+  "title": "issue 370",
+  "body": "Regression from #270. The review of PR #270 did not catch it; users hit it in production.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 371,
+  "title": "issue 371",
+  "body": "Regression from #271, found in production. This should have been caught during review.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 372,
+  "title": "issue 372",
+  "body": "Introduced by #272. Found during review (#299) of an unrelated change, weeks after #272 shipped.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 373,
+  "title": "issue 373",
+  "body": "Caused by #273. QA of #273 passed, but the release broke on Windows.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 374,
+  "title": "issue 374",
+  "body": "Broken by #274. Users reported it; the reviewer note on #274 was about something else.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 375,
+  "title": "issue 375",
+  "body": "Caused by #275. Reviewing #275 again shows the bug was there from the start.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 376,
+  "title": "issue 376",
+  "body": "Introduced by #276. Found during review (#299).",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 377,
+  "title": "issue 377",
+  "body": "Follow-up from PR #277, found during review (#277).",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 382,
+  "title": "issue 382",
+  "body": "**Related issues:** Follow-up to #282, found in the review of #282.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 383,
+  "title": "issue 383",
+  "body": "Since #283 the parser drops a line. Found with Python 3.12 during the independent re-review of #283.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 384,
+  "title": "issue 384",
+  "body": "PR #284 introduced the contract. Three gaps in it were found during the QA tail of #284 but were never committed.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 378,
+  "title": "issue 378",
+  "body": "Issue #278 added to the project board. The crash is in the parser.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 379,
+  "title": "issue 379",
+  "body": "Fixed since 1234567 (#279) landed; filing the remaining crash in the CLI.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 380,
+  "title": "issue 380",
+  "body": "The regex #280 added misses CRLF input.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 366,
+  "title": "issue 366",
+  "body": "Regression from #266.\n\nNot a defect in #299, which only moved the file.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
  }
 ]

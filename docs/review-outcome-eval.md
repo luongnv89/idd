@@ -80,7 +80,12 @@ same issues `build` charges a reopen to; it is the slow part.
   often after a fix: the entry stays, with that commit as `reapplied_by`
   evidence, but only when the subject occurs exactly once outside the PR's
   own commits (a generic subject such as a repeated index refresh never
-  matches). A PR that is itself a `Revert "…"` or `Reapply "…"` is never
+  matches). A `Reapply "…"` commit with a footer (`This reverts commit
+  <sha>`, or `Reverts OWNER/NAME#N`) matches only the revert its footer
+  names; one without a footer matches by its subject, and only when no
+  commit outside the PR's own carries that subject. When a later revert
+  takes a reapplied PR out again, the PR is an entry and stderr says it is
+  counted. A PR that is itself a `Revert "…"` or `Reapply "…"` is never
   counted as reverted.
 - **reopened**: an issue's timeline has a `reopened` event, charged to the PR
   whose commit closed it last before that event, else to the last PR whose
@@ -95,15 +100,20 @@ same issues `build` charges a reopen to; it is the slow part.
   by #N`, `#N regression`, `introduced by / in / via / with #N`,
   `PR #N (…) introduced`, `#N (closed — introduced …)`, `broken by / in #N`,
   `caused by #N`, `discovered in #N`, `came in with #N`, `follows the <work>
-  (#N/#M)`, `Review of PR #N noted`, `#N (…) added`, `(from #N)` in the
-  title, and `since #N` or `since <sha> (#N` on a `bug` or `regression`
-  issue only (never inside parentheses). Code blocks, inline code, quoted
-  `>` lines and HTML comments are not read. A negated form (`not directly
-  caused by #N`, `isn't a regression from #N`, `Neither problem is
-  introduced by PR #N`) does not count, nor does a `#N` that the same
-  sentence negates (`a scope question, not a defect in #N`). A negation in
-  another sentence never reaches it: `(Not in #N's Decision Record.)` does
-  not cancel `Follow-up from PR #N` two sentences earlier. The evidence is
+  (#N/#M)`, `Review of PR #N noted`, `#N (…) added` (never `Issue #N added
+  to …`), `(from #N)` in the title, and `since #N` or `since <sha> (#N` on a
+  `bug` or `regression` issue only (never inside parentheses, never after
+  `fixed`: `Fixed since <sha> (#N) landed` dates a fix). Code blocks, inline
+  code, quoted `>` lines and HTML comments are not read. A negated form
+  (`not directly caused by #N`, `isn't a regression from #N`, `Neither
+  problem is introduced by PR #N`) does not count, nor does a `#N` that the
+  same sentence negates (`a scope question, not a defect in #N`). An
+  explicit cause negation refuses `#N` anywhere in the issue: `not a
+  defect in #N`, `not a regression from #N`, `not caused by #N` or `#N is
+  not the cause`, in any sentence, paragraph or list item. Any other
+  negation stays in its sentence: a negation in another sentence never
+  reaches it, so `(Not in #N's Decision Record.)` does not cancel
+  `Follow-up from PR #N` two sentences earlier. The evidence is
   that issue and the merged PR that closed it; the defect is its title and
   the first paragraph of its description.
 
@@ -126,10 +136,18 @@ an entry's evidence is such a follow-up: it carries the
 the review or QA of that same PR found it (`Review of PR #N … noted`,
 `found in the review of #N`, `Reviewer observation on PR #N`, `found during
 the QA tail of #N`, where `#N` is the PR or the issue it closed), or it says
-`spotted during review` without naming another PR. A revert, a reopen, or
-any follow-up that does not say so makes it `false`. `score` reports the
-catch rate twice, over all entries and over the outcome-only entries (see
-[Score](#score)); keep these entries in the set rather than pruning them.
+`spotted during review` without naming another PR (`found during review
+(#M)` names #M's review). A review phrase never counts when its sentence
+says the review did not report the defect: it `did not catch` it, `missed`
+it, `failed to` catch it, it `should have been caught`, the review `passed`
+(`QA of #N passed`, `passed despite`), it was of an `unrelated` change or
+`about something else`, or someone is `reviewing #N again` after the fact.
+A revert, a reopen, or any follow-up that does not say so makes it `false`.
+`score` reports the catch rate twice, over all entries and over the
+outcome-only entries (see [Score](#score)); keep these entries in the set
+rather than pruning them. The tag is read from wording, so **spot-check
+every entry tagged `found_in_review` before you publish a rate**: open its
+follow-up and confirm the PR's own review or QA reported the defect.
 
 **Read every entry before you keep it.** The detection finds evidence, not
 blame, and its wide forms find more than a person would keep. Drop an entry,
@@ -144,6 +162,9 @@ and say why in the experiment note, when:
   marks planned work). A defect the PR's own review reported stays: it is
   tagged `found_in_review`, not dropped;
 - the issue names the PR only as context, not as the cause.
+
+Keep the entry but set `found_in_review` to `false` when its follow-up says
+the review missed the defect in words the rule above does not know.
 
 **A defect the judge can read.** The judge sees only the `defect` paragraph,
 so it must say what went wrong. When `defect` is null, or `defect_source` is
@@ -308,7 +329,8 @@ counts stay as printed.
 Write `docs/experiments/review-outcome-eval-<date>.md` with the repository,
 the reviewer commit, the model and effort that ran the reviewer and the judge,
 the kept set (and each dropped entry with its reason), the per-entry verdicts,
-the counts and both catch rates. Publish the outcome-only rate, with its
+the counts and both catch rates. Publish only after the `found_in_review`
+spot-check above. Publish the outcome-only rate, with its
 counts, next to the `/auto-pilot --stats` scorecard, and the all-entries
 rate beside it. Compare two reviewer commits only on the same set.
 

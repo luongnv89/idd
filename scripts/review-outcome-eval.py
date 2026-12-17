@@ -42,8 +42,13 @@ Signals, each with an evidence link (a PR without one is never an entry):
                Evidence: the revert commit. The undo chain is walked to its
                end: a revert of the revert or a `Reapply "…"` puts the change
                back (evidence `reapplied_by`), a revert of that takes it out
-               again (`revert_commit`). A chain that ends with the change back
-               is not a signal, and stderr names the PR as reapplied. A later
+               again (`revert_commit`). A `Reapply` with a footer (`This
+               reverts commit` / `Reverts OWNER/NAME#N`) matches only what
+               the footer names; one without matches by subject, and only
+               when no commit outside the PR's own carries that subject. A
+               chain that ends with the change back is not a signal, and
+               stderr names the PR as reapplied (or as counted, when a later
+               revert takes it out again). A later
                commit with the PR's own subject is a re-land: the entry stays,
                with that commit as `reapplied_by` evidence, and only when the
                subject occurs exactly once outside the PR's own commits (a
@@ -63,13 +68,16 @@ Signals, each with an evidence link (a PR without one is never an entry):
                introduced by / in / via / with #N; #N introduced; #N (closed —
                introduced …); broken by / in #N; caused by #N; discovered in
                #N; came in with #N; follows the <work> (#N/#M); review of PR
-               #N noted; #N (…) added; `(from #N)` in the title; and `since
-               #N` or `since <sha> (#N` only on a `bug` or `regression`
-               issue. Code blocks, inline code, quoted `>` lines and HTML
-               comments are not read. A form within three words after `not`,
-               `never`, `n't`, `no longer`, `neither` or `nor` does not count,
-               nor does a #N that its own sentence negates that way ("not a
-               defect in #N"); a negation in another sentence does not
+               #N noted; #N (…) added (not `Issue #N added to`); `(from #N)`
+               in the title; and `since #N` or `since <sha> (#N` only on a
+               `bug` or `regression` issue, never after `fixed`. Code
+               blocks, inline code, quoted `>` lines and HTML comments are
+               not read. A form within three words after `not`, `never`,
+               `n't`, `no longer`, `neither` or `nor` does not count, nor
+               does a #N that its own sentence negates that way. An explicit
+               cause negation ("not a defect / regression / bug in #N", "not
+               caused by #N", "#N is not the cause") refuses #N anywhere in
+               the issue; any other negation in another sentence does not
                reach it. With --stats only: gi-stats's rule (a
                bug created after the merge whose body references #PR or
                /pull/PR). Evidence: the follow-up issue, plus the merged PR
@@ -84,7 +92,9 @@ Entry
   unknown), found_in_review (true when every piece of evidence is a
   follow-up saying the PR's own review or QA had reported the defect: the
   `auto-pilot-followup` label, "review of / reviewing / QA tail of #N" naming
-  the PR or the issue it closed, or "spotted / found during review").
+  the PR or the issue it closed, or "spotted / found during review"; never
+  a review phrase whose sentence says the review missed it, should have
+  caught it, passed, or was of an unrelated change).
 
 Shallow history
   A merged PR older than every PR whose merge commit the history holds, with
@@ -171,7 +181,8 @@ CAUSE_FORMS = [re.compile(p, re.I) for p in (
     rf"\bdiscovered\s+in\s+{_REF}",
     rf"\bcame\s+in\s+with\s+{_REF}",
     rf"\breview\s+of\s+{_REF}{_PAREN}\s+noted\b",
-    rf"{_REF}{_PAREN}\s+added\b",
+    # "the regex #N added", "#N added (PR #M …)"; never "Issue #N added to the board"
+    rf"{_REF}{_PAREN}\s+added\b(?!\s+(?:to|into|as|on|in)\b)",
 )]
 SINCE_FORMS = [re.compile(p, re.I) for p in (
     rf"\bsince\s+{_REF}",
@@ -187,13 +198,41 @@ REVIEW_FORMS = [re.compile(p, re.I) for p in (
     rf"\breviewer\s+(?:observation|note|finding)s?\s+(?:on|of|for)\s+{_REF}",
     rf"\bQA(?:\s+tail)?\s+(?:of|on|for)\s+{_REF}",
 )]
+# A bare form followed by `(#N)` names that PR's review: it counts as a
+# numbered form.
 REVIEW_BARE_FORM = re.compile(
     r"\b(?:spotted|found|caught|noted)\s+(?:during|in|while)\s+(?:the\s+)?(?:code\s+)?review\b"
-    r"(?!\s+(?:of|on|for)\b)", re.I)
+    r"(?:\s*\(\s*(?:PR\s+)?#(\d+)\b[^()]{0,60}\))?(?!\s+(?:of|on|for)\b)", re.I)
 REVIEW_LABEL = "auto-pilot-followup"
 _NEG = r"(?:\bnot\b|\bnever\b|n[’']t\b|\bno\s+longer\b|\bneither\b|\bnor\b)"
+# The sentence that holds a review form says the review did not report the
+# defect: it missed it, failed to or should have caught it, passed despite it,
+# was of an unrelated change or of something else, or was a later look again.
+REVIEW_MISS_RE = re.compile(
+    r"\bmiss(?:ed|es|ing)?\b|\bfail(?:ed|s)?\s+to\b|\bshould\s+have\b|\bpass(?:ed|es)\s+despite\b"
+    r"|\b(?:of|on|for)\s+(?:an?\s+|the\s+)?unrelated\b|\bunrelated\s+(?:change|PR|pull|issue|work)"
+    r"|\bsomething\s+else\b|\banother\s+(?:PR|change|issue)\b|\bagain\b"
+    rf"|{_NEG}(?:[^\w.;:!?]+[\w’']+){{0,2}}[^\w.;:!?]+(?:catch|caught|spot|spotted|find|found"
+    r"|flag|flagged|notice|noticed|report|reported|raise|raised|see|saw|seen|mention|mentioned)\b",
+    re.I)
+# The review form itself passed: "QA of #N passed", "the review (…) approved".
+REVIEW_PASSED_RE = re.compile(
+    r"\s*(?:\([^()]{0,60}\)\s*)?,?\s*(?:passed|passes|was\s+(?:green|approved)|approved)\b", re.I)
 NEG_BEFORE_RE = re.compile(rf"{_NEG}(?:[^\w.;:!?]+[\w’']+){{0,3}}[^\w.;:!?]*$", re.I)
 NEG_REF_RE = re.compile(rf"{_NEG}(?:[^\w.;:!?#]+[\w’']+){{0,4}}[^\w.;:!?#]+#(\d+)\b", re.I)
+# An explicit cause negation refuses #N anywhere in the issue, not only in its
+# own sentence: "not a defect in #N", "not caused by #N", "#N is not the cause".
+CAUSE_NEG_RE = re.compile(
+    r"(?:\bnot|n[’']t)\s+(?:(?:a|an|really|really\s+a|actually\s+a)\s+)?"
+    r"(?:defect|regression|bug|follow[- ]?up)\s+(?:in|from|of|to|for)\s+"
+    r"(?:(?:PR|pull\s+request)\s+)?(?<![\w/.#-])#(\d+)\b"
+    r"|(?:\bnot|n[’']t)\s+(?:directly\s+|really\s+)?(?:caused|introduced)\s+by\s+"
+    r"(?:(?:PR|pull\s+request)\s+)?(?<![\w/.#-])#(\d+)\b"
+    r"|(?<![\w/.#-])#(\d+)\s+(?:is\s+not|isn[’']t)\s+(?:the|a)\s+cause\b",
+    re.I)
+# "Fixed since <sha> (#N) landed" dates a fix: it names no cause.
+FIXED_LEAD_RE = re.compile(
+    r"\b(?:fixed|resolved|solved|works|worked|working|passes|passed|passing)\b[^,;:]*$", re.I)
 CLOSING_RE = re.compile(r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b")
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?(?:^[ \t]*\1[ \t]*$|\Z)", re.S | re.M)
 BLOCK_START_RE = re.compile(r"(?:\n[ \t]*){2,}|\n[ \t]*(?=#{1,6}[ \t]|[-*+][ \t]|\d+[.)][ \t]|\|)")
@@ -435,19 +474,21 @@ def _reopen_comment(events: list[dict], at: float) -> str | None:
 
 
 def _cause_refs(issue: dict) -> list[tuple[int, frozenset[int]]]:
-    """(number, numbers its sentence negates) for each number the issue names
-    as its cause. A negation counts only within the sentence that holds the
-    reference, never across the document."""
+    """(number, numbers refused beside it) for each number the issue names as
+    its cause. A generic negation counts only within the sentence that holds
+    the reference; an explicit cause negation ("not a defect in #N", "not
+    caused by #N", "#N is not the cause") anywhere in the issue."""
     title, text = _issue_text(issue)
     labels = _labels(issue)
     hits: list[tuple[int, frozenset[int]]] = []
+    explicit = frozenset(int(x) for m in CAUSE_NEG_RE.finditer(text) for x in m.groups() if x)
 
     def take(m: re.Match, numbers) -> None:
         before = text[max(0, m.start() - 80):m.start()]
         if NEG_BEFORE_RE.search(before):
             return
         negated = frozenset(int(x) for x in NEG_REF_RE.findall(_sentence_at(text, m.start())))
-        hits.extend((int(x), negated) for x in numbers)
+        hits.extend((int(x), negated | explicit) for x in numbers)
 
     for form in CAUSE_FORMS:
         for m in form.finditer(text):
@@ -459,7 +500,7 @@ def _cause_refs(issue: dict) -> list[tuple[int, frozenset[int]]]:
                 start = max(text.rfind(". ", 0, m.start()), text.rfind("? ", 0, m.start()),
                             text.rfind("! ", 0, m.start())) + 1
                 lead = text[start:m.start()]
-                if lead.count("(") <= lead.count(")"):
+                if lead.count("(") <= lead.count(")") and not FIXED_LEAD_RE.search(lead):
                     take(m, [m.group(1)])
     for m in FOLLOWS_THE_FORM.finditer(text):
         take(m, re.findall(r"#(\d+)", m.group(1)))
@@ -470,13 +511,19 @@ def _cause_refs(issue: dict) -> list[tuple[int, frozenset[int]]]:
 
 def _review_refs(issue: dict) -> tuple[set[int], bool]:
     """(numbers whose review or QA the issue says found it, whether a form
-    that names no PR says the review found it)."""
+    that names no PR says the review found it). A form whose sentence says
+    the review missed it, should have caught it, passed, or was of something
+    else never counts."""
     _, text = _issue_text(issue)
 
     def plain(m: re.Match) -> bool:
-        return not NEG_BEFORE_RE.search(text[max(0, m.start() - 80):m.start()])
+        return not (NEG_BEFORE_RE.search(text[max(0, m.start() - 80):m.start()])
+                    or REVIEW_MISS_RE.search(_sentence_at(text, m.start()))
+                    or REVIEW_PASSED_RE.match(text, m.end()))
     numbers = {int(m.group(1)) for form in REVIEW_FORMS for m in form.finditer(text) if plain(m)}
-    return numbers, any(plain(m) for m in REVIEW_BARE_FORM.finditer(text))
+    bare = [m for m in REVIEW_BARE_FORM.finditer(text) if plain(m)]
+    numbers |= {int(m.group(1)) for m in bare if m.group(1)}
+    return numbers, any(not m.group(1) for m in bare)
 
 
 # ── build ──────────────────────────────────────────────────────────────────
@@ -608,6 +655,17 @@ def build(args) -> list[dict]:
         shas, prs = reverted_names(later)
         return cur["sha"] in shas or pr_by_sha.get(cur["sha"], -1) in prs
 
+    def reapplies(later: dict, own: list[dict], originals: set[str]) -> bool:
+        """`later` is a `Reapply "<subject>"` with no footer whose subject is
+        the PR's own and unique (no commit outside the PR's own carries it).
+        A Reapply with a footer matches by its footer only (`undoes`)."""
+        reapply = REAPPLY_RE.match(_subject(later["message"]))
+        if not reapply or any(reverted_names(later)):
+            return False
+        bare = _bare(reapply.group(1))
+        return bare in originals and subject_count.get(bare, 0) == sum(
+            _bare(_subject(c["message"])) == bare for c in own)
+
     def undo_chain(revert: dict, pr: dict, n: int) -> tuple[list[tuple[str, dict]], bool]:
         """([(kind, commit)] from `revert` to the chain's end, whether a revert
         of the revert or a `Reapply` put the change back for good); kind is
@@ -620,9 +678,8 @@ def build(args) -> list[dict]:
             kind, cur = chain[-1]
             step = None
             for later in reversed(history[:position[cur["sha"]]]):   # oldest first
-                reapply = REAPPLY_RE.match(_subject(later["message"]))
-                if undoes(later, cur) or (kind == "revert_commit" and reapply
-                                          and _bare(reapply.group(1)) in originals):
+                if undoes(later, cur) or (kind == "revert_commit"
+                                          and reapplies(later, own, originals)):
                     step = later
                     break
             if step is None:
@@ -645,6 +702,7 @@ def build(args) -> list[dict]:
         return chain, False
 
     walked: dict[int, set[str]] = {}
+    back: dict[int, tuple[str, str]] = {}   # PR → (revert, reapply) of a chain that ended back
     for c in reversed(history):   # oldest first: a chain starts at its first revert
         named_shas, named_prs = reverted_names(c)
         if not named_shas and not named_prs:
@@ -662,9 +720,7 @@ def build(args) -> list[dict]:
             chain, reapplied = undo_chain(c, pr, n)
             walked.setdefault(n, set()).update(x["sha"] for _, x in chain)
             if reapplied:
-                print(f"⚠ review-outcome-eval: PR #{n} was reverted ({c['sha'][:12]}) and "
-                      f"reapplied ({chain[-1][1]['sha'][:12]}); not counted as reverted",
-                      file=sys.stderr)
+                back.setdefault(n, (c["sha"], chain[-1][1]["sha"]))
                 continue
             defect, source, files = None, None, set()
             for kind, x in chain:
@@ -684,6 +740,19 @@ def build(args) -> list[dict]:
                     files |= set(_files(revert_pr)) & set(_files(pr))
             add(n, "reverted", [{"kind": kind, "ref": x["sha"], "url": f"{base_url}/commit/{x['sha']}"}
                                 for kind, x in chain], defect, source, files)
+
+    # a reapplied PR whose original commit a later revert takes out again is
+    # counted, and stderr says so
+    for n, (revert, reapply) in sorted(back.items()):
+        kept = [v["ref"] for v in found.get(n, {}).get("evidence", [])
+                if v["kind"] == "revert_commit"]
+        if kept:
+            print(f"⚠ review-outcome-eval: PR #{n} was reverted ({revert[:12]}), reapplied "
+                  f"({reapply[:12]}) and reverted by {kept[0][:12]}; counted as reverted",
+                  file=sys.stderr)
+        else:
+            print(f"⚠ review-outcome-eval: PR #{n} was reverted ({revert[:12]}) and reapplied "
+                  f"({reapply[:12]}); not counted as reverted", file=sys.stderr)
 
     # reopened: a reopen event after the merge. It is charged to the PR whose
     # commit closed the issue last before it (the `closed` event's commit_id),
