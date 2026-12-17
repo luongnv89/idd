@@ -368,8 +368,11 @@ FAIL=0
 # ratchet as tight. Fix round 1 of #755 adds to the same blocks: the glob
 # normalisation, the area-glob total, the verification-config protection, the
 # label-word rule and break_glass's merge-rows-only rule (+516), so this tree
-# measures 637,075 and the budget is 637,081.
-BUDGET=637081
+# measures 637,075 and the budget is 637,081. Merging main brings it to
+# 637,055. To fit the 2% release cap, the `risk` block's glob syntax and limits
+# moved to docs/skills.md, leaving a pointer (-207 in each of the 3 copies):
+# this tree measures 636,434, and the budget is lowered to 636,440.
+BUDGET=636440
 
 pass() { echo "  ✓ $1"; PASS=$((PASS + 1)); }
 fail() { echo "  ✗ $1"; FAIL=$((FAIL + 1)); }

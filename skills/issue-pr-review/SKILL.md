@@ -26,7 +26,7 @@ Review a PR end-to-end — analyze, test, fix, check CI, repeat until clean.
 | `/issue-pr-review <N> --no-resume` | interactive or auto | Never resume: clear the record and review fresh. Not with `--resume` |
 | `/issue-pr-review <M> --revert` | revert | Revert merged PR M through a new PR and reopen its issue, instead of Steps 1-7; never merges (`references/revert-path.md`) |
 
-`--auto` is set by `/auto-pilot`; in auto mode export `IDD_AUTO_MODE=1` so the pre-commit scan logs warnings instead of prompting (`references/docs/pre-commit-security.md`). `--no-merge` suppresses the merge in any mode.
+`--auto` is set by `/auto-pilot`; in auto mode export `IDD_AUTO_MODE=1` so the pre-commit scan logs warnings instead of prompting (`references/docs/pre-commit-security.md`).
 
 ## Context re-entry <!-- a:ctx-reentry -->
 
@@ -43,7 +43,7 @@ Confirm before any operation: a git repository (`git rev-parse --git-dir`), `gh`
 
 ### Bundled dependency precheck
 
-Verify **every** path below exists relative to the skill's directory; this list is the authoritative guard. If any is missing, stop immediately, print the error, and never continue with an inline or guessed reviewer/fixer prompt:
+Verify **every** path below exists relative to the skill's directory. If any is missing, stop immediately, print the error, and never continue with an inline or guessed reviewer/fixer prompt:
 
 ```text
 references/agents/code-reviewer.md
@@ -132,7 +132,7 @@ It prints `○ Review settings: origin/<base> @ <base_oid> (.idd.yml)`, `(defaul
 
 **Context threshold.** <!-- a:ctx-check --> Only when `compaction.enabled` is true (`references/docs/context-threshold.md`). At each `[N/7]` step start, compare the remaining-context figure the host placed in your context (none: skip silently, never estimate) with `compaction.threshold.issue-pr-review`. At or below it, interactive prints the `⚠` line and a `/compact <focus>` line (skill, `PR #N`, step id and name only) and pauses **at most once per run**; `--auto` / `IDD_AUTO_MODE=1` prints one `⚠` line per run and continues — never a pause or stop.
 
-Inline defaults: `review.max_cycles: 3`, `review.soft_pass: true`, `review.auto_merge: false` (see Step 7 *Merge rule*), `compaction.enabled: true`, `compaction.threshold.issue-pr-review: 40`. Every key and its gate: `references/review-loop-mechanics.md` (*Config keys and what they gate*).
+Inline defaults: `review.max_cycles: 3`, `review.soft_pass: true`, `review.auto_merge: false` (see Step 7 *Merge rule*), `compaction.enabled: true`, `compaction.threshold.issue-pr-review: 40`.
 
 ## Progress record <!-- a:rv-progress -->
 
@@ -157,7 +157,7 @@ A killed review can resume (`--resume`, or by the auto default; `--no-resume` ne
   [7/7] Report       ✓ PR is clean — ready to merge
 ```
 
-Step 2 runs once; Steps 3-6 repeat up to `review.max_cycles` (default 3); Step 7 runs once. Tokens are saved by the zero-token pre-pass, reviewer/fixer reuse, and `fix`/`note` filtering.
+Step 2 runs once; Steps 3-6 repeat up to `review.max_cycles` (default 3); Step 7 runs once.
 
 ### Step completion reports
 
@@ -178,9 +178,9 @@ gh pr view {N} --json number,title,body,baseRefName,headRefName,headRefOid,state
 3. Extract base and head branches, `headRefOid`, linked issue numbers (from `Closes #N`, or a first-line `Refs #N` — *Intentional reference* in `references/verification-checks.md`), CI status, and changed files.
 4. If the PR is closed, print `⚠ PR #{N} is already closed` and stop. If it is already merged, print `○ PR #{N} is already merged`, skip the review, and run the *Post-merge cleanup* (Step 7) under the *Already merged* rules in `references/report-templates.md`; then stop.
 5. Run `gh pr checkout {N}`, so pre-pass commits and the fixer operate on the PR head.
-6. **Bind the head-ref name — never paste the literal name into a command:** `branch_name="$(gh pr view {N} --json headRefName --jq .headRefName)"`, then use `"$branch_name"` in every **shell command**; display templates keep the plain name. Why: `references/review-loop-mechanics.md` (*Binding the head-ref name*).
+6. **Bind the head-ref name — never paste the literal name into a command:** `branch_name="$(gh pr view {N} --json headRefName --jq .headRefName)"`, then use `"$branch_name"` in every **shell command**; display templates keep the plain name.
 
-Then select the review profile and decide whether an already-QA'd PR is trusted: follow `references/steps/step-1-gates.md` (*Depth gate*, then *QA handoff gate*).
+Then follow `references/steps/step-1-gates.md` (*Depth gate*, then *QA handoff gate*).
 
 ---
 
@@ -228,7 +228,7 @@ Print the summary from `references/report-templates.md` and **apply its *Review 
 
 **Merge rule.** <!-- a:rv-merge-rule --> `/issue-pr-review` merges a PR only when `review.auto_merge` is `true` and the PR is clean, in interactive and `--auto` runs alike, and never under `--no-merge` or `--review-only`. Clean excludes two cases: pending CI is never clean; a CI failure held non-blocking by `review.ignore_ci_billing_failures` is never clean either. The merge uses `review.merge_method` (default: squash merge), deletes the head branch and is irreversible: on an unmet gate, report and stop — never delete a branch by hand.
 
-**Merge floor.** <!-- a:rv-merge-floor --> One home; `/auto-pilot` reads the `merge_floor` returned. `met` needs the acceptance-criteria check enabled, at least one criterion is `pass` and none is `unverified` or ends with `(needs review)` (unconfirmed), deferred rows excluded only on a `Refs #N` PR (`references/verification-checks.md` *Intentional reference*), on a bug PR a `red→green` *Bug proof* at `verified_head` (`not reproduced` never is), and a `standard` risk tier for `origin/${base_ref}...${verified_head}` from `references/scripts/gi-sensitive.py --classify --policy-ref "origin/${policy_base}"` on fresh labels (the snapshot's plus a `gh pr view {N} --json labels` read here, reused by break-glass; on a failed read, the *Depth gate*'s and no break-glass), step 4's bind, fetch and classify rerun here (`sensitive` is `sensitive change ({class} by {rule}, …)`, any other result `risk tier unknown`) or a `sensitive` one `references/break-glass.md` waives (read it when `risk.break_glass_label` is set; only a person adds that label, never this skill or `/auto-pilot`); else `unmet: {reason}`. `met` reads `met@{verified_head}:{floor_base}`. Print it under `Evidence` with the tier's `rule`s (a `standard` tier from `relaxed`: `standard via risk.standard_paths[i]`). An `--auto` / `IDD_AUTO_MODE=1` run never merges `unmet`; interactive asks `Merge with the floor unmet ({reason})? [y/N]`. <!-- auto:no -->
+**Merge floor.** <!-- a:rv-merge-floor --> `/auto-pilot` reads the `merge_floor` returned. `met` needs the acceptance-criteria check enabled, at least one criterion is `pass` and none is `unverified` or ends with `(needs review)` (unconfirmed), deferred rows excluded only on a `Refs #N` PR (`references/verification-checks.md` *Intentional reference*), on a bug PR a `red→green` *Bug proof* at `verified_head` (`not reproduced` never is), and a `standard` risk tier for `origin/${base_ref}...${verified_head}` from `references/scripts/gi-sensitive.py --classify --policy-ref "origin/${policy_base}"` on fresh labels (the snapshot's plus a `gh pr view {N} --json labels` read here; on a failed read, the *Depth gate*'s), step 4's bind, fetch and classify rerun here (`sensitive` is `sensitive change ({class} by {rule}, …)`, any other result `risk tier unknown`) or a `sensitive` one `references/break-glass.md` waives (read it when `risk.break_glass_label` is set; only a person adds that label, never this skill or `/auto-pilot`); else `unmet: {reason}`. `met` reads `met@{verified_head}:{floor_base}`. Print it under `Evidence` with the tier's `rule`s (a `standard` tier from `relaxed`: `standard via risk.standard_paths[i]`). An `--auto` / `IDD_AUTO_MODE=1` run never merges `unmet`; interactive asks `Merge with the floor unmet ({reason})? [y/N]`. <!-- auto:no -->
 
 **Merge identity (last gate before the merge).** <!-- a:rv-merge-identity --> Bind `verified_head` = Step 5's `ci_sha` (or, with no `ci_sha`, the `headRefOid` the final review cycle read). Re-read `headRefOid` and `baseRefName`, then compare that base with `verified_head`. Merge only when the head still equals `verified_head`, base tip `floor_base`, **and** `behind_by` is exactly `0` (the live base branch, never `baseRefOid`); anything else is `BLOCKED`, never a re-wait. Merge with `--{merge_method}` and `--match-head-commit "$verified_head"`. Patch-id equality never replaces fresh integration checks. Commands and reasons: `references/report-templates.md` (*Auto-Merge*).
 

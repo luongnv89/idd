@@ -519,11 +519,9 @@ security:
   # Type: integer. Default: 10. Minimum: 1. Warn (never block) above this MB.
   max_file_size_mb: 10
 
-# Repo risk rules, read from the default branch only (gi-sensitive.py
-# --policy-ref). Globs: relative, case-insensitive, `*` in one directory, `**`
-# across, normalised like paths; ≤50 per list (≤100 in all areas), ≤200
-# chars, no `..` or `\` (else exit 3). Never relaxes CI, secrets, policy-file,
-# security-config or verification-config paths.
+# Repo risk rules, read from the default branch only (--policy-ref). Globs,
+# limits, protected paths and replay:
+# https://github.com/luongnv89/idd/blob/main/docs/skills.md#risk-profile-path-overrides-and-break-glass
 risk:
   # Type: list of strings. Default: []. Always sensitive.
   sensitive_paths: []
@@ -532,12 +530,11 @@ risk:
   # Shown to the reviewer as repo-supplied data.
   profile:
     summary: ""
-    # [{name, paths, why}] high-risk areas.
+    # [{name, paths, why}]
     areas: []
-  # true: areas set the tier. Only after gi-sensitive.py --replay.
+  # true: areas set the tier (only after a --replay).
   profile_enforce: false
-  # PR label waiving a sensitive tier at the merge floor; "" = off. No
-  # security/cve/vulnerability in it.
+  # PR label waiving a sensitive tier at the merge floor; "" = off.
   break_glass_label: ""
 
 # Context-threshold check + re-entry rules. Contract:

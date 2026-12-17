@@ -355,7 +355,7 @@ worktree). On a non-zero exit from `gh pr merge` itself, re-read `gh pr view {N}
 stopped before deleting the remote branch); anything else is the merge failure
 below.
 
-**Break-glass row** (#755). After a merge (exit 0, or `MERGED` above) whose
+**Break-glass row.** After a merge (exit 0, or `MERGED` above) whose
 floor set `break_glass_used`, append
 `{"issue":L,"mode":"interactive|auto","skill":"issue-pr-review","outcome":"break_glass_merged","pr":N,"break_glass":true}`
 (`L` the linked issue) with `python3 shared/scripts/gi-runlog.py --append`;
