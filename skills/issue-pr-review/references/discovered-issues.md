@@ -2,6 +2,22 @@
 
 Before saving or publishing anything, screen each finding, including grouped remainders. Withhold vulnerabilities, secrets and uncertain disclosures. Follow repository policy; never put details in a public issue, ask, log or return. For sensitive source labels require explicit consent before any write; unattended, decline or doubt: `withheld — private review required`. Never claim a withheld remainder is tracked.
 
+## Fix or file
+
+A finding that takes little effort is fixed in this run instead of becoming an issue. "Little effort" means a fix confined to one file this change already touches, checked by a later review cycle. A finding is fixed in the run when all of these hold, else it is filed:
+
+1. It is a `pre-existing`, `note` or `out-of-scope` finding. A flaky test and a review remainder are always filed.
+2. Its category is neither `security` (the screen above governs it) nor `constraints` (a stated constraint stays the reporter's call).
+3. It names at least one place, and every place it names is in one file.
+4. That file is in `git diff --name-only "origin/${base}"...HEAD`.
+5. It has not had its fix attempt in this run. Each finding gets one attempt.
+6. A review cycle remains after the fix to check it.
+7. Fewer than three fix attempts are spent in this run, taken in the order the reviewer reported the findings.
+
+Write `{"changed": [paths from rule 4], "cycle_left": <rule 6>, "attempted": <attempts spent>, "findings": [{"kind", "category", "location", "locations", "tried"}]}` to a temp file with the Write tool and run `python3 references/scripts/gi-spinoff.py inloop` with it on stdin, from the repo root. It returns one verdict per finding, `fix` or `file` with the rule that failed as `reason`. Exit 3: correct the request and retry. No `python3`, another exit or unparsable output: apply the seven rules by hand, in order.
+
+Send each `fix` finding to the fixer with the cycle's fix request, marked `in_loop: true`; a cycle that is otherwise clean still sends that request. A finding the fixer lists under `fixed` and the next review does not report again is closed: return it as a `fixed` row (*Report*) and name it in the run's report. Every other attempted finding is `tried` from then on, so it is filed; so is every `file` verdict, by *What to list* below. In-loop findings never enter the premise ledger or the stagnation comparison.
+
 ## What to list
 
 One per problem: `kind`, `title` (imperative, under 70 characters), `observation` (stable evidence; preserve on retry), optional `location` (`path:line`) and `file`:
@@ -30,4 +46,4 @@ Script paths resolve against the skill's directory; run from the repo root.
 
 ## Report
 
-Print `Discovered issues:` only for findings. Return `discoveries` rows `{status: filed|existing|waived|failed|withheld, title, number?, reason?}`. Print each `report` with its verified number or non-filing reason. Use numbers here only, never in a PR body or a commit message (triage treats them as fixed).
+Print `Discovered issues:` only for findings. Return `discoveries` rows `{status: fixed|filed|existing|waived|failed|withheld, title, number?, location?, reason?}`; a `fixed` row carries the finding's `location` and no number. Print each `fixed` row as `✓ fixed in this run — {title} ({location})`, and each `report` with its verified number or non-filing reason. Use numbers here only, never in a PR body or a commit message (triage treats them as fixed).
