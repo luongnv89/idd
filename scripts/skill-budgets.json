@@ -75,13 +75,13 @@
           "references/report-templates.md",
           "references/review-loop-mechanics.md"
         ],
-        "measured": 83721
+        "measured": 83747
       },
-      "budget": 363409,
-      "measured": 363409,
+      "budget": 363772,
+      "measured": 363772,
       "skill_md": {
         "budget": 18360,
-        "measured": 18302
+        "measured": 18341
       }
     },
     "issue-resolver": {
@@ -94,8 +94,8 @@
         ],
         "measured": 11464
       },
-      "budget": 498001,
-      "measured": 498001,
+      "budget": 498339,
+      "measured": 498339,
       "skill_md": {
         "budget": 17227,
         "measured": 16203
