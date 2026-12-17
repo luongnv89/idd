@@ -63,7 +63,7 @@ this table.
 
 The traceability flags default to the values shown, so both hard-blocks are on; the cases that excuse a missing `Closes #N` are listed once, under check 1 in `references/verification-checks.md` (*Traceability checks*).
 
-**Pre-existing findings.** The code-reviewer's `pre_existing` array (real problems the PR did not cause, on lines the diff leaves untouched) never enters `findings_json`, the Step 6 fix filter, the soft or strict pass, the stagnation signature or the progress record, with one exception: a finding *Fix or file* (`references/discovered-issues.md`) gives a `fix` verdict joins Step 6's fix request and holds the loop open until its one attempt is made. Step 7 lists the final review cycle's `pre_existing` only, subject to disclosure and review-only rules (SKILL.md, *Discovered issues*).
+**Pre-existing findings.** The code-reviewer's `pre_existing` array (real problems the PR did not cause, on lines the diff leaves untouched) never enters `findings_json`, the Step 6 fix filter, the soft or strict pass, the stagnation signature or the progress record, with one exception: a finding *Fix or file* (`references/discovered-issues.md`) gives a `fix` verdict joins Step 6's fix request and holds the loop open until its one attempt is made. Step 7 lists the final review cycle's `pre_existing`, plus Step 6's `in_loop_tried`, subject to disclosure and review-only rules (SKILL.md, *Discovered issues*).
 
 ## Binding the head-ref name
 
