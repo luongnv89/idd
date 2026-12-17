@@ -1175,6 +1175,20 @@ has "$RS/references/steps/step-4-qa.md" '- **Exit on clean:** stop as soon as re
 hasflat "$PR/references/steps/step-6-fix.md" 'Step 5 CI failures, and each finding with a *Fix or file* `fix` verdict.' "F35 the review's fix sources include fix-or-file findings"
 has "$PR/references/review-loop-mechanics.md" 'A note reaches the fixer only through a *Fix or file* `fix` verdict (Step 6)' "F36 the strict-pass row names the one way a note reaches the fixer"
 hasnt "$PR/references/review-loop-mechanics.md" 'Notes never become fixer inputs' "F37 no restatement says a note never reaches the fixer"
+# A finding the fixer tried and did not close is filed even when the final
+# review cycle no longer reports it, so no attempted finding leaves the run
+# without a Report row (issue #761).
+hasflat "$SHARED" 'A `tried` finding is filed even when the final review cycle does not report it again' \
+  "F38 a tried finding is filed when the final cycle no longer reports it"
+hasflat "$SHARED" 'Every attempted finding so ends the run as a row in *Report*' "F39 every attempted finding ends the run as a Report row"
+hasflat "$RS/references/steps/step-4-qa.md" 'Carry each `tried` finding to Deliver as `in_loop_tried`' "F40 the resolver carries each tried finding to Deliver"
+hasflat "$(skill_flat "$RS")" 'and Step 4'"'"'s `in_loop_tried` findings' "F41 the resolver files the tried findings Step 4 carried"
+hasflat "$PR/references/steps/step-6-fix.md" 'Carry each `tried` finding to Step 7 as `in_loop_tried`' "F42 the review carries each tried finding to Step 7"
+hasflat "$(skill_flat "$PR")" 'and Step 6'"'"'s `in_loop_tried` findings' "F43 the review files the tried findings Step 6 carried"
+hasflat "$PR/references/review-loop-mechanics.md" 'plus Step 6'"'"'s `in_loop_tried`, subject to' \
+  "F44 the review's pre-existing rule names the tried findings Step 7 lists"
+hasnt "$PR/references/review-loop-mechanics.md" 'Step 7 lists the final review cycle'"'"'s `pre_existing` only' \
+  "F45 no rule says Step 7 lists the final cycle's pre-existing findings only"
 
 echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
 echo "  Passed: $PASS"
