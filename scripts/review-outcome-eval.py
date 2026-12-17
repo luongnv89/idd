@@ -68,9 +68,10 @@ Signals, each with an evidence link (a PR without one is never an entry):
                introduced by / in / via / with #N; #N introduced; #N (closed —
                introduced …); broken by / in #N; caused by #N; discovered in
                #N; came in with #N; follows the <work> (#N/#M); review of PR
-               #N noted; #N (…) added (not `Issue #N added to`); `(from #N)`
+               #N noted; #N (…) added (not `Issue #N added`, not `#N
+               added to the board / project / milestone`); `(from #N)`
                in the title; and `since #N` or `since <sha> (#N` only on a
-               `bug` or `regression` issue, never after `fixed`. Code
+               `bug` or `regression` issue, never right after `fixed`. Code
                blocks, inline code, quoted `>` lines and HTML comments are
                not read. A form within three words after `not`, `never`,
                `n't`, `no longer`, `neither` or `nor` does not count, nor
@@ -93,8 +94,9 @@ Entry
   follow-up saying the PR's own review or QA had reported the defect: the
   `auto-pilot-followup` label, "review of / reviewing / QA tail of #N" naming
   the PR or the issue it closed, or "spotted / found during review"; never
-  a review phrase whose sentence says the review missed it, should have
-  caught it, passed, or was of an unrelated change).
+  a review phrase whose clause says the review missed or overlooked it,
+  should have caught it, let it through, passed, or was of an unrelated
+  change; the clause ends at `:`, `;`, an em dash or a sentence end).
 
 Shallow history
   A merged PR older than every PR whose merge commit the history holds, with
@@ -169,6 +171,9 @@ SINCE_LABELS = {"bug", "regression"}
 # `#N` or `PR #N`; never `owner/repo#N` or `v1#N`.
 _REF = r"(?:(?:PR|pull\s+request)\s+)?(?<![\w/.#-])#(\d+)\b"
 _PAREN = r"(?:\s*\([^()]{0,60}\))?"
+# `#N added to <a tracking object>` files an issue; it names no cause.
+_BOARD = (r"\s+(?:to|into|on|onto)\s+(?:(?:the|a|an|our|this|that|its)\s+)?(?:[\w-]+\s+){0,2}?"
+          r"(?:board|project|milestone|backlog|roadmap|column|queue|sprint|tracker|epic)s?\b")
 CAUSE_FORMS = [re.compile(p, re.I) for p in (
     rf"\bfollow[- ]?ups?\s+(?:to|from|for|of)\s+{_REF}",
     rf"\bregression\s+(?:from|in|of|introduced\s+(?:by|in)|caused\s+by)\s+{_REF}",
@@ -181,8 +186,12 @@ CAUSE_FORMS = [re.compile(p, re.I) for p in (
     rf"\bdiscovered\s+in\s+{_REF}",
     rf"\bcame\s+in\s+with\s+{_REF}",
     rf"\breview\s+of\s+{_REF}{_PAREN}\s+noted\b",
-    # "the regex #N added", "#N added (PR #M …)"; never "Issue #N added to the board"
-    rf"{_REF}{_PAREN}\s+added\b(?!\s+(?:to|into|as|on|in)\b)",
+    # "the regex #N added", "the retry #N added in the client", "#N added (PR #M …)";
+    # never "Issue #N added …", "PR #N added to / as …" or "#N added to the milestone"
+    rf"(?<!\bissue\s)(?<!\bPR\s)(?<!\brequest\s)(?<![\w/.#-])#(\d+)\b{_PAREN}"
+    rf"\s+added\b(?!{_BOARD})",
+    rf"\b(?:PR|pull\s+request)\s+(?<![\w/.#-])#(\d+)\b{_PAREN}"
+    rf"\s+added\b(?!\s+(?:to|into|as|on|in)\b)(?!{_BOARD})",
 )]
 SINCE_FORMS = [re.compile(p, re.I) for p in (
     rf"\bsince\s+{_REF}",
@@ -205,15 +214,23 @@ REVIEW_BARE_FORM = re.compile(
     r"(?:\s*\(\s*(?:PR\s+)?#(\d+)\b[^()]{0,60}\))?(?!\s+(?:of|on|for)\b)", re.I)
 REVIEW_LABEL = "auto-pilot-followup"
 _NEG = r"(?:\bnot\b|\bnever\b|n[’']t\b|\bno\s+longer\b|\bneither\b|\bnor\b)"
-# The sentence that holds a review form says the review did not report the
-# defect: it missed it, failed to or should have caught it, passed despite it,
-# was of an unrelated change or of something else, or was a later look again.
+# The clause that holds a review form says the review did not report the
+# defect: it missed or overlooked it, failed to or should have caught it, let
+# it through, passed despite it, was of an unrelated change or of something
+# else, or was a later look again. Only that clause is read (see _clause_at):
+# the defect text after "Found in the review of #N:" often holds these words.
+_SEEN = (r"(?:catch|caught|spot|spotted|find|found|flag|flagged|notice|noticed|report|reported"
+         r"|raise|raised|see|saw|seen|mention|mentioned)\b")
 REVIEW_MISS_RE = re.compile(
     r"\bmiss(?:ed|es|ing)?\b|\bfail(?:ed|s)?\s+to\b|\bshould\s+have\b|\bpass(?:ed|es)\s+despite\b"
     r"|\b(?:of|on|for)\s+(?:an?\s+|the\s+)?unrelated\b|\bunrelated\s+(?:change|PR|pull|issue|work)"
     r"|\bsomething\s+else\b|\banother\s+(?:PR|change|issue)\b|\bagain\b"
-    rf"|{_NEG}(?:[^\w.;:!?]+[\w’']+){{0,2}}[^\w.;:!?]+(?:catch|caught|spot|spotted|find|found"
-    r"|flag|flagged|notice|noticed|report|reported|raise|raised|see|saw|seen|mention|mentioned)\b",
+    r"|\boverlook(?:ed|s|ing)?\b|\bslip(?:ped|s)?\s+(?:through|past|by)\b"
+    r"|\blet\s+(?:it|this|that|them)\s+(?:through|slip|pass|by)\b"
+    r"|\bescap(?:ed|es|ing)\s+(?:the\s+)?(?:\w+\s+)?(?:review\w*|QA)\b"
+    r"|\bdespite\s+(?:the\s+|a\s+)?(?:\w+\s+)?(?:review\w*|QA)\b"
+    rf"|\b(?:nothing|nobody|no\s+one)\b(?:[^\w.;:!?]+[\w’']+){{0,6}}?[^\w.;:!?]+{_SEEN}"
+    rf"|{_NEG}(?:[^\w.;:!?]+[\w’']+){{0,2}}[^\w.;:!?]+{_SEEN}",
     re.I)
 # The review form itself passed: "QA of #N passed", "the review (…) approved".
 REVIEW_PASSED_RE = re.compile(
@@ -230,13 +247,15 @@ CAUSE_NEG_RE = re.compile(
     r"(?:(?:PR|pull\s+request)\s+)?(?<![\w/.#-])#(\d+)\b"
     r"|(?<![\w/.#-])#(\d+)\s+(?:is\s+not|isn[’']t)\s+(?:the|a)\s+cause\b",
     re.I)
-# "Fixed since <sha> (#N) landed" dates a fix: it names no cause.
+# "Fixed since <sha> (#N) landed" dates a fix: it names no cause. The fix word
+# must stand right before `since`: "crashes on Windows since #N" is a cause.
 FIXED_LEAD_RE = re.compile(
-    r"\b(?:fixed|resolved|solved|works|worked|working|passes|passed|passing)\b[^,;:]*$", re.I)
+    r"\b(?:fixed|resolved|solved|works|worked|working|passes|passed|passing)\s+$", re.I)
 CLOSING_RE = re.compile(r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b")
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?(?:^[ \t]*\1[ \t]*$|\Z)", re.S | re.M)
 BLOCK_START_RE = re.compile(r"(?:\n[ \t]*){2,}|\n[ \t]*(?=#{1,6}[ \t]|[-*+][ \t]|\d+[.)][ \t]|\|)")
 SENTENCE_END_RE = re.compile(r"[.!?][\"')\]’”]*\s+")
+CLAUSE_CUT_RE = re.compile(r"[:;\u2014]|[.!?](?=\s)|\n")
 
 
 class BadInput(Exception):
@@ -509,16 +528,25 @@ def _cause_refs(issue: dict) -> list[tuple[int, frozenset[int]]]:
     return hits
 
 
+def _clause_at(text: str, start: int, end: int) -> str:
+    """The clause of `text` that holds text[start:end]: cut at `:`, `;`, an em
+    dash, a sentence end or a line break."""
+    lo = max((m.end() for m in CLAUSE_CUT_RE.finditer(text, max(0, start - 1000), start)),
+             default=0)
+    m = CLAUSE_CUT_RE.search(text, end)
+    return text[lo:m.start() if m else len(text)]
+
+
 def _review_refs(issue: dict) -> tuple[set[int], bool]:
     """(numbers whose review or QA the issue says found it, whether a form
-    that names no PR says the review found it). A form whose sentence says
-    the review missed it, should have caught it, passed, or was of something
-    else never counts."""
+    that names no PR says the review found it). A form whose clause says the
+    review missed it, should have caught it, passed, or was of something else
+    never counts."""
     _, text = _issue_text(issue)
 
     def plain(m: re.Match) -> bool:
         return not (NEG_BEFORE_RE.search(text[max(0, m.start() - 80):m.start()])
-                    or REVIEW_MISS_RE.search(_sentence_at(text, m.start()))
+                    or REVIEW_MISS_RE.search(_clause_at(text, m.start(), m.end()))
                     or REVIEW_PASSED_RE.match(text, m.end()))
     numbers = {int(m.group(1)) for form in REVIEW_FORMS for m in form.finditer(text) if plain(m)}
     bare = [m for m in REVIEW_BARE_FORM.finditer(text) if plain(m)]

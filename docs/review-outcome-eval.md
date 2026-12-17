@@ -100,11 +100,14 @@ same issues `build` charges a reopen to; it is the slow part.
   by #N`, `#N regression`, `introduced by / in / via / with #N`,
   `PR #N (…) introduced`, `#N (closed — introduced …)`, `broken by / in #N`,
   `caused by #N`, `discovered in #N`, `came in with #N`, `follows the <work>
-  (#N/#M)`, `Review of PR #N noted`, `#N (…) added` (never `Issue #N added
-  to …`), `(from #N)` in the title, and `since #N` or `since <sha> (#N` on a
-  `bug` or `regression` issue only (never inside parentheses, never after
-  `fixed`: `Fixed since <sha> (#N) landed` dates a fix). Code blocks, inline
-  code, quoted `>` lines and HTML comments are not read. A negated form
+  (#N/#M)`, `Review of PR #N noted`, `#N (…) added` (`The retry #N added in
+  the client`; never `Issue #N added …`, `PR #N added to / as …`, or `#N added
+  to the board / project / milestone / backlog`), `(from #N)` in the title,
+  and `since #N` or `since <sha> (#N` on a `bug` or `regression` issue only
+  (never inside parentheses, never right after `fixed` or `works`: `Fixed
+  since <sha> (#N) landed` dates a fix, `crashes on Windows since #N` names a
+  cause). Code blocks, inline code, quoted `>` lines and HTML comments are
+  not read. A negated form
   (`not directly caused by #N`, `isn't a regression from #N`, `Neither
   problem is introduced by PR #N`) does not count, nor does a `#N` that the
   same sentence negates (`a scope question, not a defect in #N`). An
@@ -137,11 +140,16 @@ the review or QA of that same PR found it (`Review of PR #N … noted`,
 `found in the review of #N`, `Reviewer observation on PR #N`, `found during
 the QA tail of #N`, where `#N` is the PR or the issue it closed), or it says
 `spotted during review` without naming another PR (`found during review
-(#M)` names #M's review). A review phrase never counts when its sentence
-says the review did not report the defect: it `did not catch` it, `missed`
-it, `failed to` catch it, it `should have been caught`, the review `passed`
-(`QA of #N passed`, `passed despite`), it was of an `unrelated` change or
-`about something else`, or someone is `reviewing #N again` after the fact.
+(#M)` names #M's review). A review phrase never counts when its clause says
+the review did not report the defect: it `did not catch` it, `missed` or
+`overlooked` it, `failed to` catch it, it `should have been caught`, it
+`slipped through` or the review `let it through`, it `escaped review`, it
+shipped `despite the review`, `nothing in the review` caught it, the review
+`passed` (`QA of #N passed`, `passed despite`), it was of an `unrelated`
+change or `about something else`, or someone is `reviewing #N again` after
+the fact. The clause ends at a `:`, `;`, em dash or sentence end, so the
+defect text after `Found in the review of #N:` (`the parser fails to handle
+CRLF`) is not read as a miss.
 A revert, a reopen, or any follow-up that does not say so makes it `false`.
 `score` reports the catch rate twice, over all entries and over the
 outcome-only entries (see [Score](#score)); keep these entries in the set

@@ -901,5 +901,343 @@
   "state": "CLOSED",
   "stateReason": "COMPLETED",
   "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 385,
+  "title": "issue 385",
+  "body": "Regression from #285. Found in the review of #285: the parser fails to handle CRLF.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 386,
+  "title": "issue 386",
+  "body": "Follow-up from #286. Review of PR #286 noted: the scanner misses symlinked folders.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 387,
+  "title": "issue 387",
+  "body": "Caused by #287. Spotted during review: the summary does not report the skip count.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 388,
+  "title": "issue 388",
+  "body": "Regression from #288. Reviewer observation on PR #288: the check doesn't flag empty names.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 389,
+  "title": "issue 389",
+  "body": "Introduced by #289. Found during review: the --json output is missing the version field.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 390,
+  "title": "issue 390",
+  "body": "Caused by #290. QA of #290: retrying again after a 502 loops forever.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 391,
+  "title": "issue 391",
+  "body": "Regression from #291. Found in the review of #291: it should have used the cached index.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 392,
+  "title": "issue 392",
+  "body": "Caused by #292. Found during review: another PR's helper is called with the wrong path.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 393,
+  "title": "issue 393",
+  "body": "Caused by #293. Found in the review of #293; the loader misses BOM input.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 394,
+  "title": "issue 394",
+  "body": "Caused by #294. Found in the review of #294 \u2014 the cache error is never reported.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 395,
+  "title": "issue 395",
+  "body": "Caused by #295. Found in the review of #295. The loader misses BOM input.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 396,
+  "title": "issue 396",
+  "body": "Regression from #296. The review of PR #296 overlooked it; users hit it in production.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 397,
+  "title": "issue 397",
+  "body": "Regression from #297. It slipped through the review of #297 and broke prod.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 398,
+  "title": "issue 398",
+  "body": "Caused by #298. The review of #298 let it through.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 346,
+  "title": "issue 346",
+  "body": "Caused by #246. Escaped review of #246; reported by a user.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 347,
+  "title": "issue 347",
+  "body": "Caused by #247. Despite the review of #247, it shipped broken.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 348,
+  "title": "issue 348",
+  "body": "Caused by #248. Nothing in the review of #248 caught this.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 367,
+  "title": "issue 367",
+  "body": "The retry #267 added in the client loops forever on a 502.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 368,
+  "title": "issue 368",
+  "body": "The check #268 added to the scanner rejects valid names.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 369,
+  "title": "issue 369",
+  "body": "Works on Linux but crashes on Windows since #269.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 381,
+  "title": "issue 381",
+  "body": "The flag #281 added on startup crashes the TUI.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 344,
+  "title": "issue 344",
+  "body": "#244 added to the release milestone. The crash is in the parser.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 345,
+  "title": "issue 345",
+  "body": "PR #245 added as a blocker for the release. The crash is in the parser.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 349,
+  "title": "issue 349",
+  "body": "Issue #249 added to the v2.1 scope. The crash is in the parser.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 300,
+  "title": "issue 300",
+  "body": "Pull request #200 added as a dependency of the release. The crash is in the parser.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 501,
+  "title": "issue 501",
+  "body": "Regression from #401: the old loader missed BOM input. Found in the review of #401, the new loader drops CRLF.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
  }
 ]

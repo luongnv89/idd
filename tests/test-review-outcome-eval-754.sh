@@ -266,9 +266,16 @@ entries = {e["pr"]: e for e in json.load(open(sys.argv[1]))}
 # the review of #282" (idd #731), 283 "the independent re-review of #283" (asm #891),
 # 284 "found during the QA tail of #284 but were never committed" (idd #296), 280 "The
 # regex #280 added", 266 "Regression from #266" beside "Not a defect in #299" (an
-# explicit negation of another PR)
-assert sorted(entries) == [*range(201, 220), 240, 241, 242, 263, 266, *range(270, 278), 280,
-                           282, 283, 284], sorted(entries)
+# explicit negation of another PR); 285-295 a review find whose defect text holds a
+# miss word after a `:`, `;`, em dash or sentence end ("Found in the review of #285:
+# the parser fails to handle CRLF"); 296-298 and 246-248 a review that missed it in
+# other words (overlooked, slipped through, let it through, escaped review, despite
+# the review, nothing in the review … caught); 267 "The retry #267 added in the
+# client", 268 "#268 added to the scanner", 281 "#281 added on startup", 269
+# "crashes on Windows since #269"; 401 a miss word in an earlier sentence ("the old
+# loader missed BOM input. Found in the review of #401, …")
+assert sorted(entries) == [*range(201, 220), 240, 241, 242, 246, 247, 248, 263, 266, 267, 268,
+                           269, *range(270, 278), 280, 281, *range(282, 299), 401], sorted(entries)
 for n, e in entries.items():
     assert e["signal"] == ["followed_up"], e
     refs = {241: ["#341", "#342"], 242: ["#343"]}.get(n, [f"#{n + 100}"])
@@ -277,11 +284,12 @@ for n, e in entries.items():
     assert e["defect_source"] == "follow_up_issue" and e["defect"], e
 assert entries[205]["defect"].startswith("fix(auto-pilot): full-length digest (follow-up to #205)")
 # found in the PR's own review: the label (210, 214, 216), a numbered review of that PR
-# (240, 277, 282, 283, 284), a bare "spotted during review" (219). 204's issue names the
-# review of another PR (#299); 241 also has a production follow-up; 242's review form is
-# negated; 270-276 say the review missed it or name another PR's review.
+# (240, 277, 282, 283, 284, 285-295 and 401: the miss word is in the defect's clause, not
+# the review's), a bare "spotted during review" (219). 204's issue names the review of
+# another PR (#299); 241 also has a production follow-up; 242's review form is negated;
+# 270-276, 296-298 and 246-248 say the review missed it or name another PR's review.
 review = {n for n, e in entries.items() if e["found_in_review"]}
-assert review == {210, 214, 216, 219, 240, 277, 282, 283, 284}, sorted(review)
+assert review == {210, 214, 216, 219, 240, 277, 282, 283, 284, *range(285, 296), 401}, sorted(review)
 PY
 then
   pass "B6: every follow-up form from real idd and asm issues (title, body, bug/regression/auto-pilot-followup) makes its PR an entry, and found_in_review marks the review-reported ones"
@@ -300,12 +308,14 @@ fi
 # 299 "follow-up from the review of"; an explicit cause negation anywhere in the issue:
 # 260 "Not a regression from #260" after "Follow-up to #260.", 261 "not a defect in #261"
 # in the next paragraph, 262 in the next list item, 264 "#264 is not the cause", 265 "not
-# caused by #265" in the next sentence; 278 "Issue #278 added to the project board", 279
+# caused by #265" in the next sentence; 278 "Issue #278 added to the project board", 244
+# "#244 added to the release milestone", 245 "PR #245 added as a blocker", 249 "Issue
+# #249 added to the v2.1 scope", 200 "Pull request #200 added as a dependency", 279
 # "Fixed since 1234567 (#279) landed"
 if python3 - "$TMP/fu.json" <<'PY'
 import json, sys
 prs = {e["pr"] for e in json.load(open(sys.argv[1]))}
-bad = {*range(220, 240), 299, 260, 261, 262, 264, 265, 278, 279}
+bad = {*range(220, 240), 299, 260, 261, 262, 264, 265, 278, 279, 244, 245, 249, 200}
 assert not prs & bad, sorted(prs & bad)
 PY
 then
@@ -601,19 +611,29 @@ if ! grep -nE '^\s*(import|from)\s+(subprocess|socket|urllib|http)\b|os\.system|
 else
   fail "R: the script can run commands or reach the network, or is not executable"
 fi
-# The doc's gh calls are reads. Every gh command anywhere in the doc counts: any fenced
-# block (bash, sh, text, graphql, …), inline code and plain-text lines. A non-api command
-# must be `list` or `view` (or `gh search` / `gh status`); `gh api` must stay a GET (no
-# -X/--method other than GET, glued `-XDELETE` too, no --input, no -f/-F on REST); a
-# GraphQL call needs its query shown and free of `mutation`: an inline literal, or an
-# @file the doc writes from a heredoc. No fenced block of any language holds a mutation.
+# The doc's gh calls are reads. Every `gh <word>` anywhere in the doc counts: any fenced
+# block (bash, sh, text, graphql, …), inline code and plain-text lines, a quoted "gh"
+# too. The word after `gh` must be on a read allowlist: `list` or `view` of a known
+# command group, `gh search`, `gh status`, or `gh api`; any other word (an alias, an
+# extension, a new command) is refused. `gh api` is parsed as gh parses it, short-flag
+# clusters included (-iXDELETE is -i -X DELETE): it must stay a GET (every -X/--method
+# is GET), take no --input and no field on REST. A GraphQL call uses its LAST query=
+# field, as gh does: an inline literal, or an @file the doc writes from exactly one
+# heredoc to that exact name, never `mutation`. No fenced block holds a mutation.
 cat > "$TMP/rcheck.py" <<'PY'
-import re, sys
+import re, shlex, sys
 text = open(sys.argv[1]).read().replace("\\\n", " ")
-GROUPS = ("issue|pr|api|repo|release|label|workflow|run|gist|secret|variable|cache|project|"
-          "ruleset|search|auth|codespace|extension|alias|config|org|ssh-key|gpg-key|"
-          "attestation|status|browse")
+LIST_VIEW = {"issue", "pr", "repo", "release", "label", "workflow", "run", "gist", "secret",
+             "variable", "cache", "project", "ruleset", "codespace", "extension", "alias",
+             "config", "org", "ssh-key", "gpg-key", "…", "..."}   # `gh … list` in prose
 READ_GROUPS = {"search", "status"}
+SHORT_VALUE, SHORT_BOOL = set("FHXfpqt"), set("i")
+LONG_VALUE = {"--method", "--field", "--raw-field", "--header", "--input", "--jq",
+              "--template", "--preview", "--hostname", "--cache"}
+LONG_BOOL = {"--paginate", "--slurp", "--silent", "--include", "--verbose"}
+HEREDOC_RE = re.compile(r"^[^\n]*?>[ \t]*(['\"]?)([^\s'\"<>;|&]+)\1[ \t]*<<-?[ \t]*(['\"]?)(\w+)\3"
+                        r"[^\n]*\n(.*?)^[ \t]*\4[ \t]*$", re.S | re.M)
+REDIRECT_RE = re.compile(r">>?[ \t]*(['\"]?)([^\s'\"<>;|&]+)\1")
 
 
 def extent(start):
@@ -633,50 +653,88 @@ def extent(start):
     return text[start:i]
 
 
-def literal(value):
-    """The text of a field value: a quoted literal, or the bare token."""
-    if value[:1] in "'\"":
-        end = value.find(value[0], 1)
-        return value[1:end if end > 0 else None]
-    return value.split()[0] if value.split() else ""
-
-
 def shown_file(name):
-    """The body of a heredoc the doc writes to `name`, or None."""
-    base = re.escape(name.rsplit("/", 1)[-1])
-    m = re.search(rf"[^\n]*{base}['\"]?\s*<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n(.*?)^\s*\1\s*$",
-                  text, re.S | re.M)
-    return m.group(2) if m else None
+    """The body of the one heredoc the doc writes to exactly `name`, or None when
+    there is none, or another redirection writes to that name too."""
+    bodies = [m.group(5) for m in HEREDOC_RE.finditer(text) if m.group(2) == name]
+    writes = [m for m in REDIRECT_RE.finditer(text) if m.group(2) == name]
+    return bodies[0] if len(bodies) == 1 and len(writes) == 1 else None
+
+
+def api_args(args):
+    """(methods, fields, positionals, --input given) as gh reads `gh api` args. A
+    redirection and its target count as positionals: bash still passes every
+    flag after them to gh."""
+    methods, fields, positional, has_input, i = [], [], [], False, 0
+    while i < len(args):
+        a = args[i]
+        i += 1
+        if a.startswith("--"):
+            name, eq, value = a.partition("=")
+            if name in LONG_BOOL:
+                continue
+            assert name in LONG_VALUE, f"an unknown gh api flag: {a}"
+            if not eq:
+                assert i < len(args), f"{name} without a value"
+                value, i = args[i], i + 1
+            if name == "--method":
+                methods.append(value)
+            elif name in ("--field", "--raw-field"):
+                fields.append(value)
+            elif name == "--input":
+                has_input = True
+            continue
+        if a.startswith("-") and len(a) > 1:
+            letters = a[1:]
+            while letters[:1] and letters[:1] in SHORT_BOOL:   # -i, -ii, then a value flag
+                letters = letters[1:]
+            if not letters:
+                continue
+            flag, value = letters[0], letters[1:]
+            assert flag in SHORT_VALUE, f"an unknown gh api flag: {a}"
+            if value:
+                value = value[1:] if value.startswith("=") else value
+            else:
+                assert i < len(args), f"-{flag} without a value"
+                value, i = args[i], i + 1
+            if flag == "X":
+                methods.append(value)
+            elif flag in "fF":
+                fields.append(value)
+            continue
+        positional.append(a)
+    return methods, fields, positional, has_input
 
 
 fences = [m.group(2) for m in re.finditer(r"^[ \t]*(`{3,}|~{3,})[^\n]*\n(.*?)^[ \t]*\1[ \t]*$",
                                           text, re.S | re.M)]
 assert not any(re.search(r"\bmutation\b", f) for f in fences), "a GraphQL mutation in a fence"
-cmds = [(m.group(1), extent(m.start())) for m in
-        re.finditer(rf"(?<![\w/.-])gh\s+({GROUPS})(?![\w-])", text)]
-assert any(g == "api" for g, _ in cmds) and any(g != "api" for g, _ in cmds), "no gh command found"
-for group, cmd in cmds:
-    rest = cmd.split(None, 2)[2] if len(cmd.split(None, 2)) > 2 else ""
+cmds = [extent(m.start()) for m in re.finditer(r"(?<![\w/.-])(['\"]?)gh\1[ \t]+(?=\S)", text)]
+groups = []
+for cmd in cmds:
+    try:
+        toks = shlex.split(cmd)
+    except ValueError:
+        raise AssertionError(f"a gh command that cannot be read: {cmd}")
+    assert len(toks) > 1 and toks[0] == "gh", cmd
+    group, rest = toks[1], toks[2:]
+    groups.append(group)
     if group != "api":
-        verb = rest.split()[0] if rest.split() else ""
-        assert group in READ_GROUPS or verb in ("list", "view"), cmd
+        assert group in READ_GROUPS or (group in LIST_VIEW and rest[:1] in (["list"], ["view"])), cmd
         continue
-    for m in re.finditer(r"(?:^|\s)(?:-X|--method)(?:=|\s*)['\"]?([A-Za-z]*)", cmd):
-        assert m.group(1).upper() == "GET", cmd
-    assert not re.search(r"(?:^|\s)--input\b", cmd), cmd
-    endpoint = next((t for t in rest.split() if not t.startswith("-")), "")
-    if endpoint.strip("'\"") != "graphql":
-        assert not re.search(r"(?:^|\s)(?:-[fF]|--(?:raw-)?field)", cmd), cmd
+    methods, fields, positional, has_input = api_args(rest)
+    assert all(m.upper() == "GET" for m in methods), cmd
+    assert not has_input, cmd
+    if positional[:1] != ["graphql"]:
+        assert not fields, cmd
         continue
-    q = re.search(r"(?:^|\s)(?:-[fF]|--(?:raw-)?field)(?:=|\s*)query=(.*)", cmd, re.S)
-    assert q, f"a GraphQL call without a shown query: {cmd}"
-    value = q.group(1)
-    if value.startswith("@"):
-        body = shown_file(value[1:].split()[0].strip("'\""))
-    else:
-        body = literal(value)
+    queries = [f[len("query="):] for f in fields if f.startswith("query=")]
+    assert queries, f"a GraphQL call without a shown query: {cmd}"
+    value = queries[-1]   # gh keeps the last
+    body = shown_file(value[1:]) if value.startswith("@") else value
     assert body is not None, f"the GraphQL query is not shown: {cmd}"
     assert body.lstrip().startswith(("query", "{")) and not re.search(r"\bmutation\b", body), cmd
+assert "api" in groups and any(g != "api" for g in groups), "no gh command found"
 PY
 if python3 "$TMP/rcheck.py" "$DOC"; then
   pass "R: every gh call in the doc (any fence, inline code, plain text) is a list, view, api GET or a shown GraphQL query (never a mutation)"
@@ -712,13 +770,43 @@ r_variant fail workflow-run "$(fence bash 'gh workflow run ci.yml')"
 r_variant fail plain-line 'gh issue close 5'
 r_variant fail inline-code 'Then run `gh pr merge 5 --squash` to finish.'
 r_variant fail tilde-fence "$(printf '~~~\ngh issue comment 5 -b x\n~~~')"
+r_variant fail cluster-iX "$(fence bash 'gh api -iX DELETE repos/o/r/issues/comments/1')"
+r_variant fail cluster-iXglued "$(fence bash 'gh api -iXDELETE repos/o/r/issues/comments/1')"
+r_variant fail cluster-iF "$(fence bash 'gh api repos/o/r/issues/1 -iFstate=closed')"
+r_variant fail gql-last-query-file "$(fence bash "gh api graphql -f query='{ viewer { login } }' -F query=@close.graphql")"
+r_variant fail gql-last-query-var "$(fence bash "gh api graphql -f query='{ viewer { login } }' -f query=\"\$q\"")"
+r_variant fail gql-herestring "$(fence bash "gh api graphql -F query=@- <<< \"\$Q\"")"
+r_variant fail quoted-gh '"gh" issue close 5'
+r_variant fail alias-use "$(fence bash 'gh c 5')"
+r_variant fail other-command "$(fence bash 'gh agent-task create "fix it"')"
+r_variant fail extension "$(fence bash 'gh my-ext delete')"
+r_variant fail extension-list "$(fence bash 'gh my-ext list')"
+r_variant fail after-redirect "$(fence bash 'gh api repos/o/r/issues/1 < /dev/null -X DELETE')"
+r_variant fail rest-input "$(fence bash 'gh api repos/o/r/issues/1 --input body.json')"
+r_variant fail unknown-long-flag "$(fence bash 'gh api --nope repos/o/r/issues/1')"
+r_variant fail unknown-short-flag "$(fence bash 'gh api -Z x repos/o/r/issues/1')"
+r_variant fail gql-file-other-name "$(fence bash "cat > xq.graphql <<'EOF'
+query { viewer { login } }
+EOF
+printf 'mut%sation { closeIssue(input:{issueId:\"x\"}) { clientMutationId } }' > q.graphql
+gh api graphql -F query=@q.graphql")"
+r_variant fail gql-file-rewritten "$(fence bash "cat > q.graphql <<'EOF'
+query { viewer { login } }
+EOF
+printf 'mut%sation { closeIssue(input:{issueId:\"x\"}) { clientMutationId } }' > q.graphql
+gh api graphql -F query=@q.graphql")"
 r_variant pass rest-get "$(fence bash 'gh api -X GET repos/o/r/issues/1 --jq .title')"
+r_variant pass cluster-iXGET "$(fence bash 'gh api -iXGET repos/o/r/issues/1')"
+r_variant pass cluster-iX-GET "$(fence bash 'gh api -iX GET repos/o/r/issues/1')"
+r_variant pass X-eq-GET "$(fence bash 'gh api -X=GET repos/o/r/issues/1')"
+r_variant pass quoted-gh-read '"gh" issue list --limit 5'
+r_variant pass gql-last-query-shown "$(fence bash "gh api graphql -F query=@close.graphql -f query='{ viewer { login } }'")"
 r_variant pass gql-file-shown "$(fence bash "cat > q.graphql <<'EOF'
 query { viewer { login } }
 EOF
 gh api graphql -F query=@q.graphql")"
 if [ -z "$R_BAD" ]; then
-  pass "R: the check refuses an unshown or mutating GraphQL query (file, variable, any fence), -X other than GET (-XDELETE, --method=PATCH), REST fields, and release/label/workflow writes in any fence, inline code or plain text; a GET and a shown query file pass"
+  pass "R: the check refuses an unshown or mutating GraphQL query (file, variable, any fence, a last query= field, a file of another name or written twice), -X other than GET (-XDELETE, --method=PATCH, -iX DELETE), REST fields (-iFx=1), any gh word off the read allowlist (alias, extension, other command, quoted \"gh\"), and release/label/workflow writes in any fence, inline code or plain text; a GET (-iXGET too) and a shown query file pass"
 else
   fail "R: the read-only check misjudged:$R_BAD"
 fi
@@ -789,7 +877,8 @@ if doc_has '**`found_in_review`: reported, not surfaced later.**' \
    && doc_has 'An explicit cause negation refuses `#N` anywhere in the issue' \
    && doc_has 'a negation in another sentence never reaches it' \
    && doc_has 'spot-check every entry tagged `found_in_review` before you publish a rate' \
-   && doc_has 'A review phrase never counts when its sentence says the review did not report the defect' \
+   && doc_has 'A review phrase never counts when its clause says the review did not report the defect' \
+   && doc_has 'The clause ends at a `:`, `;`, em dash or sentence end' \
    && doc_has 'matches only the revert its footer names' \
    && doc_has 'stderr says it is counted'; then
   pass "D: the doc explains found_in_review, its miss rule and spot-check, which rate answers which question, the undo chain, the re-land and Reapply rules and the negation scope"
