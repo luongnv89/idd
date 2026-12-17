@@ -450,6 +450,8 @@ printf '{"before":"%s","after":"%s","children":[8,9],"planned":["Part one","Part
 printf '{"before":"%s","after":"%s","children":[8,9,10],"planned":["Part one","Part two"]}' "$SPIN_PARENT" "$SPIN_BOUND" | run "$SCRIPTS/gi-spinoff.py" split verify
 printf '{"before":"no criteria here","after":"x","children":[8]}' | run "$SCRIPTS/gi-spinoff.py" split verify
 printf '\xff' | run "$SCRIPTS/gi-spinoff.py" split gate
+printf '{"changed":["a.py"],"cycle_left":true,"attempted":0,"findings":[{"kind":"note","location":"a.py:1"},{"kind":"note","category":"security","location":"a.py:2"},{"kind":"flaky-test"},{"kind":"note","location":"b.py:1"}]}' | run "$SCRIPTS/gi-spinoff.py" inloop
+printf '{"changed":["a.py"],"findings":[]}' | run "$SCRIPTS/gi-spinoff.py" inloop
 
 # gi-branch — derive a name locally (never --from-issue here: that needs gh).
 run "$SCRIPTS/gi-branch.py" 42 --title "Fix login crash on mobile" --type bug --no-config

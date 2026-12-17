@@ -32,7 +32,7 @@ gh pr create --title "{pr_title}" --body "{pr_body}"
 
 Once the PR is created or adopted, run the claim's *Release* (`references/docs/plan-and-claim.md`).
 
-**File discovered issues.** Then file what the run saw and did not fix, by `references/discovered-issues.md` with `{N}` this issue: the implementer's *Out of scope* items (`out-of-scope`), final QA `pre_existing` (`pre-existing`) and `action: "note"` findings (`note`). Report failures without failing delivery. Include Step 4's `flaky-test` results; never file those twice.
+**File discovered issues.** Then file what the run saw and did not fix, by `references/discovered-issues.md` with `{N}` this issue: the implementer's *Out of scope* items (`out-of-scope`), final QA `pre_existing` (`pre-existing`) and `action: "note"` findings (`note`). A finding Step 4 closed under *Fix or file* (`in_loop_fixed`) is never filed: it is a `fixed` row. Report failures without failing delivery. Include Step 4's `flaky-test` results; never file those twice.
 
 **PR title:** `{type}({scope}): {description} (#{issue_number})` (`references/docs/naming-conventions.md`)
 

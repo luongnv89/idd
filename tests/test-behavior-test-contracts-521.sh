@@ -132,7 +132,7 @@ flaky_rule_ok() {
   local r
   r="$(anchor_region "$1" rs-qa-evaluate)" || return 1
   r="$(printf '%s\n' "$r" | tr '\n' ' ')"
-  has "$r" 'AND no static check failed AND no flaky test is open → exit loop, QA passed\.' &&
+  has "$r" 'AND no static check failed AND no flaky test is open AND no in-loop fix is due → exit loop, QA passed\.' &&
     has "$r" 'failed in an earlier cycle and passes now with no change on its code path is \*\*flaky\*\*: never evidence for a criterion' &&
     has "$r" 'and a finding for the fixer' &&
     has "$r" 'that keeps the cycle from clean until it ends root-caused' &&
@@ -143,7 +143,7 @@ flaky_rule_ok() {
 # flaky_exit_ok STEP4 — Loop controls' statement of the clean exit waits for
 # an open flaky test too.
 flaky_exit_ok() {
-  grep -qE '^- \*\*Exit on clean:\*\* stop as soon as review passes AND tests pass AND no static check failed AND no flaky test is open$' "$1"
+  grep -qE '^- \*\*Exit on clean:\*\* stop as soon as review passes AND tests pass AND no static check failed AND no flaky test is open AND no in-loop fix is due$' "$1"
 }
 
 # flaky_record_ok TEMPLATES — the Decision Record line sits directly after
@@ -300,10 +300,10 @@ check "B8: a flaky finding that never reaches the fixer turns the Step 4 check r
 mutate "$STEP4" step4-clean.md ' that keeps the cycle from clean until it ends root-caused' '. It ends root-caused' \
   && ! flaky_rule_ok "$TMP/step4-clean.md"
 check "B8: a flaky test that lets the cycle exit clean turns the Step 4 check red" "$?"
-mutate "$STEP4" step4-exit.md 'AND no static check failed AND no flaky test is open → exit loop' 'AND no static check failed → exit loop' \
+mutate "$STEP4" step4-exit.md 'AND no static check failed AND no flaky test is open AND no in-loop fix is due → exit loop' 'AND no static check failed AND no in-loop fix is due → exit loop' \
   && ! flaky_rule_ok "$TMP/step4-exit.md"
 check "B8: a clean-exit bullet that ignores an open flaky test turns the Step 4 check red" "$?"
-mutate "$STEP4" step4-loop-exit.md 'tests pass AND no static check failed AND no flaky test is open' 'tests pass AND no static check failed' \
+mutate "$STEP4" step4-loop-exit.md 'tests pass AND no static check failed AND no flaky test is open AND' 'tests pass AND no static check failed AND' \
   && ! flaky_exit_ok "$TMP/step4-loop-exit.md"
 check "B8: an Exit on clean that ignores an open flaky test turns the Loop controls check red" "$?"
 mutate "$STEP4" step4-no-actor.md 'tracked by Step 4 in a verified open' 'tracked in a verified open' \
