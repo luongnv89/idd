@@ -135,7 +135,7 @@ Inline defaults: `review.max_cycles: 3`, `review.soft_pass: true`, `review.auto_
 
 ## Progress record <!-- a:rv-progress -->
 
-A killed review can resume (`--resume`, or by the auto default; `--no-resume` never does). `--review-only` keeps a separate record of its own. Write a record per PR with `shared/scripts/gi-progress.py` at every `[N/7]` start, at each cycle, and before every push, body edit or merge; read it once Step 1 has fixed `N`. It holds only the step, the cycle count, findings, the profile and the last effect. **A record never satisfies or skips a safety gate:** Step 1 always runs live, `qa_handoff` is never restored, and any doubt is stale (start from Step 1). Rules: `references/progress-record-mechanics.md` — **read it now**.
+A killed review can resume (`--resume`, or by the auto default; `--no-resume` never does). `--review-only` keeps a separate record of its own. Write a record per PR with `shared/scripts/gi-progress.py` at every `[N/7]` start, at each cycle, and before every push, body edit or merge; read it once Step 1 has fixed `N`. It holds only the step, cycle, findings, in-loop fixes, profile and last effect. **A record never satisfies or skips a safety gate:** Step 1 always runs live, `qa_handoff` is never restored, and any doubt is stale (start from Step 1). Rules: `references/progress-record-mechanics.md` — **read it now**.
 
 ---
 

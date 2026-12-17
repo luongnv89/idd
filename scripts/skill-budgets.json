@@ -69,19 +69,19 @@
     },
     "issue-pr-review": {
       "always_read": {
-        "budget": 83835,
+        "budget": 84234,
         "files": [
           "references/progress-record-mechanics.md",
           "references/report-templates.md",
           "references/review-loop-mechanics.md"
         ],
-        "measured": 83747
+        "measured": 84234
       },
-      "budget": 363772,
-      "measured": 363772,
+      "budget": 365229,
+      "measured": 365229,
       "skill_md": {
         "budget": 18360,
-        "measured": 18341
+        "measured": 18338
       }
     },
     "issue-resolver": {

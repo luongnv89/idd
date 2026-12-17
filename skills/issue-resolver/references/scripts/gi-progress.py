@@ -60,10 +60,16 @@ Patch keys (a closed set — anything else is exit 3, and nothing is written)
             revision lifts a block, so it is earned again in the session that
             relies on it, its diagnostics rerun, and never recorded
   reviewer  linked_issue, profile, prepass_head, cycle, findings {open[] <= 50,
-            noted[] <= 50}, history[] <= 2 lists of finding signatures
+            noted[] <= 50}, history[] <= 2 lists of finding signatures,
+            in_loop {tried[] <= 50, fixed[] <= 50}: the Fix-or-file state.
+            `tried` is every finding that had its one in-loop fix attempt, in
+            attempt order, so its length is the attempts spent; `fixed` holds
+            the tried findings the fixer listed as fixed that no review since
+            has reported again
   Effect kinds: resolver issue_edit, issue_comment, label_edit, push,
   pr_create, run_log;
-  reviewer push, body_edit, merge. Nested objects are closed key sets too;
+  reviewer push, body_edit, merge. A review-only patch carrying in_loop is
+  exit 3: a review-only run never fixes. Nested objects are closed key sets too;
   `research` alone is opaque data, kept only to seed a verify-first research
   pass, and never read for a gate. Strings are capped (a summary at 2,000
   characters, a finding's text at 500) and the whole record at 256 KiB.
@@ -95,8 +101,9 @@ Steps and transitions
   Above the mark, only the next step is legal, plus the reviewer's 1 -> 3 and
   3|4|5 -> 7; `closing` is legal from anywhere. `completed` grows on each
   forward edge. Monotone on every write, re-walks included: qa.cycle and the
-  reviewer's cycle never decrease, qa.premise_ledger only grows (the stored
-  list must stay its prefix), and profile only moves light -> full.
+  reviewer's cycle never decrease, qa.premise_ledger and in_loop.tried only
+  grow (the stored list must stay its prefix), and profile only moves
+  light -> full. in_loop.fixed is replaced by each write that sends it.
 
   `resume: true` marks a resumed session: `resumed` counts up, `resumed_at` is
   stamped, and caller_run_id is replaced by the patch's value (null when the
@@ -206,7 +213,7 @@ SKILL_KEYS = {
     "issue-resolver": frozenset({"base", "issue_updated_at", "profile", "analysis_reuse",
                                  "worktree", "research", "plan", "qa", "repro", "discoveries"}),
     "issue-pr-review": frozenset({"linked_issue", "profile", "prepass_head", "cycle",
-                                  "findings", "history"}),
+                                  "findings", "history", "in_loop"}),
 }
 # A record can never carry a fact that satisfies a gate, and a caller can never
 # claim a fact the script measures. Both are refused by name at exit 3.
@@ -642,6 +649,10 @@ def validate_patch(patch, skill: str, mode: str) -> dict:
             _closed(patch["findings"], {"open", "noted"}, "findings")
             for key in ("open", "noted"):
                 _findings(patch["findings"].get(key, []), 50, f"findings.{key}")
+        if "in_loop" in patch:
+            _closed(patch["in_loop"], {"tried", "fixed"}, "in_loop")
+            for key in ("tried", "fixed"):
+                _findings(patch["in_loop"].get(key, []), 50, f"in_loop.{key}")
         if "history" in patch:
             history = patch["history"]
             if not isinstance(history, list) or len(history) > 2:
@@ -730,6 +741,14 @@ def _merge(record: dict, patch: dict, skill: str, measured: dict, now: str,
             out["qa"] = new
         elif key == "findings":
             out["findings"] = {**(out.get("findings") or {}), **value}
+        elif key == "in_loop":
+            old = out.get("in_loop") or {}
+            new = {**old, **value}
+            # Attempts spent never go back: a resume must not try a finding twice.
+            old_tried = old.get("tried") or []
+            if _canonical((new.get("tried") or [])[:len(old_tried)]) != _canonical(old_tried):
+                raise InvalidInput("in_loop.tried may only grow — the stored list must stay its prefix")
+            out["in_loop"] = new
         elif key == "profile":
             if out.get("profile") == "full" and value == "light":
                 raise InvalidInput("profile may only move light -> full")
@@ -779,6 +798,8 @@ def _review_only_guard(patch: dict) -> None:
     """A review-only run never fixes, pushes, edits or merges: its record cannot say it did."""
     if "effect" in patch:
         raise InvalidInput("a review-only record carries no effect")
+    if "in_loop" in patch:
+        raise InvalidInput("a review-only record carries no in-loop fix state")
     if patch.get("step") == 6:
         raise InvalidInput("a review-only run has no step 6")
 
