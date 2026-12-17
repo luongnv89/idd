@@ -15,7 +15,8 @@
 #
 # The sensitive-change gate's test obligations are named after their probe ids
 # (p4 … p16), so `grep -n 'p7-' tests/test-progress-records-542.sh` finds the
-# case that discharges p7. p17 … p21 pin review findings the same way.
+# case that discharges p7. p17 … p21 pin review findings the same way, and
+# p760 the reviewer's in-loop fix state.
 #
 # Usage: bash tests/test-progress-records-542.sh
 # Returns: exit 0 if all checks pass, exit 1 on failure.
@@ -715,6 +716,59 @@ gp "$M" --read --skill issue-pr-review --number 90
 [ "$(js 'd["status"]')" = absent ]; check "p690i-mismatch-absent: a record of the other mode reads absent" "$?"
 gp "$M" --read --skill issue-resolver --number 90 --mode fix
 [ "$RC" = 2 ]; check "p690j-mode-reviewer-only: --mode with the resolver is a usage error (rc=$RC)" "$?"
+
+# ─── p760: the reviewer's in-loop fix state survives a kill ──────────────────
+# Fix or file spends one attempt per finding, three per run. A resumed review
+# restores the findings already tried (their count is the attempts spent) and
+# the fixed rows, so it reports and budgets as an uninterrupted run would.
+L="$TMP/inloop"; new_repo "$L" feat/91-inloop
+put "$L" start issue-pr-review 91 '{"step": 1, "profile": "full"}'; RCS=$RC
+T1='{"kind": "pre-existing", "title": "Fix stale pointer", "location": "a.md:3", "observation": "points at a removed step", "description": "the pointer names a step that no longer exists"}'
+T2='{"kind": "note", "title": "Name the flag", "location": "b.sh:7", "observation": "flag is unnamed", "description": "name the flag"}'
+BAD="$(K="$L" walk issue-pr-review 91 '{"step": 3, "cycle": 1}' '{"step": 4}' '{"step": 5}' '{"step": 6}' \
+  "{\"in_loop\": {\"tried\": [$T1]}}" \
+  "{\"findings\": {\"open\": [], \"noted\": []}, \"in_loop\": {\"fixed\": [$T1]}}" \
+  '{"step": 3, "cycle": 2}' '{"step": 4}' '{"step": 5}' '{"step": 6}' \
+  "{\"in_loop\": {\"tried\": [$T1, $T2]}}")"
+gp "$L" --read --skill issue-pr-review --number 91
+[ "$RCS" = 0 ] && [ -z "$BAD" ] && [ "$(js 'd["status"]')" = ok ] \
+  && [ "$(js 'len(d["record"]["in_loop"]["tried"])')" = 2 ] \
+  && [ "$(js 'd["record"]["in_loop"]["fixed"][0]["location"]')" = "a.md:3" ]
+check "p760a-restored: tried and fixed read back as sent; a tried-only write keeps fixed${BAD:+ —$BAD}" "$?"
+INL="$L/.git/idd/progress/issue-pr-review-91.json"; BEFORE="$(cat "$INL")"
+put "$L" write issue-pr-review 91 "{\"in_loop\": {\"tried\": [$T1]}}"; RCD=$RC
+put "$L" write issue-pr-review 91 "{\"in_loop\": {\"tried\": [$T2, $T1]}}"; RCO=$RC
+put "$L" write issue-pr-review 91 '{"in_loop": {"tried": []}}'; RCE=$RC
+[ "$RCD$RCO$RCE" = 333 ] && [ "$(cat "$INL")" = "$BEFORE" ]
+check "p760b-attempts-never-return: a tried list that drops, reorders or empties stored entries exits 3 and writes nothing (rc=$RCD$RCO$RCE)" "$?"
+put "$L" write issue-pr-review 91 "{\"step\": 3, \"cycle\": 3, \"in_loop\": {\"fixed\": []}}"; RCF=$RC
+gp "$L" --read --skill issue-pr-review --number 91
+[ "$RCF" = 0 ] && [ "$(js 'd["record"]["in_loop"]["fixed"]')" = "[]" ] && [ "$(js 'len(d["record"]["in_loop"]["tried"])')" = 2 ]
+check "p760c-fixed-replaced: a later review that reports a fix again drops it from fixed; tried stays (rc=$RCF)" "$?"
+BEFORE="$(cat "$INL")"
+put "$L" write issue-pr-review 91 '{"in_loop": {"attempted": 1}}'; RCK=$RC
+put "$L" write issue-pr-review 91 '{"in_loop": {"tried": ["x"], "verdict": "fix"}}'; RCV=$RC
+[ "$RCK$RCV" = 33 ] && [ "$(cat "$INL")" = "$BEFORE" ]
+check "p760d-closed-keys: an unknown or forbidden in_loop key exits 3 and writes nothing (rc=$RCK$RCV)" "$?"
+put "$L" start issue-resolver 91 '{"step": 0}'
+put "$L" write issue-resolver 91 '{"in_loop": {"tried": []}}'; RCR=$RC
+(cd "$L" && printf '%s' '{"step": 1, "profile": "full"}' | python3 "$SCRIPT" --start --skill issue-pr-review --number 91 --mode review-only >/dev/null 2>&1)
+RC=0; (cd "$L" && printf '%s' '{"in_loop": {"tried": []}}' | python3 "$SCRIPT" --write --skill issue-pr-review --number 91 --mode review-only >/dev/null 2>&1) || RC=$?
+[ "$RCR" = 3 ] && [ "$RC" = 3 ]
+check "p760e-reviewer-fix-only: in_loop is refused on a resolver record and a review-only record (rc=$RCR/$RC)" "$?"
+SHA760="$(git -C "$L" rev-parse HEAD)"
+put "$L" write issue-pr-review 91 "{\"effect\": {\"kind\": \"push\", \"state\": \"intent\", \"key\": {\"sha\": \"$SHA760\"}}, \"in_loop\": {\"fixed\": [$T1]}}"; RCP=$RC
+gp "$L" --read --skill issue-pr-review --number 91
+[ "$RCP" = 0 ] && [ "$(js 'd["record"]["in_loop"]["fixed"][0]["location"]')" = "a.md:3" ] && [ "$(js 'd["record"]["effect"]["kind"]')" = push ]
+check "p760l-fixed-with-push-intent: in_loop.fixed rides in the push-intent patch, so a kill after the fixer returns keeps it (rc=$RCP)" "$?"
+ROW760="$(grep -E '^\| Step 6, before the fixer spawn \| `in_loop\.tried`' "$RV/references/progress-record-mechanics.md")"
+[ -n "$ROW760" ]; check "p760f the patch table writes in_loop.tried before the fixer spawn" "$?"
+printf '%s' "$ROW760" | grep -qF 'the push intent carries `in_loop.fixed`'
+check "p760j the fixer's fixes ride in the push-intent patch, so a kill after the fixer returns keeps them (AC1)" "$?"
+anchor_check_flat "$RV" rvm-progress-resume 'Every resume restores .in_loop. first' "p760k every resume restores the in-loop state"
+anchor_check_flat "$RV" rvm-progress-resume '.attempted. is the length of .tried.' "p760g a resume restores the attempts spent (AC2)"
+anchor_check_flat "$RV" rvm-progress-resume 'a finding with a .tried. entry.s .kind. and .location. gets .tried: true.' "p760h a resume never attempts a tried finding again (AC3)"
+anchor_check_flat "$RV" rvm-progress-resume 'a .fixed. entry is a .fixed. row unless reported again' "p760i a resume reports the restored fixed rows (AC1)"
 
 # ─── S5: clear, usage and degrade exits; text stays data ─────────────────────
 gp "$C" --clear --skill issue-resolver --number 23

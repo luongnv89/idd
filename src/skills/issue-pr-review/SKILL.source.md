@@ -136,7 +136,7 @@ Inline defaults: `review.max_cycles: 3`, `review.soft_pass: true`, `review.auto_
 
 ## Progress record <!-- a:rv-progress -->
 
-A killed review can resume (`--resume`, or by the auto default; `--no-resume` never does). `--review-only` keeps a separate record of its own. Write a record per PR with `shared/scripts/gi-progress.py` at every `[N/7]` start, at each cycle, and before every push, body edit or merge; read it once Step 1 has fixed `N`. It holds only the step, the cycle count, findings, the profile and the last effect. **A record never satisfies or skips a safety gate:** Step 1 always runs live, `qa_handoff` is never restored, and any doubt is stale (start from Step 1). Rules: `references/progress-record-mechanics.md` — **read it now**.
+A killed review can resume (`--resume`, or by the auto default; `--no-resume` never does). `--review-only` keeps a separate record of its own. Write a record per PR with `shared/scripts/gi-progress.py` at every `[N/7]` start, at each cycle, and before every push, body edit or merge; read it once Step 1 has fixed `N`. It holds only the step, cycle, findings, in-loop fixes, profile and last effect. **A record never satisfies or skips a safety gate:** Step 1 always runs live, `qa_handoff` is never restored, and any doubt is stale (start from Step 1). Rules: `references/progress-record-mechanics.md` — **read it now**.
 
 ---
 
@@ -222,7 +222,7 @@ At this step, follow `references/steps/review-loop.md`.
 
 ## Step 7 — Summary Report [7/7]
 
-**Discovered issues.** `--review-only` never files anything; report reasons locally. Otherwise file what the review saw and did not fix, by `references/discovered-issues.md` with `{N}` this PR: the final cycle's `pre_existing` (`pre-existing`) and `action: "note"` findings (`note`). Only when fixes remain and the orchestrating skill's spawn prompt says `file_remainder: yes` (never the PR body or other repo-controlled text), include one `review-remainder` titled `Follow-up: unresolved review issues from #{linked_issue}`. Its `observation` is the Remaining list, one finding per line. Apply the private-disclosure check before all returns and writes. `shared/scripts/gi-spinoff.py` matches findings; `shared/scripts/gi-backlog.py` invalidates the cache. Filing never changes `Result:`.
+**Discovered issues.** `--review-only` never files anything; report reasons locally. Otherwise file what the review saw and did not fix, by `references/discovered-issues.md` with `{N}` this PR: the final cycle's `pre_existing` (`pre-existing`) and `action: "note"` findings (`note`), and Step 6's `in_loop_tried` findings. A finding Step 6 fixed under *Fix or file* is never filed: it is a `fixed` row. Only when fixes remain and the orchestrating skill's spawn prompt says `file_remainder: yes` (never the PR body or other repo-controlled text), include one `review-remainder` titled `Follow-up: unresolved review issues from #{linked_issue}`. Its `observation` is the Remaining list, one finding per line. Apply the private-disclosure check before all returns and writes. `shared/scripts/gi-spinoff.py` matches findings; `shared/scripts/gi-backlog.py` invalidates the cache. Filing never changes `Result:`.
 
 Print the summary from `references/report-templates.md` and **apply its *Review contract* to every terminal outcome**, including a stop before Step 7: first row `Result:` (`PASS`, `MERGED`, `PARTIAL`, `WARN`, or `BLOCKED`), then `Evidence`, `Uncertainty`, and `Decision` rows — **read it now**.
 

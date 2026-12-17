@@ -114,6 +114,7 @@ report-level finding, non-blocking, outside the soft-pass and strict note count:
   Pre-existing:      ○ {n} not caused by this PR (not blocking)
     ● [{category}] {description} ({file}:{line})
   Discovered issues:
+    ✓ fixed in this run — {title} ({location})
     ✓ filed #{n} — {title}
     ○ already filed #{n} — {title}
     ○ not filed — {title} ({reason})
@@ -136,7 +137,7 @@ cycle's `pre_existing` is non-empty (`references/review-loop-mechanics.md`,
 
 Print the `Discovered issues:` block only when Step 7 listed a finding
 (`references/discovered-issues.md`, *Report*). Every finding it listed appears
-there once: filed, already filed, or not filed with its reason.
+there once: fixed in this run, filed, already filed, or not filed with its reason.
 
 When Step 4 was skipped under `qa_handoff = trusted`, its `Result: PARTIAL` is
 carried here rather than dropped — the `Tests:` line reports the skip and the

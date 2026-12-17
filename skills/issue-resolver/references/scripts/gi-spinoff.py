@@ -3,6 +3,9 @@
 
 Two jobs share one body skeleton, so they share one script:
 
+  inloop                  Before any of those findings is filed: decide, per
+                          finding, fix it in this run or file it, by the
+                          stated little-effort boundary below.
   discovered --source N   A resolve or review found problems it will not fix.
                           Decide, per finding, create / already filed / waived,
                           and render each new issue's conforming body, ending
@@ -61,6 +64,38 @@ discovered — request
   instruction in one is refused. What the agent saw in the code goes in
   `observation` and `location`, kept as Reporter Context.
 
+inloop — request
+  {"changed": ["<path the branch changes against its base>", ...],
+   "cycle_left": true | false,        a review cycle remains to check the fix
+   "attempted": 0,                    fix attempts already spent this run
+   "findings": [{"kind": "pre-existing" | "note" | "out-of-scope" |
+                         "flaky-test" | "review-remainder",
+                 "category": "<the reviewer's category>",       optional
+                 "location": "<path:line>",                     optional
+                 "locations": ["<path:line>" | {"file", "line"}, ...],  optional
+                 "tried": false}]}         this finding already had its attempt
+
+  The little-effort boundary. A finding is fixed in this run, never filed, when
+  every rule holds, checked in this order; the first that fails is the reason
+  it is filed:
+    kind          a pre-existing, note or out-of-scope finding (a flaky test
+                  and a review remainder are always filed)
+    category      not security (disclosure screening governs it) and not
+                  constraints (a stated constraint stays the reporter's call)
+    no-location   it names at least one place
+    several-files every place it names is in one file
+    outside-diff  that file is in `changed`
+    tried         it has not had its fix attempt in this run
+    no-cycle      `cycle_left` is true
+    budget        fewer than IN_LOOP_BUDGET fix attempts are spent this run,
+                  counting `attempted` and the fix verdicts before it in this
+                  request, so the reviewer's order (highest confidence first)
+                  decides which fit
+  Each answer depends only on the request, so the same finding in the same
+  run state gets the same verdict on every run. Paths compare after `./` and
+  repeated `/` are dropped. A `locations` entry may be the reviewer's
+  `{"file", "line"}` object; only its file is compared.
+
 split gate — request
   {"body": "<body as first fetched>", "split_at": "S".."XL" | "never",
    "normalized_this_run": false,
@@ -94,7 +129,8 @@ split plan — a sub-issue title lands on the parent's `## Children` line, so a
 Exit codes
   0  answered — read the verdict in the JSON. This script never exits 1.
   2  usage error.
-  3  invalid input — a finding without criteria, a finding left unfiled
+  3  invalid input — an inloop request without `changed`, `cycle_left` or
+     `findings`, or with a value of the wrong type, a finding without criteria, a finding left unfiled
      without a reason (only a note or an out-of-scope finding may be), a code
      location in a finding's intent text, a parent criterion no sub-issue
      claims, a sub-issue title that reads as a marker, a listed issue whose
@@ -174,6 +210,10 @@ DISCOVERED_LABEL = "discovered"
 # gi-stats.py counts an issue with this label as planned work, not as a bug
 # that followed a merge, so an exhausted review's remainder keeps it.
 REMAINDER_LABEL = "auto-pilot-followup"
+# inloop: the most findings one run may try to fix instead of filing them.
+IN_LOOP_BUDGET = 3
+IN_LOOP_KINDS = ("pre-existing", "note", "out-of-scope")
+IN_LOOP_NEVER_CATEGORIES = ("security", "constraints")
 
 
 class InvalidInput(Exception):
@@ -1040,6 +1080,87 @@ def split_verify(request: dict) -> dict:
     return {"verdict": "mismatch" if reasons else "bound", "reasons": reasons}
 
 
+# --- inloop -------------------------------------------------------------------
+
+
+def _repo_path(value: object, where: str) -> str:
+    if isinstance(value, dict):
+        value = value.get("file")
+    if not isinstance(value, str) or not value.strip() or "\n" in value:
+        raise InvalidInput(f"{where} must be a one-line path")
+    path = value.strip()
+    while path.startswith("./"):
+        path = path[2:]
+    return re.sub(r"/{2,}", "/", path)
+
+
+def _in_loop_verdict(raw: object, index: int, changed: set[str]) -> str | None:
+    """The first rule `raw` fails, or None when it may be fixed (budget and cycle aside)."""
+    where = f"findings[{index}]"
+    if not isinstance(raw, dict):
+        raise InvalidInput(f"{where} must be an object")
+    kind = raw.get("kind")
+    if kind not in KINDS:
+        raise InvalidInput(f"{where}: `kind` must be one of {', '.join(KINDS)}")
+    category = raw.get("category")
+    if category is not None and not isinstance(category, str):
+        raise InvalidInput(f"{where}: `category` must be a string")
+    tried = raw.get("tried", False)
+    if not isinstance(tried, bool):
+        raise InvalidInput(f"{where}: `tried` must be true or false")
+    places = []
+    if raw.get("location") is not None:
+        places.append(raw["location"])
+    extra = raw.get("locations", [])
+    if not isinstance(extra, list):
+        raise InvalidInput(f"{where}: `locations` must be a list")
+    places.extend(extra)
+    files = {_location_file_line(_repo_path(place, f"{where} location"))[0] for place in places}
+    if kind not in IN_LOOP_KINDS:
+        return "kind"
+    if isinstance(category, str) and category.strip().casefold() in IN_LOOP_NEVER_CATEGORIES:
+        return "category"
+    if not files:
+        return "no-location"
+    if len(files) > 1:
+        return "several-files"
+    if next(iter(files)) not in changed:
+        return "outside-diff"
+    if tried:
+        return "tried"
+    return None
+
+
+def in_loop(request: dict) -> dict:
+    changed_raw = request.get("changed")
+    if not isinstance(changed_raw, list):
+        raise InvalidInput("`changed` must be a list of paths")
+    changed = {_repo_path(path, "changed[]") for path in changed_raw}
+    cycle_left = request.get("cycle_left")
+    if not isinstance(cycle_left, bool):
+        raise InvalidInput("`cycle_left` must be true or false")
+    attempted = request.get("attempted", 0)
+    if isinstance(attempted, bool) or not isinstance(attempted, int) or attempted < 0:
+        raise InvalidInput("`attempted` must be a whole number")
+    findings = request.get("findings")
+    if not isinstance(findings, list):
+        raise InvalidInput("`findings` must be a list")
+    verdicts: list[dict] = []
+    fix: list[int] = []
+    for index, raw in enumerate(findings):
+        reason = _in_loop_verdict(raw, index, changed)
+        if reason is None and not cycle_left:
+            reason = "no-cycle"
+        if reason is None and attempted + len(fix) >= IN_LOOP_BUDGET:
+            reason = "budget"
+        if reason is None:
+            fix.append(index)
+            verdicts.append({"index": index, "verdict": "fix"})
+        else:
+            verdicts.append({"index": index, "verdict": "file", "reason": reason})
+    return {"budget": IN_LOOP_BUDGET, "fix": fix, "verdicts": verdicts}
+
+
 # --- CLI ----------------------------------------------------------------------
 
 
@@ -1048,12 +1169,13 @@ def build_parser() -> argparse.ArgumentParser:
         prog="gi-spinoff.py",
         description=(
             "Read JSON on stdin; print the verdicts and conforming issue bodies for "
-            "findings a run leaves unfixed (discovered) or for splitting an issue "
-            "into sub-issues (split gate | plan | bind | verify)."
+            "findings a run leaves unfixed (inloop, discovered) or for splitting an "
+            "issue into sub-issues (split gate | plan | bind | verify)."
         ),
         epilog="Example: cat existing.json findings.json | python3 gi-spinoff.py discovered --source 87",
     )
-    modes = parser.add_subparsers(dest="mode", required=True, metavar="{discovered,split}")
+    modes = parser.add_subparsers(dest="mode", required=True, metavar="{inloop,discovered,split}")
+    modes.add_parser("inloop", help="fix in this run / file verdicts by the little-effort boundary")
     found = modes.add_parser("discovered", help="create / already-filed / waived verdicts for unfixed findings")
     found.add_argument(
         "--source", type=int, required=True, metavar="N", help="issue or PR where the findings were made"
@@ -1072,7 +1194,9 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         request, listing = read_request()
-        if args.mode == "discovered":
+        if args.mode == "inloop":
+            result = in_loop(request)
+        elif args.mode == "discovered":
             result = discovered(request, listing, _number(args.source, "--source"))
         elif args.step == "gate":
             result = split_gate(request)

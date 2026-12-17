@@ -1,10 +1,10 @@
 {
   "counts": {
-    "config_keys": 126,
+    "config_keys": 120,
     "flags": 34,
     "gate_headings": 30,
-    "gh_call_files": 97,
-    "script_lines": 21141,
+    "gh_call_files": 95,
+    "script_lines": 20533,
     "scripts": 29,
     "skills": 9
   }
