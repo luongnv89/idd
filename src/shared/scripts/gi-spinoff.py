@@ -72,7 +72,7 @@ inloop — request
                          "flaky-test" | "review-remainder",
                  "category": "<the reviewer's category>",       optional
                  "location": "<path:line>",                     optional
-                 "locations": ["<path:line>", ...],             optional
+                 "locations": ["<path:line>" | {"file", "line"}, ...],  optional
                  "tried": false}]}         this finding already had its attempt
 
   The little-effort boundary. A finding is fixed in this run, never filed, when
@@ -93,7 +93,8 @@ inloop — request
                   decides which fit
   Each answer depends only on the request, so the same finding in the same
   run state gets the same verdict on every run. Paths compare after `./` and
-  repeated `/` are dropped.
+  repeated `/` are dropped. A `locations` entry may be the reviewer's
+  `{"file", "line"}` object; only its file is compared.
 
 split gate — request
   {"body": "<body as first fetched>", "split_at": "S".."XL" | "never",
@@ -1083,6 +1084,8 @@ def split_verify(request: dict) -> dict:
 
 
 def _repo_path(value: object, where: str) -> str:
+    if isinstance(value, dict):
+        value = value.get("file")
     if not isinstance(value, str) or not value.strip() or "\n" in value:
         raise InvalidInput(f"{where} must be a one-line path")
     path = value.strip()

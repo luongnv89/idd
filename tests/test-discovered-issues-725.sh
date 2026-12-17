@@ -1107,6 +1107,10 @@ for label, finding, reason in [
 ]:
     v = one(finding)
     check(label, v == {"index": 0, "verdict": "file", "reason": reason}, v)
+v = one({"kind": "note", "location": "src/app.py:1", "locations": [{"file": "src/app.py", "line": 4}, {"file": "src/util.py", "line": 2}]})
+check("F38 reviewer-shaped locations objects count their files", v.get("reason") == "several-files", v)
+v = one({"kind": "note", "location": "src/app.py:1", "locations": [{"file": "./src/app.py", "line": 9}]})
+check("F39 a reviewer-shaped location in the same changed file is fixed", v.get("verdict") == "fix", v)
 v = one({"kind": "note", "location": "src/app.py:1"}, cycle_left=False)
 check("F11 with no review cycle left to check the fix, it is filed", v.get("reason") == "no-cycle", v)
 v = one({"kind": "note", "location": "src/app.py:1"}, attempted=3)
@@ -1147,8 +1151,8 @@ while IFS= read -r line; do
     *) fail "${line#FAIL }" ;;
   esac
 done < "$TMP/inloop.txt"
-[ "$(grep -c '^ok F' "$TMP/inloop.txt" || true)" = 19 ] && pass "F20 every fix-or-file check ran" \
-  || fail "F20 only $(grep -c '^ok F' "$TMP/inloop.txt" || true) of 19 fix-or-file checks passed"
+[ "$(grep -c '^ok F' "$TMP/inloop.txt" || true)" = 21 ] && pass "F20 every fix-or-file check ran" \
+  || fail "F20 only $(grep -c '^ok F' "$TMP/inloop.txt" || true) of 21 fix-or-file checks passed"
 
 has "$SHARED" '## Fix or file' "F21 the shared reference states the fix-or-file rule"
 has "$SHARED" 'python3 references/scripts/gi-spinoff.py inloop' "F22 the rule runs the script verdict"
