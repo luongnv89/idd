@@ -1165,6 +1165,10 @@ hasflat "$(skill_flat "$PR")" 'A finding Step 6 fixed under *Fix or file* is nev
 has "$PR/references/report-templates.md" '    ✓ fixed in this run — {title} ({location})' "F30 the review summary lists in-loop fixes"
 has "$ROOT/src/shared/agents/fixer.md" 'per finding marked `in_loop: true`' "F31 the fixer takes in-loop findings"
 has "$ROOT/src/shared/agents/fixer.md" 'change only the one file it names' "F32 the fixer keeps an in-loop fix to its one file"
+has "$RS/references/steps/step-4-qa.md" 'AND no flaky test is open AND no in-loop fix is due → exit loop, QA passed.' "F33 the resolver's clean exit waits for a due in-loop fix"
+has "$RS/references/steps/step-4-qa.md" '- **Exit on clean:** stop as soon as review passes AND tests pass AND no static check failed AND no flaky test is open AND no in-loop fix is due' \
+  "F34 Loop controls' Exit on clean waits for a due in-loop fix"
+hasflat "$PR/references/steps/step-6-fix.md" 'Step 5 CI failures, and each finding with a *Fix or file* `fix` verdict.' "F35 the review's fix sources include fix-or-file findings"
 
 echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
 echo "  Passed: $PASS"
