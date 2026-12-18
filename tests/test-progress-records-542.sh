@@ -15,8 +15,9 @@
 #
 # The sensitive-change gate's test obligations are named after their probe ids
 # (p4 … p16), so `grep -n 'p7-' tests/test-progress-records-542.sh` finds the
-# case that discharges p7. p17 … p21 pin review findings the same way, and
-# p760, p765, p766 and p767 the reviewer's in-loop fix state.
+# case that discharges p7. p17 … p21 pin review findings the same way,
+# p760, p765, p766 and p767 the reviewer's in-loop fix state, and p763 the
+# resolver's.
 #
 # Usage: bash tests/test-progress-records-542.sh
 # Returns: exit 0 if all checks pass, exit 1 on failure.
@@ -834,6 +835,87 @@ gp "$W" --read --skill issue-pr-review --number 93
 [ -z "$BAD" ] && [ "$(js 'd["record"]["in_loop"]["fixed"]')" = "[]" ] && [ "$(js 'len(d["record"]["in_loop"]["tried"])')" = 2 ] \
   && [ "$(js 'd["record"]["current"]')" = 7 ]
 check "p765d-pruned-at-step-7: a review that reports a fix again and goes straight to Step 7 prunes in that patch${BAD:+ —$BAD}" "$?"
+
+# ─── p763: the resolver's in-loop fix state survives a kill ──────────────────
+# The resolver record has no `in_loop` key (p760e): its Fix or file state is
+# rows of `discoveries`, which the script replaces whole on every write. So
+# the patch table has to write a `tried` row before the fixer spawn and resend
+# it on every later write, and the resume file has to say what a restored row
+# means. Without both, a resumed resolve neither files a tried finding (AC1)
+# nor reports a fixed one (AC2).
+ROW763="$(grep -E '^\| On each producer return[^|]*\| `discoveries`' "$RS/references/steps/step-0j-progress-record.md")"
+FIELDS763="$(printf '%s' "$ROW763" | sed -nE 's/.*\(`([a-z_,]+)` as applicable\).*/\1/p')"
+MISSING763=""
+for f in producer kind title observation location description file reason status; do
+  case ",$FIELDS763," in *",$f,"*) ;; *) MISSING763="$MISSING763 $f" ;; esac
+done
+[ -z "$MISSING763" ]
+check "p763a-row-fields: the discoveries row lists what the filing step needs from an in-loop row, description and status included (AC1)${MISSING763:+ — lacks:$MISSING763}" "$?"
+# row763 STATUS LOCATION — one row carrying every field the patch-table row
+# lists, so the replay below sends what the doc tells an agent to send.
+row763() {
+  python3 - "$FIELDS763" "$1" "$2" <<'PY'
+import json, sys
+fields, status, location = sys.argv[1].split(","), sys.argv[2], sys.argv[3]
+known = {"producer": "code-reviewer", "kind": "pre-existing", "title": 'Fix the "stale" pointer — naïve <b>',
+         "observation": "points at a removed step; $(rm -rf x) stays text", "location": location,
+         "description": "the pointer names a step that no longer exists", "file": True,
+         "reason": "one attempt spent", "status": status}
+print(json.dumps({f: known.get(f, 1) for f in fields if f}, ensure_ascii=False))
+PY
+}
+# same763 INDEX JSON — the read-back row at INDEX equals the row sent.
+same763() {
+  printf '%s' "$OUT" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d["record"]["discoveries"][int(sys.argv[1])] == json.loads(sys.argv[2]) else 1)' "$1" "$2" 2>/dev/null
+}
+V="$TMP/inloop763"; new_repo "$V" fix/94-resolver-tried
+REC763="$V/.git/idd/progress/issue-resolver-94.json"
+OOS763='{"producer": "implementer", "kind": "out-of-scope", "title": "Name the flag", "location": "b.sh:7", "observation": "flag is unnamed", "file": true}'
+A_TRIED="$(row763 tried a.md:3)"; A_FIXED="$(row763 fixed a.md:3)"; B_TRIED="$(row763 tried c.md:9)"
+put "$V" start issue-resolver 94 '{"step": 0}'; RCS=$RC
+# Cycle 1: the implementer's out-of-scope row, then the tried row before the fixer spawn.
+BAD="$(K="$V" walk issue-resolver 94 '{"step": 1}' '{"step": 2}' '{"step": 3}' '{"step": 4}' '{"qa": {"cycle": 1, "ceiling": 3}}' \
+  "{\"discoveries\": [$OOS763]}" "{\"discoveries\": [$OOS763, $A_TRIED]}")"
+gp "$V" --read --skill issue-resolver --number 94
+[ "$RCS" = 0 ] && [ -z "$BAD" ] && [ "$(js 'd["status"]')" = ok ] && [ "$(js 'd["record"]["discoveries"][1]["status"]')" = tried ] \
+  && same763 1 "$A_TRIED"
+check "p763b-tried-before-spawn: a tried row carrying every field the row lists exits 0 and reads back as sent, so a kill after the fixer spawn keeps the attempt (AC1)${BAD:+ —$BAD}" "$?"
+# Cycle 2: the review closed the first finding, and a second goes to the fixer.
+# The writes a killed run makes afterwards carry no discoveries key and keep the rows.
+BAD="$(K="$V" walk issue-resolver 94 '{"qa": {"cycle": 2, "ceiling": 3}}' "{\"discoveries\": [$OOS763, $A_FIXED, $B_TRIED]}" \
+  '{"qa": {"premise_ledger": [], "open_findings": []}}' '{"step": 5}' '{"resume": true}')"
+gp "$V" --read --skill issue-resolver --number 94
+[ -z "$BAD" ] && [ "$(js '[(r["location"], r.get("status")) for r in d["record"]["discoveries"]]')" = "[('b.sh:7', None), ('a.md:3', 'fixed'), ('c.md:9', 'tried')]" ] \
+  && same763 1 "$A_FIXED" && same763 2 "$B_TRIED"
+check "p763c-resent: a later write that resends the stored rows keeps the fixed row and both attempts beside the out-of-scope row, through the step-5 and resume writes that follow (AC1, AC2)${BAD:+ —$BAD}" "$?"
+BEFORE="$(cat "$REC763")"
+put "$V" write issue-resolver 94 '{"discoveries": [{"kind": "note", "title": "Track the parser test", "status": "filed", "number": 95}]}'
+[ "$RC" = 3 ] && [ "$(cat "$REC763")" = "$BEFORE" ] && case ",$FIELDS763," in *,number,*) false ;; esac
+check "p763d-number-never-listed: a row carrying number exits 3 and writes nothing, and the row's field list names none (rc=$RC)" "$?"
+put "$V" write issue-resolver 94 "{\"discoveries\": [$OOS763]}"; RCO=$RC
+gp "$V" --read --skill issue-resolver --number 94
+[ "$RCO" = 0 ] && [ "$(js 'len(d["record"]["discoveries"])')" = 1 ] && [ "$(js 'd["record"]["discoveries"][0]["kind"]')" = out-of-scope ]
+check "p763e-replaced-on-write: a write that leaves the stored tried and fixed rows out drops them, so only resending keeps them (rc=$RCO)" "$?"
+printf '%s' "$ROW763" | grep -qE '^\| [^|]*before each fixer spawn that carries `in_loop: true` findings \|'
+check "p763f the patch table writes discoveries before each fixer spawn that carries in-loop findings (AC1)" "$?"
+printf '%s' "$ROW763" | grep -qF 'Before that spawn, add each `in_loop: true` finding as a `status: tried` row with its `kind`, `title`, `location`, `observation` and `description`'
+check "p763g the row adds each in-loop finding as a tried row, with what the filing step needs, before the spawn (AC1)" "$?"
+printf '%s' "$ROW763" | grep -qF 'its `status` is `fixed` while Step 4 carries the finding as `in_loop_fixed`'
+check "p763h a row's status is fixed only while Step 4 carries the finding as in_loop_fixed (AC2)" "$?"
+printf '%s' "$ROW763" | grep -qF 'Every write resends the stored `tried` and `fixed` rows'
+check "p763i every write resends the stored tried and fixed rows (AC1, AC2)" "$?"
+anchor_check_flat "$RS" rs-0j-resume-table '.tried. and .fixed. rows are the \*Fix or file\* state.*.attempted. is their count' \
+  "p763j a resume restores the attempts spent from the tried and fixed rows (AC1)"
+anchor_check_flat "$RS" rs-0j-resume-table 'a finding with one.s .kind. and .location. gets .tried: true.' \
+  "p763k a resume never attempts a recorded finding again (AC1)"
+anchor_check_flat "$RS" rs-0j-resume-table 'A .tried. row is .in_loop_tried.: Step 5 files it even when no review in this session reports it' \
+  "p763l a resume files each restored tried row (AC1)"
+anchor_check_flat "$RS" rs-0j-resume-table 'A .fixed. row is .in_loop_fixed.[^.]*.Fixed in loop:. line[^.]*only while[^.]*no review reports it again; otherwise it is .in_loop_tried.' \
+  "p763m a resume reports a restored fixed row as fixed only while nothing refutes it, else files it (AC2)"
+grep -qF -- '- **Fixed in loop:**' "$RS/references/report-templates.md"
+check "p763n the PR body line the resume rule names exists in the report templates (AC2)" "$?"
+anchor_check_flat "$RS" rs-qa-evaluate 'Record each in-loop finding before its fixer spawn \(\*Step 0j — Progress record\*, \*Writing it\*\)' \
+  "p763o Step 4 points at the progress-record write before the fixer spawn (AC1)"
 
 # ─── S5: clear, usage and degrade exits; text stays data ─────────────────────
 gp "$C" --clear --skill issue-resolver --number 23
