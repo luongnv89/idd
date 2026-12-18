@@ -20,4 +20,5 @@ still gate. `--auto` never merges `unmet`.
 Print `Merge floor: met@{verified_head}:{floor_base} (break-glass: {label})`
 under `Evidence`. The returned `merge_floor` stays `met@…:…` exactly; return
 `break_glass: true` beside it and set `break_glass_used`. The run-log row is
-written only after the merge succeeds (`references/report-templates.md`).
+written only after the merge succeeds (`references/report-templates.md` →
+*Break-glass row*).

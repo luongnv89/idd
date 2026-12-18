@@ -338,9 +338,10 @@ as if the PR were unmarked. Step 5's CI wait stays ungated.
 
 **`review.ignore_ci_billing_failures` does not enter this predicate.**
 `ci_leg_runnable` asks whether CI *ran*; the flag asks whether a CI *failure
-blocks*, so the `tests=` skip is decided as above whatever the flag says. If CI
-then goes red the flag drops that verdict too: the skip rests on the head-bound
-`tests=` marker, never on the flag, which supplies no evidence.
+blocks*, so the `tests=` skip is decided as above whatever the flag says. Under a
+`trusted` marker and a non-empty rollup both local legs skip; if CI then goes
+red the flag drops that verdict too: the skip rests on the head-bound `tests=`
+marker, never on the flag, which supplies no evidence.
 
 `ui=` is split into legs because the code UI review is environment-independent
 while the browser leg is fail-soft and skips on a headless host. It carries its
