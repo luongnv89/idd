@@ -5,10 +5,12 @@ Windows .IDD.YML IS .idd.yml, .ENV IS .env, ID_RSA IS id_rsa.
 
 Relied on at: src/shared/scripts/gi-sensitive.py path_class, which compares the
 lower-cased file name against lower-case tables (CI_FILES, the .env / id_rsa
-secrets, POLICY_FILES, SECURITY_CONFIG_FILES and the later classes alike).
+secrets, POLICY_FILES, POLICY_PATHS, SECURITY_CONFIG_FILES, STATE_DIRS and the
+later classes alike).
 
 STATUS: FIXED (regression test).  For each documented spelling and a case
-variant of it (.ENV, ID_RSA, .IDD.YML, .Gitleaks.toml, jenkinsfile) this runs
+variant of it (.ENV, ID_RSA, .IDD.YML, .Gitleaks.toml, jenkinsfile, and the
+state and repository-settings paths in PAIRS) this runs
 the real --classify and requires the variant to be tier "sensitive" whenever
 the documented spelling is.  The gi-config probe shows why it matters: on a
 case-insensitive file system gi-config loads .IDD.YML as the repository's
@@ -64,7 +66,10 @@ def scratch():
     return tempfile.mkdtemp(prefix="idd-inv-")
 
 PAIRS = ((".env", ".ENV"), ("id_rsa", "ID_RSA"), (".idd.yml", ".IDD.YML"),
-         (".gitleaks.toml", ".Gitleaks.toml"), ("Jenkinsfile", "jenkinsfile"))
+         (".gitleaks.toml", ".Gitleaks.toml"), ("Jenkinsfile", "jenkinsfile"),
+         (".gitleaksignore", ".GitLeaksIgnore"), (".idd/triage.json", ".IDD/triage.json"),
+         (".github/settings.yml", ".GitHub/Settings.YML"),
+         (".github/rulesets/main.json", ".GITHUB/RuleSets/main.json"))
 
 
 def tier(path):
@@ -76,7 +81,7 @@ def main():
     downgraded = []
     for documented, variant in PAIRS:
         a, b = tier(documented), tier(variant)
-        print("  %-16s tier %-10s | %-16s tier %s" % (documented, a, variant, b))
+        print("  %-26s tier %-10s | %-26s tier %s" % (documented, a, variant, b))
         if a == "sensitive" and b != "sensitive":
             downgraded.append(variant)
     tmp = scratch()
