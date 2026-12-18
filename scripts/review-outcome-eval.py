@@ -99,7 +99,9 @@ Entry
   should have caught it, let it through, passed, or was of an unrelated
   change; the clause ends at `:`, `;`, an em dash or a sentence end; nor one
   whose sentence holds a past-tense miss beyond such a cut: `missed`,
-  `overlooked`, `did not flag`, `nobody noticed`).
+  `overlooked`, `did not` / `didn't` catch (spot, find, flag, notice,
+  report, raise, see, mention), `nobody` / `no one` / `nothing` caught
+  (spotted, found, flagged, noticed, reported, raised, saw, mentioned)).
 
 Shallow history
   A merged PR older than every PR whose merge commit the history holds, with
@@ -244,7 +246,8 @@ REVIEW_MISS_RE = re.compile(
 # clause cuts: "The review of #N — which missed it — approved the PR", "Review
 # of #N: missed", "QA of #N; nobody noticed". Past tense only: the defect text
 # after a cut is mostly present tense ("the parser fails to handle CRLF"), and
-# a past-tense defect there ("the cache missed invalidation") is the cost.
+# a past-tense defect there ("the cache missed invalidation", "the function
+# did not find the config file", "nothing reported the failure") is the cost.
 REVIEW_MISSED_RE = re.compile(
     r"\bmissed\b|\boverlooked\b"
     r"|\bdid(?:\s+not|n[’']t)\s+(?:catch|spot|find|flag|notice|report|raise|see|mention)\b"
