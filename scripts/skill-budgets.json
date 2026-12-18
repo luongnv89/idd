@@ -75,10 +75,10 @@
           "references/report-templates.md",
           "references/review-loop-mechanics.md"
         ],
-        "measured": 81148
+        "measured": 81118
       },
       "budget": 364561,
-      "measured": 363629,
+      "measured": 363599,
       "skill_md": {
         "budget": 18360,
         "measured": 18333
@@ -86,16 +86,16 @@
     },
     "issue-resolver": {
       "always_read": {
-        "budget": 11634,
+        "budget": 11824,
         "files": [
           "references/closing-summary.md",
           "references/step-reports.md",
           "references/steps/step-0j-progress-record.md"
         ],
-        "measured": 11464
+        "measured": 11824
       },
-      "budget": 500286,
-      "measured": 500286,
+      "budget": 501254,
+      "measured": 501254,
       "skill_md": {
         "budget": 17227,
         "measured": 16203
