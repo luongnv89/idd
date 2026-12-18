@@ -1361,7 +1361,9 @@ EXPECTED_SITES = {
     # with --range "$head_oid" before a resumed push (progress-record-mechanics).
     # 6 each since issue #571: pr-review's revert path scans the staged revert
     # and appends its `revert_opened` row (revert-path.md).
-    "gi-model-cache.py": 2, "gi-runlog.py": 6, "gi-secscan.py": 6,
+    # 7 since issue #755: pr-review's Auto-Merge appends its break_glass_merged
+    # row after a break-glass merge succeeds (report-templates.md).
+    "gi-model-cache.py": 2, "gi-runlog.py": 7, "gi-secscan.py": 6,
     "gi-stack-detect.py": 1, "gi-triage-graph.py": 2,
     # 2 since issue #468: /issue-triage Step 1 reads the shared open-issue
     # snapshot, and /issue-creator Step 6 invalidates it after each create.
@@ -1383,7 +1385,9 @@ EXPECTED_SITES = {
     # planned change and adjudicates its probe/challenge ledger (Step 2).
     # 4 since issue #569: the risk tier of the actual diff is classified at the
     # resolver's Deliver (step-5-deliver.md) and pr-review's Depth gate.
-    "gi-sensitive.py": 4,
+    # 5 since issue #755: docs/skills.md shows the read-only `--replay` of
+    # past PRs a repo runs before it sets risk.profile_enforce.
+    "gi-sensitive.py": 5,
     # 1 since issue #519: the resolver's premise-reset check (Step 4 QA).
     "gi-premise.py": 1,
     # 1 since issue #520: the resolver's design-sketch check (Step 2).

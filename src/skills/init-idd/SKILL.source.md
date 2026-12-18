@@ -3,7 +3,7 @@ name: init-idd
 description: "Generate a .idd.yml by auto-detecting a repo's stack, test runner, and size. Use to init, setup, or configure IDD Stack, or set up IDD. Don't use for editing an existing .idd.yml, creating issues (use /issue-creator), or plain git/npm init."
 license: MIT
 metadata:
-  version: 0.7.0
+  version: 0.8.0
   author: "Luong NGUYEN <luongnv89@gmail.com>"
   effort: low
   compatibility: "Requires git. No GitHub CLI or authentication needed — generates a local config file only."

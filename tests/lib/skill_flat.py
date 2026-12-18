@@ -46,7 +46,7 @@ SPLICES = {
              after=r"^## Auto-Pilot Mode$", end=r"^## Auto-mode behavior by step$"),
     ],
     "issue-pr-review": [
-        dict(pointer=r"^Then select the review profile and decide whether an already-QA'd PR is trusted:", mode="line",
+        dict(pointer=r"^Then follow `references/steps/step-1-gates\.md`", mode="line",
              file="references/steps/step-1-gates.md", start=r"^### Depth gate", end=None),
         dict(pointer=r"^At this step, follow `references/steps/step-2-prepass\.md`\.$", mode="section",
              file="references/steps/step-2-prepass.md", start=r"^## ", end=None),

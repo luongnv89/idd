@@ -275,6 +275,28 @@ security:
   # Warn (never block) when a scanned file exceeds this size, in megabytes
   max_file_size_mb: 10
 
+# Your risk rules, read from the default branch only. Globs: * one dir, ** any.
+# Nothing here makes a CI, secrets, policy-file, .idd.yml or test-config change
+# standard.
+risk:
+  # Always sensitive, e.g. "src/billing/**"
+  sensitive_paths: []
+  # Built-in sensitive match no longer counts, e.g. "docs/**/package.json"
+  standard_paths: []
+  profile:
+    # What the product is, where a mistake costs most (shown to the reviewer)
+    summary: ""
+    # High-risk areas; each in block form, e.g.
+    #   - name: billing
+    #     paths:
+    #       - "src/billing/**"
+    #     why: "money moves"
+    areas: []
+  # true lets areas set the tier: only after a gi-sensitive.py --replay
+  profile_enforce: false
+  # Incident PR label that meets the merge floor on a sensitive tier ("" = off)
+  break_glass_label: ""
+
 # Context-threshold compaction (long-running runs)
 # When the host shows the agent how much context is left and it is at or below
 # a skill's threshold, the skill confirms its progress is checkpointed and

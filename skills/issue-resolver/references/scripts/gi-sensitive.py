@@ -110,6 +110,63 @@ plan, writing rebuttals — stays with the agent.
                      .flake8. Type check: mypy.ini, tsconfig*.json. Coverage:
                      .coveragerc, codecov.yml, .codecov.yml, .nycrc*
 
+--classify --policy-ref <ref>  (issue #755)
+  Adds the repository's own `risk` rules, read from the `.idd.yml` at <ref>,
+  never from the working tree or the branch under review. <ref> follows the
+  `diff` base's rules: the same character set (else exit 3), and `git
+  rev-parse --symbolic-full-name` must print exactly `refs/remotes/<ref>` (a
+  local branch is exit 4). The script resolves it to a commit id and reads
+  the policy file there (`.idd.yml`, else the legacy `.gitissue.yml`, as
+  gi-config.py does; a name that is not a readable file is exit 4). With no
+  file there are no rules: the tier and reasons are exactly the tables'.
+  With a file it runs the sibling `gi-config.py --ref <commit id>` (absolute
+  path beside this script, `sys.executable`, no shell) and applies the
+  `risk` keys of its payload (none: no rules). When gi-config exits 3 (the
+  config is invalid) or 4 (it cannot read it, e.g. flow lists without
+  PyYAML) and the file has no top-level `risk:` line outside a block scalar,
+  there are no rules either; with one, exit 3 stays exit 3 and exit 4 stays
+  exit 4. Any other failure — no gi-config.py, no JSON, a payload whose
+  `config_source` is not that commit — is exit 4. The rules are validated
+  again here: each glob list at most 50 entries, all areas' `paths` at most
+  100 globs together, each glob 1-200 characters with no NUL, line break,
+  backslash, leading `/` or `..` and naming a path (exit 3).
+
+  A glob is normalised like a path (`.` parts and repeated `/` dropped; a
+  trailing `/` names the folder and becomes `/**`), then matches the whole
+  normalised path case-insensitively: `*`, `?` and `[...]` stay inside one
+  directory, `**` crosses directories, and `**/` also matches none. Each glob
+  is compiled once into a bit-parallel automaton: the time is linear in the
+  path, whatever the glob. The rules, in order:
+
+    1. The tables and labels above classify every path, as without the flag.
+    2. A path matching `risk.sensitive_paths[i]` adds a reason
+       {source, value, class: "repo-sensitive", rule: "risk.sensitive_paths[i]"}.
+    3. A path matching `risk.standard_paths[i]` loses its table hit, which
+       moves to `relaxed` with rule `risk.standard_paths[i]` — except a hit in
+       PROTECTED_CLASSES (ci-workflow, secrets, access-policy,
+       security-config, verification-config), which no rule can drop;
+       verification config reported under an earlier class stays, as
+       verification-config. Labels
+       are never dropped.
+    4. A path matching an area of `risk.profile.areas[j]` gives
+       {…, class: "repo-profile", rule: "risk.profile.areas[j]", area, why}:
+       a reason when `risk.profile_enforce` is true, else an `observed` entry
+       that leaves the tier unchanged.
+
+  Every reason then carries `rule` (`table:<class>`, `label`, or the key
+  above), and the output adds `relaxed`, `policy` ({ref, oid}) and
+  `break_glass_eligible`: false when any reason is a label or a path in a
+  protected class, the cases no break-glass label may waive. Without the flag the
+  output is exactly the four keys above, with no `rule`.
+
+--replay --policy-ref <ref>
+  Reads [{"pr": N, "labels": [...], "paths": [...]}, ...] (at most 5000) on
+  stdin and enforces nothing: for each PR it prints the tier `today` (no
+  policy), with the `overrides` (steps 2-3) and `enforced` (steps 2-4 with the
+  profile enforced), each column's `*_rules` that moved the tier, and
+  `totals` per column: `standard→sensitive`, `sensitive→standard`,
+  `unchanged`. One UTF-8 JSON line: {"policy", "prs", "totals"}.
+
 --adjudicate
   Reads the gate's ledger on stdin:
 
@@ -159,11 +216,13 @@ Exit codes
      `verdict`, never the exit status. This script never exits 1.
   2  usage error.
   3  invalid input — stdin is not a JSON object of the documented shape
-     (including a missing or unknown top-level key, or a malformed `diff`).
-     Fix the record and re-run; never read this as "not sensitive" or
-     "proceed".
-  4  cannot complete — stdin unreadable, or the `diff` range could not be
-     listed. The tier is unknown: callers treat it as sensitive.
+     (including a missing or unknown top-level key, or a malformed `diff`),
+     a malformed `--policy-ref`, or an invalid `risk` policy at that ref.
+     Fix the record or the policy and re-run; never read this as "not
+     sensitive" or "proceed".
+  4  cannot complete — stdin unreadable, the `diff` range could not be
+     listed, or the `--policy-ref` policy could not be read. The tier is
+     unknown: callers treat it as sensitive.
 
 Authored at src/shared/scripts/gi-sensitive.py — do not edit installed copies;
 edit the source and run ./scripts/build.sh.
@@ -172,6 +231,7 @@ edit the source and run ./scripts/build.sh.
 from __future__ import annotations
 
 import argparse
+import bisect
 import json
 import os
 import re
@@ -229,6 +289,34 @@ VERIFICATION_PREFIXES = (
 )
 # Classes that are reported in `observed` and kept out of `reasons` (none).
 OBSERVE_ONLY: frozenset[str] = frozenset()
+# Classes no `risk.standard_paths` glob can drop and no break-glass label can
+# waive: CI that runs on the change, secrets, the policy files that decide who
+# reviews what (`access-policy`), the config of these gates themselves
+# (`security-config`: `.idd.yml`, the recipe, the secret-scan config), and the
+# config of the checks CI runs (`verification-config`: a change must not pass
+# by weakening the tests, lint or coverage that judge it). The repo's config
+# must never be able to unlock its own gate.
+PROTECTED_CLASSES = frozenset({
+    "ci-workflow", "secrets", "access-policy", "security-config", "verification-config",
+})
+# The `risk` policy's limits; gi-config.py refuses the same shapes (exit 3).
+RISK_MAX_ENTRIES = 50
+RISK_MAX_GLOB = 200
+RISK_MAX_AREA_GLOBS = 100  # every area's `paths` together
+# Breaks other than \n that a reader may split on, refused in profile text
+# (gi-config.py's `_TEXT_BREAKS`): every line of it is indented on \n alone.
+TEXT_BREAKS = "\0\r\x85\u2028\u2029"
+GLOB_MEMO = 512  # transitions one compiled glob remembers
+# The policy file names gi-config.py --ref reads, in order (issue #537).
+POLICY_FILES_AT_REF = (".idd.yml", ".gitissue.yml")
+# A top-level `risk` key: when gi-config.py exits 3 or 4, only a file with
+# one may hold rules (load_policy).
+RISK_KEY_LINE = re.compile(r"""^(?:risk|"risk"|'risk')[ \t]*:(?:[ \t]|$)""")
+# A line that opens a block scalar (`key: |`, `- >-`): the lines indented
+# under it are text, never keys.
+BLOCK_SCALAR = re.compile(r"(?:^---|[:-])[ \t]+[|>][1-9+-]{0,2}[ \t]*(?:#.*)?$")
+REPLAY_MAX_PRS = 5000
+CONFIG_TIMEOUT_S = 120
 # One side of a `diff` range: no leading `-` (an option) or `.`, no `..`.
 RANGE_SIDE = re.compile(r"[A-Za-z0-9_/][A-Za-z0-9._/-]*")
 # The head side is a commit, never a ref name a branch could shadow (#605).
@@ -260,8 +348,8 @@ class InvalidInput(ValueError):
     """stdin is not a record of the documented shape (exit 3)."""
 
 
-def path_class(raw: str) -> str | None:
-    """The sensitive class of one planned path, or None."""
+def _parts(raw: str) -> tuple[str, ...]:
+    """The normalised parts of one path, the form every rule is tested on."""
     # PurePosixPath drops `.` parts and repeated slashes, and `..` is resolved
     # here, so every spelling of one path is tested in the same normalised form.
     kept: list[str] = []
@@ -272,7 +360,12 @@ def path_class(raw: str) -> str | None:
             kept.pop()
         elif part.strip("/"):
             kept.append(part)
-    parts = tuple(kept)
+    return tuple(kept)
+
+
+def path_class(raw: str) -> str | None:
+    """The sensitive class of one planned path, or None."""
+    parts = _parts(raw)
     text = "/".join(parts)
     name = parts[-1] if parts else ""
     lower = text.lower()
@@ -315,12 +408,434 @@ def path_class(raw: str) -> str | None:
         return "infrastructure"
     if dirs & MIGRATION_DIRS:
         return "migration"
-    if (
-        low_name in VERIFICATION_FILES or low_name.startswith(VERIFICATION_PREFIXES)
-        or (low_name.startswith("tsconfig") and low_name.endswith(".json"))
-    ):
+    if _verification(low_name):
         return "verification-config"
     return None
+
+
+def _verification(low_name: str) -> bool:
+    """Verification config by name. path_class tests it last, so under an auth,
+    infra or migration name it reports that class; classify_with_policy asks
+    here too, so the file stays protected whatever class it reports."""
+    return (
+        low_name in VERIFICATION_FILES or low_name.startswith(VERIFICATION_PREFIXES)
+        or (low_name.startswith("tsconfig") and low_name.endswith(".json"))
+    )
+
+
+def normalise_glob(glob: str) -> str:
+    """One `risk` glob in the form paths are tested in (see `_parts`).
+
+    `.` parts and repeated `/` are dropped, and a trailing `/` names the folder,
+    so it becomes `/**`: `./src//billing/` is `src/billing/**`. A backslash, a
+    `..` part or a glob naming no path (`.`, `./.`, spaces) is refused (exit
+    3) rather than left to match nothing; gi-config.py's `_glob_problem`
+    refuses the same globs by the same rule.
+    """
+    if "\\" in glob:
+        raise InvalidInput(f"glob {glob!r} holds a backslash: use / between directories")
+    parts = [p for p in glob.strip().split("/") if p not in ("", ".")]
+    if ".." in parts:
+        raise InvalidInput(f"glob {glob!r} holds a .. part")
+    if not parts and not glob.strip().endswith("/"):
+        raise InvalidInput(f"glob {glob!r} names no path")
+    if glob.strip().endswith("/"):
+        parts.append("**")
+    return "/".join(parts)
+
+
+class Glob:
+    """One compiled path glob: a bit-parallel automaton, built once.
+
+    Bit k of a state is set when the first k tokens matched; a `**/` token at
+    k also owns bit `n + 1 + k` (inside its directories). Each path character
+    costs a fixed number of integer operations, whatever the glob holds, and a
+    `[...]` class is kept as (lo, hi) code-point ranges, never expanded.
+    """
+
+    __slots__ = ("n", "off", "eps", "star", "any", "dirs", "inner", "accept",
+                 "start", "lits", "one", "bounds", "spans", "memo")
+
+    def __init__(self, tokens: tuple[tuple, ...]) -> None:
+        self.n = n = len(tokens)
+        self.off = n + 1
+        bits = {kind: 0 for kind in ("star", "any", "dirs", "one")}
+        self.lits: dict[str, int] = {}
+        classes: list[tuple[int, tuple[tuple[int, int], ...], bool]] = []
+        for k, token in enumerate(tokens):
+            if token[0] == "lit":
+                self.lits[token[1]] = self.lits.get(token[1], 0) | 1 << k
+            elif token[0] == "class":
+                classes.append((1 << k, token[1], token[2]))
+            else:
+                bits[token[0]] |= 1 << k
+        self.star, self.any, self.dirs, self.one = bits["star"], bits["any"], bits["dirs"], bits["one"]
+        self.eps = self.star | self.any | self.dirs
+        self.inner = self.dirs << self.off
+        self.accept = 1 << n
+        # Code points between two range ends behave alike for every class:
+        # `spans[i]` holds the class bits for the points in bucket i.
+        self.bounds = sorted({end for _, ranges, _ in classes for lo, hi in ranges for end in (lo, hi + 1)})
+        self.spans = []
+        for point in [0, *self.bounds]:
+            mask = 0
+            for bit, ranges, negate in classes:
+                if any(lo <= point <= hi for lo, hi in ranges) != negate:
+                    mask |= bit
+            self.spans.append(mask)
+        self.memo: dict[tuple[int, int, bool], int] = {}
+        self.start = self._close(1)
+
+    def _close(self, state: int) -> int:
+        while True:
+            grown = state | ((state & self.eps) << 1)
+            if grown == state:
+                return state
+            state = grown
+
+    def _step(self, state: int, advance: int, slash: bool) -> int:
+        pos = state & ((1 << self.off) - 1)
+        after = ((pos & advance) << 1) | (pos & self.any)
+        if not slash:
+            after |= pos & self.star
+        inside = ((pos & self.dirs) << self.off) | (state & self.inner)
+        after |= inside
+        if slash:  # a `/` may end a `**/`
+            after |= (inside >> self.off) << 1
+        return self._close(after)
+
+    def match(self, path: str) -> bool:
+        state = self.start
+        memo = self.memo
+        for char in path.lower():
+            slash = char == "/"
+            advance = self.lits.get(char, 0)
+            if not slash:
+                advance |= self.one | self.spans[bisect.bisect_right(self.bounds, ord(char))]
+            key = (state, advance, slash)
+            after = memo.get(key)
+            if after is None:
+                after = self._step(state, advance, slash)
+                if len(memo) < GLOB_MEMO:
+                    memo[key] = after
+            if not after:
+                return False
+            state = after
+        return bool(state & self.accept)
+
+
+def compile_glob(glob: str) -> Glob:
+    """One path glob, compiled once and matched case-insensitively by glob_match.
+
+    `*` and `?` and a `[...]` class never cross `/`; `**` crosses it, and `**/`
+    at the start or after a `/` also matches no directory at all.
+    """
+    tokens: list[tuple] = []
+    text = glob.lower()
+    i, n = 0, len(text)
+    while i < n:
+        char = text[i]
+        if char == "*":
+            j = i
+            while j < n and text[j] == "*":
+                j += 1
+            if j - i == 1:
+                tokens.append(("star",))
+            elif j < n and text[j] == "/" and (i == 0 or text[i - 1] == "/"):
+                tokens.append(("dirs",))
+                j += 1
+            else:
+                tokens.append(("any",))
+            i = j
+        elif char == "?":
+            tokens.append(("one",))
+            i += 1
+        elif char == "[":
+            j = i + 1
+            if j < n and text[j] == "!":
+                j += 1
+            if j < n and text[j] == "]":
+                j += 1
+            while j < n and text[j] != "]":
+                j += 1
+            if j >= n:  # no closing bracket: a literal `[`
+                tokens.append(("lit", char))
+                i += 1
+                continue
+            body = text[i + 1:j]
+            negate = body.startswith("!")
+            body = body[1:] if negate else body
+            ranges: list[tuple[int, int]] = []
+            k = 0
+            while k < len(body):
+                if k + 2 < len(body) and body[k + 1] == "-":
+                    ranges.append((ord(body[k]), ord(body[k + 2])))
+                    k += 3
+                else:
+                    ranges.append((ord(body[k]), ord(body[k])))
+                    k += 1
+            tokens.append(("class", tuple(ranges), negate))
+            i = j + 1
+        else:
+            tokens.append(("lit", char))
+            i += 1
+    return Glob(tuple(tokens))
+
+
+def glob_match(glob: Glob, path: str) -> bool:
+    """True when the compiled glob matches the whole normalised path.
+
+    Never a backtracking regex: the time is linear in the path, whatever the
+    glob.
+    """
+    return glob.match(path)
+
+
+def _glob_list(value: object, where: str) -> list[Glob]:
+    """Validate, normalise and compile one list of `risk` globs; a bad one is exit 3."""
+    if not isinstance(value, list):
+        raise InvalidInput(f"{where} must be a list of path globs")
+    if len(value) > RISK_MAX_ENTRIES:
+        raise InvalidInput(f"{where} holds {len(value)} entries (at most {RISK_MAX_ENTRIES})")
+    compiled = []
+    for position, glob in enumerate(value):
+        if (
+            not isinstance(glob, str) or not glob or len(glob) > RISK_MAX_GLOB
+            or any(c in glob for c in "\0\n\r") or glob.startswith("/") or ".." in glob
+        ):
+            raise InvalidInput(
+                f"{where}[{position}] must be a relative glob of 1-{RISK_MAX_GLOB} "
+                "characters with no NUL, line break, leading / or .."
+            )
+        compiled.append(compile_glob(normalise_glob(glob)))  # refuses a backslash
+    return compiled
+
+
+def risk_rules(config: dict) -> dict:
+    """The `risk` keys of a gi-config payload, validated and compiled."""
+    areas = config.get("risk.profile.areas", [])
+    if not isinstance(areas, list) or len(areas) > RISK_MAX_ENTRIES:
+        raise InvalidInput(f"risk.profile.areas must be a list of at most {RISK_MAX_ENTRIES} areas")
+    total = sum(len(area["paths"]) for area in areas if isinstance(area, dict) and isinstance(area.get("paths"), list))
+    if total > RISK_MAX_AREA_GLOBS:
+        raise InvalidInput(
+            f"risk.profile.areas hold {total} path globs in all (at most {RISK_MAX_AREA_GLOBS})"
+        )
+    compiled_areas = []
+    for j, area in enumerate(areas):
+        where = f"risk.profile.areas[{j}]"
+        if not isinstance(area, dict) or not set(area) <= {"name", "paths", "why"}:
+            raise InvalidInput(f"{where} must be a mapping of name, paths and why")
+        name, why = area.get("name"), area.get("why", "")
+        if not isinstance(name, str) or not name or not isinstance(why, str):
+            raise InvalidInput(f"{where} needs a non-empty name, and why must be a string")
+        if any(c in why for c in TEXT_BREAKS):
+            raise InvalidInput(f"{where}.why holds a NUL or a line break other than \\n")
+        globs = _glob_list(area.get("paths"), f"{where}.paths")
+        if not globs:
+            raise InvalidInput(f"{where}.paths must not be empty")
+        compiled_areas.append({"name": name, "why": why, "globs": globs})
+    enforce = config.get("risk.profile_enforce", False)
+    if not isinstance(enforce, bool):
+        raise InvalidInput("risk.profile_enforce must be true or false")
+    return {
+        "sensitive": _glob_list(config.get("risk.sensitive_paths", []), "risk.sensitive_paths"),
+        "standard": _glob_list(config.get("risk.standard_paths", []), "risk.standard_paths"),
+        "areas": compiled_areas,
+        "enforce": enforce,
+    }
+
+
+def _risk_config(oid: str, ref: str, text: str) -> dict:
+    """The merged config at commit `oid`, from the sibling gi-config.py --ref.
+
+    When gi-config refuses (exit 3) or cannot read (exit 4) a policy file
+    whose `text` has no top-level `risk` key, there are no rules: `{}`.
+    """
+    script = Path(__file__).resolve().parent / "gi-config.py"
+    if not script.is_file():
+        raise Unavailable(f"no gi-config.py beside this script ({script})")
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(script), "--ref", oid],
+            stdin=subprocess.DEVNULL, capture_output=True, check=False,
+            env=GIT_ENV, timeout=CONFIG_TIMEOUT_S,
+        )
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        raise Unavailable(f"cannot run gi-config.py — {exc}") from exc
+    detail = proc.stderr.decode("utf-8", errors="replace").strip().splitlines()
+    last = detail[-1] if detail else "no detail"
+    if proc.returncode in (3, 4) and not declares_risk(text):
+        return {}
+    if proc.returncode == 3:
+        # The whole config at the ref is validated, so the bad key may sit
+        # outside `risk`: name gi-config's own reason, never "risk policy".
+        raise InvalidInput(f"gi-config.py --ref {ref} refused the config there (exit 3): {last}")
+    if proc.returncode != 0:
+        raise Unavailable(f"gi-config.py --ref {ref} exited {proc.returncode}: {last}")
+    try:
+        payload = json.loads(proc.stdout.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise Unavailable(f"gi-config.py printed no JSON payload — {exc}") from exc
+    if (
+        not isinstance(payload, dict) or not isinstance(payload.get("config"), dict)
+        or payload.get("config_source") != f"ref:{oid}"
+    ):
+        raise Unavailable(f"gi-config.py did not report the config at {oid}")
+    return payload["config"]
+
+
+def _policy_text(oid: str) -> str | None:
+    """The policy file at commit `oid` (`.idd.yml`, else the legacy name), or None.
+
+    Read the way gi-config.py --ref reads it: a name that exists but is not a
+    readable blob is Unavailable, never "no file".
+    """
+    listing = _git("ls-tree", "--full-tree", "-z", oid, "--", *POLICY_FILES_AT_REF)
+    entries = {}
+    for entry in listing.split("\0"):
+        if entry:
+            meta, _, name = entry.partition("\t")
+            entries[name] = meta.split()
+    for name in POLICY_FILES_AT_REF:
+        if name in entries:
+            meta = entries[name]
+            if len(meta) != 3 or meta[1] != "blob":
+                raise Unavailable(f"{name} at {oid} is not a readable file")
+            return _git("cat-file", "blob", meta[2])
+    return None
+
+
+def declares_risk(text: str) -> bool:
+    """True when the YAML text has a top-level `risk` key (a block scalar's
+    text never counts). Only then can the file hold `risk` rules."""
+    opener: int | None = None  # indent of the line that opened a block scalar
+    for line in text.lstrip("\ufeff").splitlines():
+        indent = len(line) - len(line.lstrip(" "))
+        if line.startswith(("---", "...")):
+            opener = None
+        elif opener is not None:
+            if not line.strip() or indent > opener:
+                continue
+            opener = None
+        if RISK_KEY_LINE.match(line):
+            return True
+        if not line.lstrip().startswith("#") and BLOCK_SCALAR.search(line):
+            opener = -1 if line.startswith("---") else indent
+    return False
+
+
+NO_RULES = {"sensitive": [], "standard": [], "areas": [], "enforce": False}
+
+
+def load_policy(ref: object) -> dict:
+    """Resolve `--policy-ref` exactly like a `diff` base, then read its `risk` rules.
+
+    With no policy file there are no rules. Otherwise gi-config.py reads it
+    and its `risk` keys apply; only when gi-config exits 3 or 4 does the text
+    decide: no top-level `risk` key → no rules and the tables' tier (a config
+    the no-PyYAML parser cannot read must not make every tier unknown).
+    """
+    if not isinstance(ref, str) or not RANGE_SIDE.fullmatch(ref) or ".." in ref:
+        raise InvalidInput("--policy-ref must be a remote-tracking ref using only [A-Za-z0-9._/-]")
+    want = ref if ref.startswith("refs/remotes/") else f"refs/remotes/{ref}"
+    full = _git("rev-parse", "--verify", "--symbolic-full-name", "--end-of-options", ref).strip()
+    if full != want:
+        raise Unavailable(f"policy ref {ref} is {full or 'not a ref'}, not the remote-tracking {want}")
+    oid = _commit(full)
+    text = _policy_text(oid)
+    if text is None:
+        return {"ref": ref, "oid": oid, "rules": NO_RULES}
+    return {"ref": ref, "oid": oid, "rules": risk_rules(_risk_config(oid, ref, text))}
+
+
+def _first(globs: list[Glob], text: str) -> int | None:
+    return next((i for i, tokens in enumerate(globs) if glob_match(tokens, text)), None)
+
+
+def classify_with_policy(labels: list[str], items: list[tuple[str, str]], policy: dict,
+                         enforce: bool | None = None) -> dict:
+    """The tier with the repo's `risk` rules applied on top of the tables."""
+    rules = policy["rules"]
+    enforce = rules["enforce"] if enforce is None else enforce
+    reasons: list[dict] = []
+    observed: list[dict] = []
+    relaxed: list[dict] = []
+    locked = False  # a reason no break-glass label may waive
+    for label in labels:
+        if any(word in label.lower() for word in LABEL_WORDS):
+            reasons.append({"source": "label", "value": label, "class": "label", "rule": "label"})
+    seen = set()
+    for source, path in items:
+        if path in seen:
+            continue
+        seen.add(path)
+        cls = path_class(path)
+        text = "/".join(_parts(path))
+        if cls:
+            hit = {"source": source, "value": path, "class": cls, "rule": f"table:{cls}"}
+            index = _first(rules["standard"], text)
+            protected = cls in PROTECTED_CLASSES or _verification(text.rsplit("/", 1)[-1].lower())
+            if index is not None and not protected:
+                relaxed.append({**hit, "rule": f"risk.standard_paths[{index}]"})
+            elif index is not None and cls not in PROTECTED_CLASSES:
+                reasons.append({**hit, "class": "verification-config", "rule": "table:verification-config"})
+            else:
+                (observed if cls in OBSERVE_ONLY else reasons).append(hit)
+            locked = locked or (protected and cls not in OBSERVE_ONLY)
+        index = _first(rules["sensitive"], text)
+        if index is not None:
+            reasons.append({"source": source, "value": path, "class": "repo-sensitive",
+                            "rule": f"risk.sensitive_paths[{index}]"})
+        for j, area in enumerate(rules["areas"]):
+            if _first(area["globs"], text) is not None:
+                hit = {"source": source, "value": path, "class": "repo-profile",
+                       "rule": f"risk.profile.areas[{j}]", "area": area["name"], "why": area["why"]}
+                (reasons if enforce else observed).append(hit)
+    sensitive = bool(reasons)
+    return {
+        "sensitive": sensitive, "tier": "sensitive" if sensitive else "standard",
+        "reasons": reasons, "observed": observed, "relaxed": relaxed,
+        "policy": {"ref": policy["ref"], "oid": policy["oid"]},
+        "break_glass_eligible": not locked and not any(r["source"] == "label" for r in reasons),
+    }
+
+
+def _deciding_rules(today: str, result: dict) -> list[str]:
+    """The rules that moved one PR's tier away from today's, else []."""
+    if result["tier"] == today:
+        return []
+    if result["tier"] == "standard":
+        return sorted({r["rule"] for r in result["relaxed"]})
+    return sorted({r["rule"] for r in result["reasons"] if r["class"] in ("repo-sensitive", "repo-profile")})
+
+
+def replay(record: object, policy: dict) -> dict:
+    """Each past PR's tier today, with overrides, and with the profile enforced."""
+    if not isinstance(record, list) or len(record) > REPLAY_MAX_PRS:
+        raise InvalidInput(f"stdin must be a JSON array of at most {REPLAY_MAX_PRS} PRs")
+    columns = ("overrides", "enforced")
+    totals = {c: {"standard→sensitive": 0, "sensitive→standard": 0, "unchanged": 0} for c in columns}
+    rows = []
+    for entry in record:
+        if not isinstance(entry, dict):
+            raise InvalidInput("every replay entry must be a JSON object")
+        _require_keys(entry, ("pr", "labels", "paths"))
+        number = entry["pr"]
+        if not isinstance(number, int) or isinstance(number, bool) or number < 1:
+            raise InvalidInput("`pr` must be a positive integer")
+        labels = _string_list(entry, "labels")
+        items = [("path", p) for p in _string_list(entry, "paths")]
+        today = classify({"labels": labels, "paths": [p for _, p in items]})["tier"]
+        row = {"pr": number, "today": today}
+        for column, enforce in zip(columns, (False, True)):
+            result = classify_with_policy(labels, items, policy, enforce=enforce)
+            row[column] = result["tier"]
+            row[f"{column}_rules"] = _deciding_rules(today, result)
+            move = "unchanged" if result["tier"] == today else f"{today}→{result['tier']}"
+            totals[column][move] += 1
+        rows.append(row)
+    return {"policy": {"ref": policy["ref"], "oid": policy["oid"]}, "prs": rows, "totals": totals}
 
 
 def _require_keys(record: dict, required: tuple[str, ...], optional: tuple[str, ...] = ()) -> None:
@@ -389,13 +904,16 @@ def diff_paths(rng: object) -> list[str]:
     return paths
 
 
-def classify(record: object) -> dict:
+def classify(record: object, policy: dict | None = None) -> dict:
     if not isinstance(record, dict):
         raise InvalidInput("stdin must be a JSON object")
     _require_keys(record, ("labels", "paths"), ("diff",))
     labels = _string_list(record, "labels")
     paths = _string_list(record, "paths")
     changed = diff_paths(record["diff"]) if "diff" in record else []
+    if policy is not None:
+        items = [("path", p) for p in paths] + [("diff", p) for p in changed]
+        return classify_with_policy(labels, items, policy)
     reasons: list[dict] = []
     observed: list[dict] = []
     for label in labels:
@@ -577,16 +1095,34 @@ def main(argv: list[str] | None = None) -> int:
                            "{sensitive, tier, reasons, observed}")
     mode.add_argument("--adjudicate", action="store_true",
                       help="gate ledger on stdin → {verdict, open_blockers, …}")
+    mode.add_argument("--replay", action="store_true",
+                      help="[{pr, labels, paths}, …] on stdin → each PR's tier today, with "
+                           "overrides and with the profile enforced, plus totals; needs --policy-ref")
+    parser.add_argument("--policy-ref", metavar="REF", default=None,
+                        help="with --classify or --replay: apply the risk.* rules of the .idd.yml "
+                             "at this remote-tracking ref (the default branch, never the PR)")
     args = parser.parse_args(argv)
+    if args.policy_ref is not None and args.adjudicate:
+        parser.error("--policy-ref applies to --classify and --replay only")
+    if args.replay and args.policy_ref is None:
+        parser.error("--replay needs --policy-ref")
     try:
         record = read_stdin()
-        result = classify(record) if args.classify else adjudicate(record, Path.cwd())
+        if args.adjudicate:
+            result = adjudicate(record, Path.cwd())
+        else:
+            policy = load_policy(args.policy_ref) if args.policy_ref is not None else None
+            result = replay(record, policy) if args.replay else classify(record, policy)
     except InvalidInput as exc:
         print(f"✗ gi-sensitive: {exc}", file=sys.stderr)
         return 3
     except OSError as exc:
         print(f"⚠ gi-sensitive: {exc}", file=sys.stderr)
         return 4
+    if args.replay:
+        sys.stdout.buffer.write((json.dumps(result, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8"))
+        sys.stdout.flush()
+        return 0
     print(json.dumps(result, sort_keys=True))
     return 0
 

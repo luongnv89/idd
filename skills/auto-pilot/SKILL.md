@@ -3,7 +3,7 @@ name: auto-pilot
 description: "Run a triage-resolve-review-merge loop to auto-pilot the GitHub issue backlog until none remain or a stop condition fires, with no routine prompts. Don't use for one issue (/issue-resolver), triage (/issue-triage), or PR review (/issue-pr-review)."
 license: MIT
 metadata:
-  version: 2.12.1
+  version: 2.13.0
   author: "Luong NGUYEN <luongnv89@gmail.com>"
   effort: max
   compatibility: "Requires git and GitHub CLI (gh) with auth and push access. Requires merge permission for auto-merge. Requires issue-triage, issue-resolver, issue-analysis, and issue-pr-review from the same distribution. Optional: issue-creator for mid-loop normalization."

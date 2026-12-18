@@ -20,7 +20,7 @@ Full field set; *Always present* is the required minimum:
 | `issue` | integer | yes | Issue number the run processed |
 | `mode` | string | yes | Resolver rows: `interactive`/`auto`. Auto-pilot rows: its merge mode (`conservative`/`balanced`/`aggressive`) |
 | `skill` | string | yes | `issue-resolver`, `auto-pilot` or `issue-pr-review` — the writer |
-| `outcome` | string | yes | Terminal outcome. Resolver: `success`, `already_resolved`, `failed`. Auto-pilot: `merged`, `left_open`, `partial_followup`, `blocked_by_dependency`, `failed`, `skipped`. Revert path: `revert_opened`. |
+| `outcome` | string | yes | Terminal outcome. Resolver: `success`, `already_resolved`, `failed`. Auto-pilot: `merged`, `left_open`, `partial_followup`, `blocked_by_dependency`, `failed`, `skipped`. Revert path: `revert_opened`. Standalone `/issue-pr-review` break-glass merge: `break_glass_merged` (marks the PR, not a run). |
 | `pr` | integer or null | yes | PR number when a PR was created, else `null` |
 | `revert_pr` | integer | no | Revert PR a `revert_opened` row opened; its `pr` is the reverted PR |
 | `complexity` | string | no | Research complexity on the **3-value** run-log scale, when known. Collapse the researcher's 5-value estimate: `trivial`/`low` → `low`, `medium` → `medium`, `high`/`complex` → `high`. Never emit `trivial` or `complex`. |
@@ -30,6 +30,7 @@ Full field set; *Always present* is the required minimum:
 | `ceiling` | integer | no | Class QA-cycle policy ceiling: 1 for `light`, `resolve.qa_max_cycles` (default 5) for `full`+`high`, else 2. Omit unless recorded; a recorded value must be a positive integer and overrides the computed one. |
 | `breach_reason` | string | no | Why `qa_cycles` exceeded `ceiling`. Required when `qa_cycles` > `ceiling`; omit otherwise; `gi-runlog` rejects an over-ceiling row without it (exit 3) and `idd-lint stats` exits 1 on such rows. |
 | `first_review` | string | no | Auto-pilot rows only: the PR review's first verdict on the PR's first head. `pass` when the review returned `PASS` after one cycle with `issues_fixed` and `pre_pass_fixes` both 0, else `fail`. Omitted when no review ran, the review was resumed, or one of those fields is missing. |
+| `break_glass` | boolean | no | `true` when the PR's merge floor was met through the repo's `risk.break_glass_label` (`/issue-pr-review` *Merge floor*): on an auto-pilot `merged` or `partial_followup` row whose review returned it, and on every `break_glass_merged` row. Only `true` is written; `false` is dropped on every row, any other value is exit 3, and `true` on any other row is exit 3. |
 | `verification` | string | no | `disabled` if config turned a check off, else `partial` if any criterion or dimension is not `pass` — a deferred row excluded only on a `Refs #N` PR (`/issue-pr-review` *Intentional reference*; on `Closes #N` it is `unverified`) — else `full`. Auto-pilot: from the PR review; missing counts are `partial`, never `full`. Resolver: from its PR's AC table, `partial` for an issue not ready. Omitted when nothing was reviewed. |
 | `rules_hit` | array of strings | no | IDs of the review rules that produced findings, sorted and unique: ≤64 of `[A-Z][A-Z0-9_-]`, ≤32 chars. `[]` when a review ran and none fired; omitted when no review ran. |
 | `duration_s` | integer | no | Wall-clock run duration in seconds |

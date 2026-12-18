@@ -79,8 +79,10 @@ if [ -n "$no_run_log" ]; then printf '%s' "$run_json" | python3 references/scrip
 Step 2 classified the *planned* files; the delivered diff can differ. After
 *Update documentation* commits and immediately before the pre-push secret scan, on
 the `HEAD` the QA marker's `head=` names, run from the repo root
-`printf '%s' "$sensitive_json" | python3 references/scripts/gi-sensitive.py --classify`
-with `{"labels": [the issue's labels], "paths": [], "diff": "origin/${base}...HEAD"}`.
+`printf '%s' "$sensitive_json" | python3 references/scripts/gi-sensitive.py --classify --policy-ref "origin/${policy_base}"`
+with `{"labels": [the issue's labels], "paths": [], "diff": "origin/${base}...HEAD"}`,
+`policy_base` bound and fetched as in Step 2's trigger (the default branch, never
+this branch).
 Any non-zero exit, unparsable output, or no `python3` is `tier: sensitive` (fail closed).
 
 If `tier` is `sensitive` and Step 2's classification was not, or the classify could

@@ -358,7 +358,21 @@ FAIL=0
 # excerpt keeps the `autopilot` section (auto-pilot, init-idd): +648. HEAD
 # measured 632,299, so 632,299 + 648 = 632,947; six bytes of headroom keep
 # the ratchet as tight.
-BUDGET=632953
+#
+# Issue #755 is the twenty-seventh raise (2026-12-16): the repo's own risk
+# rules are a new config section, `risk`. Its schema block ships to the 3
+# skills whose excerpt keeps the `risk` section (init-idd, issue-pr-review,
+# issue-resolver), its Defaults Table row and Section Map entry to init-idd,
+# and run-log-schema.md's `break_glass` row and `break_glass_merged` outcome
+# to its 2 copies. This tree measures 636,559; six bytes of headroom keep the
+# ratchet as tight. Fix round 1 of #755 adds to the same blocks: the glob
+# normalisation, the area-glob total, the verification-config protection, the
+# label-word rule and break_glass's merge-rows-only rule (+516), so this tree
+# measures 637,075 and the budget is 637,081. Merging main brings it to
+# 637,055. To fit the 2% release cap, the `risk` block's glob syntax and limits
+# moved to docs/skills.md, leaving a pointer (-207 in each of the 3 copies):
+# this tree measures 636,434, and the budget is lowered to 636,440.
+BUDGET=636440
 
 pass() { echo "  ✓ $1"; PASS=$((PASS + 1)); }
 fail() { echo "  ✗ $1"; FAIL=$((FAIL + 1)); }

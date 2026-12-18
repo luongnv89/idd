@@ -28,7 +28,8 @@ Parse the subagent's response. Extract: `result`, `review_cycles`, `issues_found
 `tests_passed`, `ci_status`, `fix_scopes` (missing reads `[]`; for the summary's
 `Rule candidates:`), `rules_hit` (missing reads `[]`; for the run-log line
 only), `pre_existing` (missing reads `[]`), `discovered_issues` (missing reads
-`[]`), `followup` (missing reads `null`). `pre_existing` feeds only the
+`[]`), `followup` (missing reads `null`), `break_glass` (missing reads `false`;
+for the run-log line only). `pre_existing` feeds only the
 critical-issue ask: it never changes the verdict, the merge decision or the
 critical-label path. The reviewer files its own findings
 (`discovered_issues`); this skill creates no issue for a review.
