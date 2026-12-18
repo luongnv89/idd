@@ -395,6 +395,19 @@ for path, cls in ((".github/workflows/x.yml", "ci-workflow"), (".idd.yml", "secu
     check(f"R3: {path} stays sensitive ({cls}) under standard_paths: [\"**\"] (AC4)",
           code == 0 and out["tier"] == "sensitive" and out["relaxed"] == []
           and out["reasons"][0]["class"] == cls and out["break_glass_eligible"] is False, f"{code} {out} {err}")
+# Verification config under an auth, infra or migration name: path_class reports
+# the earlier class, but no glob relaxes it and no break-glass waives it.
+for path in ("src/auth/conftest.py", "packages/auth/vitest.config.ts", "packages/session/tsconfig.json",
+             "k8s/.eslintrc.js", "migrations/pytest.ini", "src/token/codecov.yml"):
+    code, out, err = classify({"labels": [], "paths": [path]}, "origin/p-allstd")
+    check(f"R3: {path} stays sensitive (verification-config) under standard_paths: [\"**\"] (AC4)",
+          code == 0 and out["tier"] == "sensitive" and out["relaxed"] == []
+          and out["reasons"][0]["class"] == "verification-config" and out["break_glass_eligible"] is False,
+          f"{code} {out} {err}")
+code, out, err = classify({"labels": [], "paths": ["packages/auth/jest.config.js"]}, "origin/p-none")
+check("R3: verification config under an auth name keeps its class and is not break-glass eligible",
+      code == 0 and out["tier"] == "sensitive" and out["reasons"][0]["class"] == "auth"
+      and out["break_glass_eligible"] is False, f"{code} {out} {err}")
 code, out, _ = classify({"labels": [], "paths": ["src/auth/login.ts"]}, "origin/p-allstd")
 check("R3: a non-protected class (auth) is relaxed by the same glob",
       code == 0 and out["tier"] == "standard" and out["relaxed"][0]["class"] == "auth")

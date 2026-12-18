@@ -144,7 +144,9 @@ plan, writing rebuttals — stays with the agent.
     3. A path matching `risk.standard_paths[i]` loses its table hit, which
        moves to `relaxed` with rule `risk.standard_paths[i]` — except a hit in
        PROTECTED_CLASSES (ci-workflow, secrets, access-policy,
-       security-config, verification-config), which no rule can drop. Labels
+       security-config, verification-config), which no rule can drop;
+       verification config reported under an earlier class stays, as
+       verification-config. Labels
        are never dropped.
     4. A path matching an area of `risk.profile.areas[j]` gives
        {…, class: "repo-profile", rule: "risk.profile.areas[j]", area, why}:
@@ -153,8 +155,8 @@ plan, writing rebuttals — stays with the agent.
 
   Every reason then carries `rule` (`table:<class>`, `label`, or the key
   above), and the output adds `relaxed`, `policy` ({ref, oid}) and
-  `break_glass_eligible`: false when any reason is a label or a protected
-  class, the cases no break-glass label may waive. Without the flag the
+  `break_glass_eligible`: false when any reason is a label or a path in a
+  protected class, the cases no break-glass label may waive. Without the flag the
   output is exactly the four keys above, with no `rule`.
 
 --replay --policy-ref <ref>
@@ -406,12 +408,19 @@ def path_class(raw: str) -> str | None:
         return "infrastructure"
     if dirs & MIGRATION_DIRS:
         return "migration"
-    if (
-        low_name in VERIFICATION_FILES or low_name.startswith(VERIFICATION_PREFIXES)
-        or (low_name.startswith("tsconfig") and low_name.endswith(".json"))
-    ):
+    if _verification(low_name):
         return "verification-config"
     return None
+
+
+def _verification(low_name: str) -> bool:
+    """Verification config by name. path_class tests it last, so under an auth,
+    infra or migration name it reports that class; classify_with_policy asks
+    here too, so the file stays protected whatever class it reports."""
+    return (
+        low_name in VERIFICATION_FILES or low_name.startswith(VERIFICATION_PREFIXES)
+        or (low_name.startswith("tsconfig") and low_name.endswith(".json"))
+    )
 
 
 def normalise_glob(glob: str) -> str:
@@ -752,6 +761,7 @@ def classify_with_policy(labels: list[str], items: list[tuple[str, str]], policy
     reasons: list[dict] = []
     observed: list[dict] = []
     relaxed: list[dict] = []
+    locked = False  # a reason no break-glass label may waive
     for label in labels:
         if any(word in label.lower() for word in LABEL_WORDS):
             reasons.append({"source": "label", "value": label, "class": "label", "rule": "label"})
@@ -765,10 +775,14 @@ def classify_with_policy(labels: list[str], items: list[tuple[str, str]], policy
         if cls:
             hit = {"source": source, "value": path, "class": cls, "rule": f"table:{cls}"}
             index = _first(rules["standard"], text)
-            if index is not None and cls not in PROTECTED_CLASSES:
+            protected = cls in PROTECTED_CLASSES or _verification(text.rsplit("/", 1)[-1].lower())
+            if index is not None and not protected:
                 relaxed.append({**hit, "rule": f"risk.standard_paths[{index}]"})
+            elif index is not None and cls not in PROTECTED_CLASSES:
+                reasons.append({**hit, "class": "verification-config", "rule": "table:verification-config"})
             else:
                 (observed if cls in OBSERVE_ONLY else reasons).append(hit)
+            locked = locked or (protected and cls not in OBSERVE_ONLY)
         index = _first(rules["sensitive"], text)
         if index is not None:
             reasons.append({"source": source, "value": path, "class": "repo-sensitive",
@@ -783,9 +797,7 @@ def classify_with_policy(labels: list[str], items: list[tuple[str, str]], policy
         "sensitive": sensitive, "tier": "sensitive" if sensitive else "standard",
         "reasons": reasons, "observed": observed, "relaxed": relaxed,
         "policy": {"ref": policy["ref"], "oid": policy["oid"]},
-        "break_glass_eligible": not any(
-            r["source"] == "label" or r["class"] in PROTECTED_CLASSES for r in reasons
-        ),
+        "break_glass_eligible": not locked and not any(r["source"] == "label" for r in reasons),
     }
 
 
