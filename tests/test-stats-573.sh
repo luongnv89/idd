@@ -9,6 +9,10 @@
 #   T3  one source: every mirrored definition is byte-identical to
 #       scripts/idd-lint.py, and both reports agree on `runs` and `lookback`.
 #   AC1 the report's outcome counts and look-back rates, with and without gh.
+#   D   discovered issues per resolved issue and the deepest `Discovered in`
+#       chain (issue #784): JSON fields and the report line, a chain that runs
+#       through PR hops, the lower bound at a hop that cannot be resolved, a
+#       cycle, and null offline.
 #   T4  .github/workflows/dist-check.yml only gains lines.
 #   P   prose pins: the --stats row, the precheck line, stats.md's guarantees.
 #
@@ -129,10 +133,10 @@ cat > "$FAKEBIN/gh" <<EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >> "\${GH_LOG:-/dev/null}"
 case "\$1 \$2" in
-  "pr list") cat "$FIX/prs.json" ;;
+  "pr list") cat "\${GH_FIX:-$FIX}/prs.json" ;;
   "issue list")
     case " \$* " in
-      *" --state all "*) cat "$FIX/issues.json" ;;
+      *" --state all "*) cat "\${GH_FIX:-$FIX}/issues.json" ;;
       *) echo '[]' ;;
     esac ;;
   "repo view") echo '{"nameWithOwner":"acme/look"}' ;;
@@ -302,7 +306,9 @@ collect_run_stats REVERT_FOOTER_RE REVERT_PR_RE SUBJECT_PR_RE RELEASE_TAG_RE SHA
 PLANNED_FOLLOWUP_LABEL UNRELEASED HISTORY_FIELDS parse_merge_history collect_merge_history
 _release_name _release_sort_key _HistoryIndex _index_history _label_names _is_bug_issue
 _new_bucket collect_lookback_stats FIRST_PASS_UNRECORDED NO_LABEL UNKNOWN_LABEL _count
-collect_scorecard collect_label_breakdown""".split()
+collect_scorecard collect_label_breakdown CLAUSE_RE PROVENANCE_CLAUSE_RE CROSS_REPO_TOKEN_RE
+BARE_ISSUE_RE _clause_segments _local_issue_refs provenance_sources collect_discovery_chains
+summarize_discovered discovered_text""".split()
 
 def definitions(path):
     src = open(path, encoding="utf-8").read()
@@ -324,7 +330,7 @@ bad = [n for n in NAMES if n not in lint or n not in stats
 assert not bad, f"mirror drift: {bad}"
 PY
 then
-  pass "T3: all 51 mirrored definitions are byte-identical to scripts/idd-lint.py"
+  pass "T3: all 61 mirrored definitions are byte-identical to scripts/idd-lint.py"
 else
   fail "T3: gi-stats.py's mirror drifted from scripts/idd-lint.py"
 fi
@@ -347,6 +353,119 @@ then
   pass "T3: idd-lint stats and gi-stats agree on runs, lookback, scorecard and by_label"
 else
   fail "T3: idd-lint stats (exit $LINT_RC) and gi-stats disagree"
+fi
+
+# ── D: discovered issues per resolved issue, and the deepest chain (#784) ──
+# The same runs, with a cascade on the issue page: PR 11's review opens #12,
+# #40 and #41; resolving #12 opens #14; PR 15's review opens #16; resolving #16
+# opens #18. #18 is four markers from #10, two of them through a merged PR.
+FIX_CHAIN="$TMP/fixtures-chain"
+mkdir -p "$FIX_CHAIN"
+cp "$FIX/prs.json" "$FIX_CHAIN/prs.json"
+python3 - "$FIX_CHAIN" <<'PY'
+import json, sys
+def issue(number, source=None):
+    body = "A problem.\n\n## Metadata\n\n**Labels:** discovered\n\nDiscovered in #%d\n" % source if source else ""
+    return {"number": number, "state": "CLOSED", "stateReason": None, "createdAt": "2026-02-01T12:00:00Z",
+            "body": body, "title": "t", "labels": [{"name": "discovered"}] if source else []}
+issues = [issue(10), issue(12, 11), issue(14, 12), issue(16, 15), issue(18, 16), issue(98),
+          issue(40, 11), issue(41, 11)]
+json.dump(issues, open(f"{sys.argv[1]}/issues.json", "w"))
+PY
+set +e
+( cd "$R" && GH_FIX="$FIX_CHAIN" PATH="$FAKEBIN:$PATH" python3 "$GS" --branch main --json ) >"$TMP/chain.out" 2>"$TMP/chain.err"
+( cd "$R" && GH_FIX="$FIX_CHAIN" PATH="$FAKEBIN:$PATH" python3 "$GS" --branch main ) >"$TMP/chain_text.out" 2>>"$TMP/chain.err"
+( cd "$R" && GH_FIX="$FIX_CHAIN" PATH="$FAKEBIN:$PATH" python3 "$LINT" stats --branch main --json ) >"$TMP/chain_lint.out" 2>>"$TMP/chain.err"
+( cd "$R" && GH_FIX="$FIX_CHAIN" PATH="$FAKEBIN:$PATH" python3 "$LINT" stats --branch main ) >"$TMP/chain_lint_text.out" 2>>"$TMP/chain.err"
+set -e
+if python3 - "$TMP/chain.out" "$TMP/chain_lint.out" "$TMP/online.out" "$TMP/offline.out" <<'PY'
+import json, sys
+chain, lint, online, offline = (json.load(open(p)) for p in sys.argv[1:])
+total = chain["lookback"]["total"]
+assert total["merged_runs"] == 5, total
+found = total["discovered"]
+assert found["issues"] == [12, 14, 16, 18, 40, 41], found
+assert found["by_pr"] == {"11": [12, 40, 41], "13": [14], "15": [16], "17": [18]}, found
+assert found["per_merged_run"] == 1.2, found
+assert (found["deepest_chain"], found["chain"], found["lower_bound"]) == (4, [18, 16, 14, 12, 10], False), found
+per_release = {name: (b["discovered"]["issues"], b["discovered"]["per_merged_run"], b["discovered"]["deepest_chain"])
+               for name, b in chain["lookback"]["by_release"].items()}
+assert per_release == {"v0.1.0": ([12, 40, 41], 3.0, 1), "v0.2.0": ([14, 16], 1.0, 3),
+                       "unreleased": ([18], 0.5, 4)}, per_release
+assert lint["lookback"] == chain["lookback"], "idd-lint and gi-stats disagree on the chain fixture"
+assert set(chain) == set(online), "the chain metrics added a top-level key"
+none = online["lookback"]["total"]["discovered"]
+assert none == {"issues": [], "by_pr": {}, "per_merged_run": 0.0, "deepest_chain": 0, "chain": [],
+                "lower_bound": False}, none
+assert offline["lookback"]["total"]["discovered"] is None, "an unmeasured count must be null, never 0"
+assert all(b["discovered"] is None for b in offline["lookback"]["by_release"].values()), offline["lookback"]
+PY
+then
+  pass "D: --json reports the discovered issues per run, per resolved issue and the deepest chain; null offline"
+else
+  fail "D: the discovered-issue metrics in --json are wrong"
+  sed 's/^/      /' "$TMP/chain.err" | head -20
+fi
+if grep -qxF "    discovered issues: 6 · 1.2 per resolved issue · deepest chain 4" "$TMP/chain_text.out" \
+   && grep -qxF "    discovered issues: 0 · 0 per resolved issue · deepest chain 0" "$TMP/online_text.out" \
+   && ! grep -qF "discovered issues:" "$TMP/offline_text.out" \
+   && grep -qF "○ needs GitHub — reopen, follow, planned, flagged and discovered" "$TMP/offline_text.out" \
+   && grep -qE "discovered issues +6 · 1\.2 per resolved issue · deepest chain 4" "$TMP/chain_lint_text.out" \
+   && python3 -c 'import sys; assert all(len(l) <= 80 for l in open(sys.argv[1], encoding="utf-8").read().splitlines())' "$TMP/chain_text.out"; then
+  pass "D: both text reports print the discovered-issue line; offline names it as needing GitHub"
+else
+  fail "D: the discovered-issue report line is wrong"
+  sed 's/^/      /' "$TMP/chain_text.out"
+fi
+# The walk itself, on the source collectors: where it must stop, and that it does.
+if python3 - "$SRC_STATS" <<'PY'
+import runpy, sys
+stats = runpy.run_path(sys.argv[1])
+chains, summarize, text = stats["collect_discovery_chains"], stats["summarize_discovered"], stats["discovered_text"]
+def issue(number, body=""):
+    return {"number": number, "body": body}
+def walk(issues, prs=()):
+    return chains({pr["number"]: pr for pr in prs}, issues)
+closes = {"number": 20, "body": "Fixes #1"}
+# A hop that cannot be resolved ends the walk and makes the depth a lower bound.
+for label, issues, prs in (
+        ("a number on neither page", [issue(1), issue(2, "Discovered in #77"), issue(3, "Discovered in #2")], ()),
+        ("a merged PR that closes nothing", [issue(1), issue(2, "Discovered in #20"), issue(3, "Discovered in #2")],
+         [{"number": 20, "body": "Refs #1"}]),
+        ("a merged PR that closes an issue off the page", [issue(2, "Discovered in #20"), issue(3, "Discovered in #2")],
+         [closes])):
+    got = walk(issues, prs)
+    assert (got[3]["hops"], got[3]["lower_bound"], got[3]["chain"]) == (2, True, [3, 2]), (label, got)
+    found = summarize(got, {30: 2})
+    assert (found["issues"], found["deepest_chain"], found["lower_bound"]) == ([3], 2, True), (label, found)
+    assert text(found) == "1 · 1 per resolved issue · deepest chain at least 2", (label, text(found))
+# The same shape with the hop resolved is exact.
+got = walk([issue(1), issue(2, "Discovered in #20"), issue(3, "Discovered in #2")], [closes])
+assert (got[3]["hops"], got[3]["lower_bound"], got[3]["chain"]) == (2, False, [3, 2, 1]), got
+# Of two ways back the longer counts, and an unresolved one beside it keeps the bound.
+got = walk([issue(1), issue(2, "Discovered in #1"), issue(3, "Discovered in #1, #2")])
+assert (got[3]["hops"], got[3]["lower_bound"]) == (2, False), got
+got = walk([issue(1), issue(2, "Discovered in #1"), issue(3, "Discovered in #2 and #77")])
+assert (got[3]["hops"], got[3]["lower_bound"]) == (2, True), got
+# A cycle ends: no marker is followed back into the chain being walked.
+got = walk([issue(1, "Discovered in #3"), issue(2, "Discovered in #1"), issue(3, "Discovered in #2"),
+            issue(4, "discovered in #4")])
+assert sorted(entry["hops"] for entry in (got[1], got[2], got[3])) == [1, 2, 3] and got[4]["hops"] == 1, got
+assert not any(entry["lower_bound"] for entry in got.values()), got
+# Another repository's issue and a dependency marker are not provenance.
+got = walk([issue(1), issue(2, "Discovered in acme/lib#1; Depends on #1")])
+assert got == {}, got
+# A long chain is walked without recursion.
+long = [issue(1)] + [issue(n, f"Discovered in #{n - 1}") for n in range(2, 3001)]
+assert walk(long)[3000]["hops"] == 2999
+# No merged run: the rate is unmeasured, and the line says so.
+assert summarize({}, {})["per_merged_run"] is None
+assert text(summarize({}, {})) == "0 · n/a per resolved issue · deepest chain 0"
+PY
+then
+  pass "D: an unresolved hop gives a lower bound, the longest way back counts, a cycle and a long chain end"
+else
+  fail "D: the Discovered-in chain walk is wrong"
 fi
 
 # ── Edge exits ──

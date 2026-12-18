@@ -167,7 +167,7 @@ strict="$(awk '/^### Summary — Strict-pass blockers/{on=1;next} on&&/^##/{exit
 remaining="$(awk '/^  Remaining \(grouped by axis\):/{on=1;next} on&&/^  ┄/{exit} on' "$RT")"
 [ -n "$remaining" ] && ! grep -qiF 'pre-existing' <<<"$remaining" \
   && pass "T8.17: Remaining never lists pre-existing findings" || fail "T8.17: Remaining is missing or lists pre-existing findings"
-hasflat "$RT" 'It is never part of Remaining or the strict blockers. Print the `Discovered issues:` block only when Step 7 listed a finding (`references/discovered-issues.md`, *Report*). Every finding it listed appears there once: fixed in this run, filed, already filed, or not filed with its reason.' \
+hasflat "$RT" 'It is never part of Remaining or the strict blockers. Print the `Discovered issues:` block only when Step 7 listed a finding (`references/discovered-issues.md`, *Report*). Every finding it listed appears there once: fixed in this run, filed (alone or grouped), already filed, or not filed or deferred with its reason.' \
   "T8.18: a review reports pre_existing outside Remaining and lists what it filed for it"
 lacks "$RT" 'writes nothing to GitHub for it' "T8.18: the review no longer claims to write nothing for a pre-existing finding"
 has "$AP/prompts/reviewer.md" "- pre_existing: the final review cycle's pre-existing findings, one" "T8.19: the auto-pilot reviewer reports pre_existing"

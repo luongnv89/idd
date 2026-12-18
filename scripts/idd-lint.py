@@ -317,15 +317,21 @@ def _check_issue_hierarchy(context: IssueLintContext) -> list[Finding]:
     return [info("I09", f"hierarchy marker: Part of {', '.join(parents)} (§2.1)")]
 
 
-def _check_issue_provenance(context: IssueLintContext) -> list[Finding]:
+def provenance_sources(body: str) -> list[str]:
+    """The local numbers a body's `Discovered in` markers name (§2.2), each once, in order."""
     sources: list[str] = []
     seen: set[str] = set()
-    for line in context.body.splitlines():
+    for line in body.splitlines():
         for segment in _clause_segments(line, PROVENANCE_CLAUSE_RE):
             for ref in _local_issue_refs(segment):
                 if ref not in seen:
                     seen.add(ref)
-                    sources.append("#" + ref)
+                    sources.append(ref)
+    return sources
+
+
+def _check_issue_provenance(context: IssueLintContext) -> list[Finding]:
+    sources = ["#" + ref for ref in provenance_sources(context.body)]
     if not sources:
         return []
     return [info("I11", f"provenance marker: Discovered in {', '.join(sources)} (§2.2)")]
@@ -1521,8 +1527,115 @@ def _new_bucket(joined: bool) -> dict:
         "planned_followups": gh_count,
         "flagged": gh_count,
         "flagged_pct": None,
+        "discovered": None,
         "keyed_by": {"skill_version": 0, "history": 0, "none": 0},
     }
+
+
+def collect_discovery_chains(page: dict[int, dict], issue_list: list[dict]) -> dict[int, dict]:
+    """Every issue a `Discovered in` marker makes a follow-up, and its chain. No I/O.
+
+    Keyed by issue number: `sources`, the local numbers its markers name
+    (§2.2); `hops`, the markers from it back to an issue nothing discovered;
+    `chain`, the issues of that walk, this one first; and `lower_bound`.
+
+    A hop to an issue on the page goes on from that issue. A hop to a merged PR
+    on the page goes on from each listed issue its body closes (`Closes`,
+    `Fixes` or `Resolves #N`). Any other number (an open PR, one beyond the
+    page limit, a PR that closes nothing listed) ends the walk there: the hops
+    counted so far are a lower bound. Of several ways back the longest counts.
+    A marker that leads into the chain being walked is not followed, so a
+    cycle ends.
+    """
+    listed = {_count(issue.get("number"), 1) for issue in issue_list}
+    closing = re.compile(CLOSING_KEYWORD_RE.format(n=r"(\d{1,18})"))
+    ups: dict[int, tuple[list[int], bool]] = {}
+    sources: dict[int, list[int]] = {}
+    for issue in issue_list:
+        number = _count(issue.get("number"), 1)
+        refs = [int(ref) for ref in provenance_sources(issue.get("body") or "") if len(ref) <= 18]
+        if number is None or not refs:
+            continue
+        parents: list[int] = []
+        open_end = False
+        for ref in refs:
+            if ref in listed:
+                parents.append(ref)
+                continue
+            body = str((page.get(ref) or {}).get("body") or "")
+            closed = [n for n in (int(m.group(3)) for m in closing.finditer(body)) if n in listed]
+            parents.extend(closed)
+            open_end = open_end or not closed
+        sources[number], ups[number] = refs, (parents, open_end)
+
+    done: dict[int, tuple[int, bool, list[int]]] = {}
+    for start in sorted(ups):
+        stack, walking = [start], set()
+        while stack:
+            node = stack[-1]
+            if node in done:
+                stack.pop()
+                continue
+            parents, open_end = ups.get(node, ([], False))
+            walking.add(node)
+            waiting = [up for up in parents if up not in done and up not in walking]
+            if waiting:
+                stack.extend(waiting)
+                continue
+            hops, bound, chain = max(
+                (done[up] for up in parents if up in done), key=lambda way: way[0], default=(0, False, [])
+            )
+            done[node] = (hops + 1 if node in ups else 0, bool(bound or open_end), [node, *chain])
+            walking.discard(node)
+            stack.pop()
+    return {
+        number: {
+            "sources": refs, "hops": done[number][0],
+            "lower_bound": done[number][1], "chain": done[number][2],
+        }
+        for number, refs in sorted(sources.items())
+    }
+
+
+def summarize_discovered(chains: dict[int, dict], merged: dict[int, int | None]) -> dict:
+    """The discovered issues the merged runs `merged` (PR → its issue) opened. No I/O.
+
+    by_pr: per run, the issues whose marker names the run's PR (its review
+    found them) or the run's issue (its resolve did). issues: all of them.
+    per_merged_run: their count over the runs, which is the discovered issues
+    opened per resolved issue; None without a merged run. deepest_chain, chain
+    and lower_bound: the longest chain among those issues, as
+    collect_discovery_chains counts it; 0 and [] when the runs opened none.
+    """
+    by_source: dict[int, set[int]] = {}
+    for number, entry in chains.items():
+        for source in entry["sources"]:
+            by_source.setdefault(source, set()).add(number)
+    by_pr: dict[str, list[int]] = {}
+    for pr, issue in sorted(merged.items()):
+        found = by_source.get(pr, set()) | by_source.get(issue, set())
+        if found:
+            by_pr[str(pr)] = sorted(found)
+    issues = sorted({number for found in by_pr.values() for number in found})
+    deepest = max((chains[number] for number in issues), key=lambda entry: entry["hops"], default=None)
+    return {
+        "issues": issues,
+        "by_pr": by_pr,
+        "per_merged_run": round(len(issues) / len(merged), 2) if merged else None,
+        "deepest_chain": deepest["hops"] if deepest else 0,
+        "chain": deepest["chain"] if deepest else [],
+        "lower_bound": bool(deepest and deepest["lower_bound"]),
+    }
+
+
+def discovered_text(found: dict) -> str:
+    """One report line for a bucket's `discovered` object."""
+    per = found["per_merged_run"]
+    depth = f"{'at least ' if found['lower_bound'] else ''}{found['deepest_chain']}"
+    return (
+        f"{len(found['issues'])} · {'n/a' if per is None else f'{per:g}'} per resolved issue"
+        f" · deepest chain {depth}"
+    )
 
 
 def collect_lookback_stats(
@@ -1581,7 +1694,10 @@ def collect_lookback_stats(
     either gh page is missing: a count nobody measured must not read as clean,
     and an offline flagged rate (reverts only) is not comparable with an online
     one. Every count is a number of runs; flagged is the union of the three
-    signals and flagged_pct is flagged over merged runs. `prs` lists the PRs
+    signals and flagged_pct is flagged over merged runs. `discovered`, in the
+    total and in each release, is summarize_discovered over that bucket's
+    merged runs: what they opened as discovered issues, and how deep the
+    chains run. It is None, too, when either gh page is missing. `prs` lists the PRs
     behind each count: merged, each signal, flagged, planned_followups,
     unconfirmed and one `keyed_by_<source>` list per `keyed_by` count; each
     `by_release` bucket has its own `prs`, the same lists for that release.
@@ -1705,9 +1821,13 @@ def collect_lookback_stats(
                 if hit:
                     trace[name].append(pr)
 
-    for bucket in (total, *by_release.values()):
+    chains = collect_discovery_chains(page, issue_list) if joined else {}
+    for bucket, trace in ((total, prs), *((b, b["prs"]) for b in by_release.values())):
         if joined:
             bucket["flagged_pct"] = _pct(bucket["flagged"], bucket["merged_runs"])
+            bucket["discovered"] = summarize_discovered(
+                chains, {pr: runs[pr]["issue"] for pr in trace["merged"]}
+            )
     if not joined:
         for trace in (prs, *(bucket["prs"] for bucket in by_release.values())):
             trace["reopened"] = trace["followed_up"] = trace["planned_followups"] = None
@@ -2245,6 +2365,10 @@ def _render_lookback_stats(lb: dict | None, gh_skipped: str | None = None) -> li
         ))
     if total["planned_followups"]:
         lines.append(_info_row("planned follow-ups", f"{total['planned_followups']} (not counted)"))
+    lines.append(_info_row(
+        "discovered issues",
+        _c("— needs GitHub", "dim") if total["discovered"] is None else discovered_text(total["discovered"]),
+    ))
     if total["unconfirmed"]:
         lines.append(_info_row(
             "merge not confirmed",

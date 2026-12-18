@@ -10,7 +10,9 @@
     breaches, the slowest recorded phase;
   - the look-back after merge (VW19, issue #568), per release and in total:
     merged runs, unconfirmed merges, reverts, reopened issues, follow-up bugs,
-    planned follow-ups, and the flagged count and rate;
+    planned follow-ups, and the flagged count and rate; then the discovered
+    issues those runs opened, per resolved issue, and the deepest
+    `Discovered in` chain among them;
   - the scorecard (issue #724): the first-pass review PASS rate
     (`first_review`), review/fix rounds per PR (`qa_cycles`) and tokens per
     issue, where the run log records them; a metric with no data is `n/a`
@@ -61,7 +63,8 @@ sorted:
 `idd-lint stats --json`. Every count is traceable: `runs.row_issues` names the
 issue of each row behind a run count; `lookback.prs`, and `prs` in each
 `lookback.by_release` bucket, list the PRs behind the look-back counts,
-`keyed_by` included; and
+`keyed_by` included; `discovered` in `lookback.total` and in each bucket
+lists the discovered issues per PR and the issues of the deepest chain; and
 `scorecard.success`, `scorecard.first_pass.prs`,
 `scorecard.review_rounds.by_pr` and `scorecard.tokens_per_issue.by_issue` list
 the issues and PRs behind the scorecard.
@@ -145,6 +148,52 @@ def first_content_line(text: str) -> str:
         if line.strip():
             return line.strip()
     return ""
+
+
+# The `Discovered in` marker grammar (§2.2), for the discovered-issue chains.
+CLAUSE_RE = re.compile(r"(?i)\b(?:depends\s+on|blocked\s+by|discovered\s+in|part\s+of)\b")
+PROVENANCE_CLAUSE_RE = re.compile(r"(?i)^discovered\s+in\b")
+CROSS_REPO_TOKEN_RE = re.compile(r"(?<![\w.#/-])[\w.-]+/[\w.-]+#\d+")
+BARE_ISSUE_RE = re.compile(r"(?<![\w/])#\d+(?:/#\d+)*")
+
+
+def _clause_segments(line: str, clause_re: re.Pattern[str]) -> list[str]:
+    """The text owned by clauses of one kind, mirroring gi-deps.py: a mixed
+    line is cut at marker starts, while a one-marker line keeps the historical
+    whole-line scan."""
+    markers = list(CLAUSE_RE.finditer(line))
+    if not markers:
+        return []
+    if len(markers) == 1:
+        return [line] if clause_re.match(markers[0].group(0)) else []
+    segments = []
+    for index, marker in enumerate(markers):
+        if clause_re.match(marker.group(0)):
+            end = markers[index + 1].start() if index + 1 < len(markers) else len(line)
+            segments.append(line[marker.start():end])
+    return segments
+
+
+def _local_issue_refs(text: str) -> list[str]:
+    refs: list[str] = []
+    local_segment = CROSS_REPO_TOKEN_RE.sub(" ", text)
+    for run in BARE_ISSUE_RE.finditer(local_segment):
+        for digits in re.findall(r"\d+", run.group()):
+            refs.append("".join(str(unicodedata.decimal(c)) for c in digits).lstrip("0") or "0")
+    return refs
+
+
+def provenance_sources(body: str) -> list[str]:
+    """The local numbers a body's `Discovered in` markers name (§2.2), each once, in order."""
+    sources: list[str] = []
+    seen: set[str] = set()
+    for line in body.splitlines():
+        for segment in _clause_segments(line, PROVENANCE_CLAUSE_RE):
+            for ref in _local_issue_refs(segment):
+                if ref not in seen:
+                    seen.add(ref)
+                    sources.append(ref)
+    return sources
 
 
 CLOSING_KEYWORD_RE = r"(?i)\b(close[sd]?|fix(e[sd])?|resolve[sd]?)\s+#{n}\b"
@@ -533,8 +582,115 @@ def _new_bucket(joined: bool) -> dict:
         "planned_followups": gh_count,
         "flagged": gh_count,
         "flagged_pct": None,
+        "discovered": None,
         "keyed_by": {"skill_version": 0, "history": 0, "none": 0},
     }
+
+
+def collect_discovery_chains(page: dict[int, dict], issue_list: list[dict]) -> dict[int, dict]:
+    """Every issue a `Discovered in` marker makes a follow-up, and its chain. No I/O.
+
+    Keyed by issue number: `sources`, the local numbers its markers name
+    (§2.2); `hops`, the markers from it back to an issue nothing discovered;
+    `chain`, the issues of that walk, this one first; and `lower_bound`.
+
+    A hop to an issue on the page goes on from that issue. A hop to a merged PR
+    on the page goes on from each listed issue its body closes (`Closes`,
+    `Fixes` or `Resolves #N`). Any other number (an open PR, one beyond the
+    page limit, a PR that closes nothing listed) ends the walk there: the hops
+    counted so far are a lower bound. Of several ways back the longest counts.
+    A marker that leads into the chain being walked is not followed, so a
+    cycle ends.
+    """
+    listed = {_count(issue.get("number"), 1) for issue in issue_list}
+    closing = re.compile(CLOSING_KEYWORD_RE.format(n=r"(\d{1,18})"))
+    ups: dict[int, tuple[list[int], bool]] = {}
+    sources: dict[int, list[int]] = {}
+    for issue in issue_list:
+        number = _count(issue.get("number"), 1)
+        refs = [int(ref) for ref in provenance_sources(issue.get("body") or "") if len(ref) <= 18]
+        if number is None or not refs:
+            continue
+        parents: list[int] = []
+        open_end = False
+        for ref in refs:
+            if ref in listed:
+                parents.append(ref)
+                continue
+            body = str((page.get(ref) or {}).get("body") or "")
+            closed = [n for n in (int(m.group(3)) for m in closing.finditer(body)) if n in listed]
+            parents.extend(closed)
+            open_end = open_end or not closed
+        sources[number], ups[number] = refs, (parents, open_end)
+
+    done: dict[int, tuple[int, bool, list[int]]] = {}
+    for start in sorted(ups):
+        stack, walking = [start], set()
+        while stack:
+            node = stack[-1]
+            if node in done:
+                stack.pop()
+                continue
+            parents, open_end = ups.get(node, ([], False))
+            walking.add(node)
+            waiting = [up for up in parents if up not in done and up not in walking]
+            if waiting:
+                stack.extend(waiting)
+                continue
+            hops, bound, chain = max(
+                (done[up] for up in parents if up in done), key=lambda way: way[0], default=(0, False, [])
+            )
+            done[node] = (hops + 1 if node in ups else 0, bool(bound or open_end), [node, *chain])
+            walking.discard(node)
+            stack.pop()
+    return {
+        number: {
+            "sources": refs, "hops": done[number][0],
+            "lower_bound": done[number][1], "chain": done[number][2],
+        }
+        for number, refs in sorted(sources.items())
+    }
+
+
+def summarize_discovered(chains: dict[int, dict], merged: dict[int, int | None]) -> dict:
+    """The discovered issues the merged runs `merged` (PR → its issue) opened. No I/O.
+
+    by_pr: per run, the issues whose marker names the run's PR (its review
+    found them) or the run's issue (its resolve did). issues: all of them.
+    per_merged_run: their count over the runs, which is the discovered issues
+    opened per resolved issue; None without a merged run. deepest_chain, chain
+    and lower_bound: the longest chain among those issues, as
+    collect_discovery_chains counts it; 0 and [] when the runs opened none.
+    """
+    by_source: dict[int, set[int]] = {}
+    for number, entry in chains.items():
+        for source in entry["sources"]:
+            by_source.setdefault(source, set()).add(number)
+    by_pr: dict[str, list[int]] = {}
+    for pr, issue in sorted(merged.items()):
+        found = by_source.get(pr, set()) | by_source.get(issue, set())
+        if found:
+            by_pr[str(pr)] = sorted(found)
+    issues = sorted({number for found in by_pr.values() for number in found})
+    deepest = max((chains[number] for number in issues), key=lambda entry: entry["hops"], default=None)
+    return {
+        "issues": issues,
+        "by_pr": by_pr,
+        "per_merged_run": round(len(issues) / len(merged), 2) if merged else None,
+        "deepest_chain": deepest["hops"] if deepest else 0,
+        "chain": deepest["chain"] if deepest else [],
+        "lower_bound": bool(deepest and deepest["lower_bound"]),
+    }
+
+
+def discovered_text(found: dict) -> str:
+    """One report line for a bucket's `discovered` object."""
+    per = found["per_merged_run"]
+    depth = f"{'at least ' if found['lower_bound'] else ''}{found['deepest_chain']}"
+    return (
+        f"{len(found['issues'])} · {'n/a' if per is None else f'{per:g}'} per resolved issue"
+        f" · deepest chain {depth}"
+    )
 
 
 def collect_lookback_stats(
@@ -593,7 +749,10 @@ def collect_lookback_stats(
     either gh page is missing: a count nobody measured must not read as clean,
     and an offline flagged rate (reverts only) is not comparable with an online
     one. Every count is a number of runs; flagged is the union of the three
-    signals and flagged_pct is flagged over merged runs. `prs` lists the PRs
+    signals and flagged_pct is flagged over merged runs. `discovered`, in the
+    total and in each release, is summarize_discovered over that bucket's
+    merged runs: what they opened as discovered issues, and how deep the
+    chains run. It is None, too, when either gh page is missing. `prs` lists the PRs
     behind each count: merged, each signal, flagged, planned_followups,
     unconfirmed and one `keyed_by_<source>` list per `keyed_by` count; each
     `by_release` bucket has its own `prs`, the same lists for that release.
@@ -717,9 +876,13 @@ def collect_lookback_stats(
                 if hit:
                     trace[name].append(pr)
 
-    for bucket in (total, *by_release.values()):
+    chains = collect_discovery_chains(page, issue_list) if joined else {}
+    for bucket, trace in ((total, prs), *((b, b["prs"]) for b in by_release.values())):
         if joined:
             bucket["flagged_pct"] = _pct(bucket["flagged"], bucket["merged_runs"])
+            bucket["discovered"] = summarize_discovered(
+                chains, {pr: runs[pr]["issue"] for pr in trace["merged"]}
+            )
     if not joined:
         for trace in (prs, *(bucket["prs"] for bucket in by_release.values())):
             trace["reopened"] = trace["followed_up"] = trace["planned_followups"] = None
@@ -1135,9 +1298,11 @@ def _render_lookback(lookback: dict | None, skipped: str | None) -> list[str]:
         listed = lookback["prs"].get(name)
         if listed:
             lines.append(f"    {name.replace('_', ' ')}: " + ", ".join(f"#{n}" for n in listed))
+    if total["discovered"] is not None:
+        lines.append(f"    discovered issues: {discovered_text(total['discovered'])}")
     if not lookback["github"]:
         why = skipped or "gh unavailable, unauthenticated, or offline"
-        lines.append(f"  ○ needs GitHub — reopen, follow, planned and flagged ({why})")
+        lines.append(f"  ○ needs GitHub — reopen, follow, planned, flagged and discovered ({why})")
     return lines
 
 
