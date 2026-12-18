@@ -1239,5 +1239,174 @@
   "state": "CLOSED",
   "stateReason": "COMPLETED",
   "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 502,
+  "title": "issue 502",
+  "body": "Caused by #402. The review of #402 \u2014 which missed it \u2014 approved the PR.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 503,
+  "title": "issue 503",
+  "body": "Caused by #403. Review of #403: missed.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 504,
+  "title": "issue 504",
+  "body": "Caused by #404. QA of #404; nobody noticed.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 505,
+  "title": "issue 505",
+  "body": "Caused by #405. Found in the review of #405: did not flag it.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 506,
+  "title": "issue 506",
+  "body": "Caused by #406. Found in the review of #406: the cache missed invalidation.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 507,
+  "title": "issue 507",
+  "body": "Caused by #407. Found in the review of #407. The old cache missed invalidation.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 508,
+  "title": "issue 508",
+  "body": "#408 added to the release notes. The crash is in the parser.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 509,
+  "title": "issue 509",
+  "body": "Linked #409 added to the v2.1 scope. The crash is in the parser.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 510,
+  "title": "issue 510",
+  "body": "The check #410 added to the scanner. The backlog grew because it rejects valid names.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 511,
+  "title": "issue 511",
+  "body": "Fixed on main since #411. The crash is in the parser.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 512,
+  "title": "issue 512",
+  "body": "Works again since #412. The crash is in the parser.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 513,
+  "title": "issue 513",
+  "body": "It has been working fine since #413. The crash is in the parser.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 514,
+  "title": "issue 514",
+  "body": "It worked before but fails since #414.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
  }
 ]
