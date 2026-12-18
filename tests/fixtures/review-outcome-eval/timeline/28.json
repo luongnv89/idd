@@ -1,0 +1,22 @@
+[
+ {
+  "event": "closed",
+  "created_at": "2026-03-08T12:00:01Z",
+  "id": 11,
+  "commit_id": "b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5"
+ },
+ {
+  "event": "commented",
+  "created_at": "2026-03-08T12:00:10Z",
+  "id": 12,
+  "body": "Reopening: the merge of #25 closed this through a stale Closes line; u is not shipped."
+ },
+ {
+  "event": "reopened",
+  "created_at": "2026-03-08T12:00:12Z",
+  "id": 13,
+  "actor": {
+   "login": "m"
+  }
+ }
+]

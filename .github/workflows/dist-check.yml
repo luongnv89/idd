@@ -522,6 +522,9 @@ jobs:
       - name: test-stats-scorecard-724
         run: bash tests/test-stats-scorecard-724.sh
 
+      - name: test-review-outcome-eval-754
+        run: bash tests/test-review-outcome-eval-754.sh
+
       - name: test-spawn-by-path-611
         run: bash tests/test-spawn-by-path-611.sh
 

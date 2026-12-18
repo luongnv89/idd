@@ -1,0 +1,186 @@
+[
+ {
+  "number": 10,
+  "title": "Add a",
+  "body": "",
+  "labels": [],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-02-01T12:00:00Z"
+ },
+ {
+  "number": 12,
+  "title": "Fix c",
+  "body": "",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-02-01T12:00:00Z"
+ },
+ {
+  "number": 14,
+  "title": "Add parser",
+  "body": "",
+  "labels": [],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-02-01T12:00:00Z"
+ },
+ {
+  "number": 16,
+  "title": "Fix y",
+  "body": "",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-02-01T12:00:00Z"
+ },
+ {
+  "number": 18,
+  "title": "Tune z",
+  "body": "",
+  "labels": [],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-02-01T12:00:00Z"
+ },
+ {
+  "number": 22,
+  "title": "Add w",
+  "body": "",
+  "labels": [],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-02-01T12:00:00Z"
+ },
+ {
+  "number": 30,
+  "title": "Bug: parser drops the last line",
+  "body": "<!-- idd:normalized v1 -->\n\n## Type\n\nbug (high)\n\n## Description\n\nThe parser drops the last line of input when it has no trailing newline. Follow-up to #15.\n\nMore detail here.\n\n## Acceptance Criteria\n\n- [ ] keeps it",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-03-08T12:00:00Z"
+ },
+ {
+  "number": 34,
+  "title": "y returns None on empty input",
+  "body": "y() returns None for an empty list instead of 0.\n\nregression from #16, seen in CI.",
+  "labels": [
+   {
+    "name": "Bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-03-09T12:00:00Z"
+ },
+ {
+  "number": 36,
+  "title": "w is slow",
+  "body": "This broke after the w change landed last week (the PR that added w).",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-03-09T12:00:00Z"
+ },
+ {
+  "number": 38,
+  "title": "Polish w",
+  "body": "Follow-up to #21: nicer wording.",
+  "labels": [
+   {
+    "name": "enhancement"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-03-09T12:00:00Z"
+ },
+ {
+  "number": 40,
+  "title": "w crashes",
+  "body": "Follow-up to #21 (filed before it merged).",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-03-06T12:00:00Z"
+ },
+ {
+  "number": 42,
+  "title": "Unrelated",
+  "body": "Mentions #210 and follow-up to #2100.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-03-09T12:00:00Z"
+ },
+ {
+  "number": 26,
+  "title": "Add v",
+  "body": "",
+  "labels": [],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-02-01T12:00:00Z"
+ },
+ {
+  "number": 28,
+  "title": "Ship u",
+  "body": "",
+  "labels": [],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-02-01T12:00:00Z"
+ },
+ {
+  "number": 44,
+  "title": "w crashes on load",
+  "body": "Related: #21 shows the same crash on load.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "OPEN",
+  "stateReason": "",
+  "createdAt": "2026-03-09T12:00:00Z"
+ },
+ {
+  "number": 46,
+  "title": "z logs twice",
+  "body": "z logs every line twice. It is not caused by #19, and it isn't a regression from #18 either.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "OPEN",
+  "stateReason": "",
+  "createdAt": "2026-03-09T12:00:00Z"
+ }
+]
