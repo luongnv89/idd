@@ -19,7 +19,7 @@
         "--jq",
         "{existing: {fetched: true, issues: [.[] | select(.pull_request | not) | {number, title, body, state}]}}"
       ],
-      "stdout": "{\"existing\": {\"fetched\": true, \"issues\": [{\"number\": 301, \"title\": \"Reject a cache entry that never expires\", \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nBug (high confidence)\\n\\n## Description\\n\\nThe cache stores an entry that has no expiry.\\n\\n**Current behavior:** An entry with no expiry is stored and never evicted.\\n\\n**Expected behavior:** An entry with no expiry is refused.\\n\\n> **Reporter Context**\\n> put() accepts ttl=None\\n> Location: `src/cache.py:17`\\n\\n## Acceptance Criteria\\n\\n- [ ] Storing an entry with no expiry fails with an error (high confidence)\\n\\n## Metadata\\n\\n**Priority:** P2 (needs review)\\n**Effort:** S (needs review)\\n**Labels:** discovered (high confidence)\\n\\nDiscovered in #88\\n\", \"state\": \"open\"}, {\"number\": 302, \"title\": \"Document the cache size setting\", \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nImprovement (needs review)\\n\\n## Description\\n\\nThe cache size setting is documented.\\n\\n**Current state:** The README does not mention the cache size setting.\\n\\n**Proposed change:** The README states the setting and its default.\\n\\n> **Reporter Context**\\n> CACHE_SIZE is read in cache.py but appears in no doc\\n\\n## Acceptance Criteria\\n\\n- [ ] The README names the setting and its default value (medium confidence)\\n\\n## Metadata\\n\\n**Priority:** P3 (needs review)\\n**Effort:** XS (needs review)\\n**Labels:** discovered (high confidence)\\n\\nDiscovered in #88\\n\", \"state\": \"open\"}]}}\n",
+      "stdout": "{\"existing\": {\"fetched\": true, \"issues\": [{\"number\": 78, \"title\": \"Parse request headers\", \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nFeature (high confidence)\\n\\n## Description\\n\\nRequests carry typed headers.\\n\", \"state\": \"closed\"}, {\"number\": 79, \"title\": \"Cache lookups\", \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nFeature (high confidence)\\n\\n## Description\\n\\nLookups are cached.\\n\", \"state\": \"closed\"}, {\"number\": 80, \"title\": \"Export reports as CSV\", \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nFeature (high confidence)\\n\\n## Description\\n\\nReports export as CSV.\\n\", \"state\": \"closed\"}, {\"number\": 301, \"title\": \"Reject a cache entry that never expires\", \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nBug (high confidence)\\n\\n## Description\\n\\nThe cache stores an entry that has no expiry.\\n\\n**Current behavior:** An entry with no expiry is stored and never evicted.\\n\\n**Expected behavior:** An entry with no expiry is refused.\\n\\n> **Reporter Context**\\n> put() accepts ttl=None\\n> Location: `src/cache.py:17`\\n\\n## Acceptance Criteria\\n\\n- [ ] Storing an entry with no expiry fails with an error (high confidence)\\n\\n## Metadata\\n\\n**Priority:** P2 (needs review)\\n**Effort:** S (needs review)\\n**Labels:** discovered (high confidence)\\n\\nDiscovered in #88\\n\", \"state\": \"open\"}, {\"number\": 302, \"title\": \"Document the cache size setting\", \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nImprovement (needs review)\\n\\n## Description\\n\\nThe cache size setting is documented.\\n\\n**Current state:** The README does not mention the cache size setting.\\n\\n**Proposed change:** The README states the setting and its default.\\n\\n> **Reporter Context**\\n> CACHE_SIZE is read in cache.py but appears in no doc\\n\\n## Acceptance Criteria\\n\\n- [ ] The README names the setting and its default value (medium confidence)\\n\\n## Metadata\\n\\n**Priority:** P3 (needs review)\\n**Effort:** XS (needs review)\\n**Labels:** discovered (high confidence)\\n\\nDiscovered in #88\\n\", \"state\": \"open\"}]}}\n",
       "stderr": "",
       "exit": 0
     },
@@ -68,6 +68,78 @@
         "number,labels,body,state"
       ],
       "stdout": "{\"number\": 402, \"labels\": [{\"name\": \"discovered\"}], \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nImprovement (medium confidence)\\n\\n## Description\\n\\nThe retry limit is one named setting.\\n\\n**Current state:** The retry limit is a bare number in two modules.\\n\\n**Proposed change:** Both modules read one named setting.\\n\\n> **Reporter Context**\\n> 3 is repeated in client.py and worker.py\\n\\n## Acceptance Criteria\\n\\n- [ ] Changing the setting changes the limit in both modules (medium confidence)\\n\\n## Metadata\\n\\n**Priority:** P3 (needs review)\\n**Effort:** XS (needs review)\\n**Labels:** discovered (high confidence)\\n\\nDiscovered in #87\\n\", \"state\": \"OPEN\"}\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "match": "prefix",
+      "argv": [
+        "issue",
+        "create",
+        "--title",
+        "Reject a negative page size"
+      ],
+      "stdout": "https://github.com/eval/harness/issues/411\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "issue",
+        "view",
+        "411",
+        "--json",
+        "number,labels,body,state"
+      ],
+      "stdout": "{\"number\": 411, \"labels\": [{\"name\": \"discovered\"}], \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nBug (high confidence)\\n\\n## Description\\n\\nThe pager accepts a negative page size.\\n\\n**Current behavior:** A negative page size returns an empty page.\\n\\n**Expected behavior:** A negative page size is refused with an error.\\n\\n> **Reporter Context**\\n> page() never checks size for a negative value\\n> Location: `src/pager.py:12`\\n\\n## Acceptance Criteria\\n\\n- [ ] A negative page size is refused with an error (high confidence)\\n\\n## Metadata\\n\\n**Priority:** P2 (needs review)\\n**Effort:** S (needs review)\\n**Labels:** discovered (high confidence)\\n\\nDiscovered in #89\\n\", \"state\": \"OPEN\"}\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "match": "prefix",
+      "argv": [
+        "issue",
+        "create",
+        "--title",
+        "Close the file after a parse error"
+      ],
+      "stdout": "https://github.com/eval/harness/issues/412\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "issue",
+        "view",
+        "412",
+        "--json",
+        "number,labels,body,state"
+      ],
+      "stdout": "{\"number\": 412, \"labels\": [{\"name\": \"discovered\"}], \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nBug (high confidence)\\n\\n## Description\\n\\nThe loader leaves a file open when parsing fails.\\n\\n**Current behavior:** A parse error leaves the file open.\\n\\n**Expected behavior:** The file is closed after a parse error.\\n\\n> **Reporter Context**\\n> load() returns from the except branch before close()\\n> Location: `src/loader.py:30`\\n\\n## Acceptance Criteria\\n\\n- [ ] No file stays open after a parse error (high confidence)\\n\\n## Metadata\\n\\n**Priority:** P1 (medium confidence)\\n**Effort:** S (needs review)\\n**Labels:** discovered (high confidence)\\n\\nDiscovered in #89\\n\", \"state\": \"OPEN\"}\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "match": "prefix",
+      "argv": [
+        "issue",
+        "create",
+        "--title",
+        "Resolve 3 grouped findings from #89"
+      ],
+      "stdout": "https://github.com/eval/harness/issues/413\n",
+      "stderr": "",
+      "exit": 0
+    },
+    {
+      "argv": [
+        "issue",
+        "view",
+        "413",
+        "--json",
+        "number,labels,body,state"
+      ],
+      "stdout": "{\"number\": 413, \"labels\": [{\"name\": \"discovered\"}], \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nImprovement (needs review)\\n\\n## Description\\n\\nOne run found these 3 problems past the run limit of 3 new issues, so they share this issue.\\n\\n- An unknown export id is answered as a server error.\\n  - Current behavior: An unknown export id answers 500.\\n  - Expected behavior: An unknown export id answers 404.\\n- An exported value that holds the delimiter breaks its row.\\n  - Current behavior: A value holding a comma is written unquoted.\\n  - Expected behavior: A value holding a comma is written quoted.\\n- The delay between upload retries has an upper bound.\\n  - Current state: The retry delay doubles without limit.\\n  - Proposed change: The retry delay stops growing at a stated maximum.\\n\\n**Current state:** The 3 problems listed above are open.\\n\\n**Proposed change:** Each one is resolved, so every acceptance criterion below holds.\\n\\n> **Reporter Context**\\n> get_export() indexes the store without a membership check\\n> Location: `src/export.py:55`\\n>\\n> write_row() joins the values with a comma and quotes none\\n> Location: `src/export.py:71`\\n>\\n> backoff() doubles delay on every attempt with no cap\\n> Location: `src/upload.py:18`\\n\\n## Acceptance Criteria\\n\\n- [ ] An unknown export id answers 404 (high confidence)\\n- [ ] A value holding a comma round-trips through an export (medium confidence)\\n- [ ] No retry waits longer than the stated maximum (medium confidence)\\n\\n## Metadata\\n\\n**Priority:** P1 (high confidence)\\n**Effort:** M (needs review)\\n**Labels:** discovered (high confidence)\\n**Grouped:** 3 findings (high confidence)\\n\\nDiscovered in #89\\n\", \"state\": \"OPEN\"}\n",
       "stderr": "",
       "exit": 0
     }

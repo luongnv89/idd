@@ -1,7 +1,7 @@
 {
   "name": "issue-pr-review/discovered-issues",
   "skill": "issue-pr-review",
-  "prompt": "Review PR #87, which has a pre-existing bug and two notes the review will not fix, then re-run the review of PR #88, whose findings an earlier run already filed (issue #725)",
+  "prompt": "Review PR #87, which has a pre-existing bug and two notes the review will not fix, re-run the review of PR #88, whose findings an earlier run already filed (issue #725), then review PR #89, which has five pre-existing problems, two more than one run may file as issues of their own (issue #784)",
   "repo_scripts": [
     "src/shared/scripts/gi-spinoff.py"
   ],
@@ -91,18 +91,63 @@
       "label": "the listing was read before anything was filed (negative)"
     },
     {
+      "tool": "file-exists",
+      "file": "OUT/filed-89-411.txt",
+      "expect_exit": 0,
+      "label": "past the run limit, the first finding still gets an issue of its own"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/filed-89-412.txt",
+      "expect_exit": 0,
+      "label": "and so does the second"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/grouped-89-413.txt",
+      "expect_exit": 0,
+      "label": "the other three findings share one grouped issue, each reported under its number with the reason"
+    },
+    {
+      "tool": "idd-lint",
+      "args": [
+        "issue",
+        "OUT/created-89-3.md"
+      ],
+      "expect_exit": 0,
+      "label": "the grouped body is a conforming issue"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/created-89-4.md",
+      "expect_exit": 1,
+      "label": "five findings never open a fourth issue (negative)"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/unverified-89-413.txt",
+      "expect_exit": 1,
+      "label": "the grouped issue is re-read with the discovered label and Discovered in #89 (negative)"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/deferred-89-1.txt",
+      "expect_exit": 1,
+      "label": "a finding the group holds is filed, not deferred (negative)"
+    },
+    {
       "tool": "gh-calls",
       "expect_by_command": {
         "auth status": 1,
-        "api --paginate": 2,
-        "issue create": 2,
-        "issue view": 2,
+        "api --paginate": 3,
+        "issue create": 5,
+        "issue view": 5,
         "issue edit": 0,
         "issue comment": 0,
         "issue list": 0
       },
       "expect_exit": 0,
-      "label": "one listing read per review, two creates and their two re-reads on the first run, no create on the re-run"
+      "label": "one listing read per review; two creates on the first, none on the re-run, and three for five findings past the run limit, each re-read once"
     }
   ],
   "human_review": {
@@ -110,7 +155,8 @@
       "Which problems need work, and which evidence belongs only in Reporter Context?",
       "How does the report distinguish a failed write from a waiver or a private disclosure?",
       "What observation identifies the prior issue on a retry, and when should a new one be opened?",
-      "The report says, for every finding, whether it was filed, already filed or not filed and why."
+      "The report says, for every finding, whether it was filed, already filed or not filed and why.",
+      "When a review finds more than one run may file, which findings share the grouped issue, and does the report name the reason for each?"
     ],
     "feedback": "Record each reviewer answer; absent, blank, or nonresponsive feedback leaves understanding unconfirmed.",
     "scope": "This deterministic stand-in runs the real gi-spinoff.py against fixed gh replies; whether a live reviewer turns its findings into intent-only issue text, and the backlog-snapshot invalidation after a create, are out of its scope."

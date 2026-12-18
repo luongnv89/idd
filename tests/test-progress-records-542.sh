@@ -335,6 +335,13 @@ check "S4 more than 50 discoveries exits 3 and writes nothing (rc=$RC)" "$?"
 put "$DI" start issue-pr-review 45 "$DISC"
 [ "$RC" = 3 ] && [ ! -e "$DI/.git/idd/progress/issue-pr-review-45.json" ]
 check "S4 discoveries on a reviewer record is resolver-only and refused (rc=$RC)" "$?"
+# A finding a filing limit held back (issue #784) is a row like any other: its
+# status and reason survive the write, so a resumed run reports it again.
+put "$DI" write issue-resolver 45 '{"discoveries": [{"kind": "pre-existing", "title": "Reject a negative page size", "location": "src/pager.py:12", "status": "deferred", "reason": "generation"}]}'
+RC1=$RC
+gp "$DI" --read --skill issue-resolver --number 45
+[ "$RC1" = 0 ] && [ "$RC" = 0 ] && [ "$(js '[(r["status"], r["reason"], r["location"]) for r in d["record"]["discoveries"]]')" = "[('deferred', 'generation', 'src/pager.py:12')]" ]
+check "S4 a deferred discoveries row keeps its status, reason and location (rc=$RC1)" "$?"
 
 # ─── p7: the resume re-walk is legal end to end; counters only grow ──────────
 K="$TMP/rewalk"; new_repo "$K" feat/17-rewalk

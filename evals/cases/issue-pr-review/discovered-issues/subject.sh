@@ -9,6 +9,11 @@
 #   PR #88, a re-run: the listing already holds the two issues an earlier run
 #     filed for it (one observation under a reworded title, one without a
 #     location), so nothing is created.
+#   PR #89, past the run limit: five pre-existing findings open three issues,
+#     two of their own and one grouped issue that holds the other three.
+#
+# Each request names the issue its PR closes (#78, #79, #80), as the filing
+# procedure asks of a review.
 #
 # Every gh reply is a cassette; a call the cassette does not hold exits 1.
 set -euo pipefail
@@ -32,6 +37,7 @@ LISTING = ["api", "--paginate", "repos/{owner}/{repo}/issues?state=all&per_page=
 # What each review saw and did not fix. PR #88's first finding is the one an
 # earlier run filed as "Reject a cache entry that never expires": same place,
 # other words.
+CLOSES = {87: 78, 88: 79, 89: 80}
 FINDINGS = json.loads(r'''{
  "87": [
   {
@@ -128,6 +134,117 @@ FINDINGS = json.loads(r'''{
    "observation": "CACHE_SIZE is read in cache.py but appears in no doc",
    "file": true
   }
+ ],
+ "89": [
+  {
+   "kind": "pre-existing",
+   "title": "Reject a negative page size",
+   "type": "Bug",
+   "description": "The pager accepts a negative page size.",
+   "current": "A negative page size returns an empty page.",
+   "expected": "A negative page size is refused with an error.",
+   "criteria": [
+    {
+     "text": "A negative page size is refused with an error",
+     "confidence": "high"
+    }
+   ],
+   "priority": "P2",
+   "effort": "S",
+   "confidence": {
+    "type": "high"
+   },
+   "observation": "page() never checks size for a negative value",
+   "location": "src/pager.py:12",
+   "file": true
+  },
+  {
+   "kind": "pre-existing",
+   "title": "Close the file after a parse error",
+   "type": "Bug",
+   "description": "The loader leaves a file open when parsing fails.",
+   "current": "A parse error leaves the file open.",
+   "expected": "The file is closed after a parse error.",
+   "criteria": [
+    {
+     "text": "No file stays open after a parse error",
+     "confidence": "high"
+    }
+   ],
+   "priority": "P1",
+   "effort": "S",
+   "confidence": {
+    "type": "high",
+    "priority": "medium"
+   },
+   "observation": "load() returns from the except branch before close()",
+   "location": "src/loader.py:30",
+   "file": true
+  },
+  {
+   "kind": "pre-existing",
+   "title": "Answer 404 for an unknown export",
+   "type": "Bug",
+   "description": "An unknown export id is answered as a server error.",
+   "current": "An unknown export id answers 500.",
+   "expected": "An unknown export id answers 404.",
+   "criteria": [
+    {
+     "text": "An unknown export id answers 404",
+     "confidence": "high"
+    }
+   ],
+   "priority": "P2",
+   "effort": "XS",
+   "confidence": {
+    "type": "high"
+   },
+   "observation": "get_export() indexes the store without a membership check",
+   "location": "src/export.py:55",
+   "file": true
+  },
+  {
+   "kind": "pre-existing",
+   "title": "Escape the delimiter in exported rows",
+   "type": "Bug",
+   "description": "An exported value that holds the delimiter breaks its row.",
+   "current": "A value holding a comma is written unquoted.",
+   "expected": "A value holding a comma is written quoted.",
+   "criteria": [
+    {
+     "text": "A value holding a comma round-trips through an export",
+     "confidence": "medium"
+    }
+   ],
+   "priority": "P1",
+   "effort": "M",
+   "confidence": {
+    "type": "high",
+    "priority": "high"
+   },
+   "observation": "write_row() joins the values with a comma and quotes none",
+   "location": "src/export.py:71",
+   "file": true
+  },
+  {
+   "kind": "pre-existing",
+   "title": "Bound the upload retry delay",
+   "type": "Improvement",
+   "description": "The delay between upload retries has an upper bound.",
+   "current": "The retry delay doubles without limit.",
+   "proposed": "The retry delay stops growing at a stated maximum.",
+   "criteria": [
+    {
+     "text": "No retry waits longer than the stated maximum",
+     "confidence": "medium"
+    }
+   ],
+   "priority": "P3",
+   "effort": "XS",
+   "observation": "backoff() doubles delay on every attempt with no cap",
+   "location": "src/upload.py:18",
+   "file": true
+  }
  ]
 }''')
 
@@ -146,11 +263,11 @@ def gh(*argv):
 
 def file_findings(pr):
     listing = subprocess.run(["gh", *LISTING], capture_output=True, text=True)
+    request = json.dumps({"issue": CLOSES[pr], "findings": FINDINGS[str(pr)]})
     verdict = None
     if listing.returncode == 0:  # a listing that was not read files nothing
         proc = subprocess.run([sys.executable, spinoff, "discovered", "--source", str(pr)],
-                              input=listing.stdout + json.dumps({"findings": FINDINGS[str(pr)]}),
-                              capture_output=True, text=True)
+                              input=listing.stdout + request, capture_output=True, text=True)
         if proc.returncode == 0:
             verdict = json.loads(proc.stdout)
     if verdict is None:
@@ -174,20 +291,29 @@ def file_findings(pr):
             break
         touch(f"filed-{pr}-{number}.txt", entry["title"])
         captured.append({"number": number, "body": sent, "title": args[args.index("--title") + 1], "state": seen["state"]})
-        report.append("  " + entry["report"].replace("{number}", str(number), 1))
+        # A grouped issue reports one line per finding it holds, each under its number.
+        rows = ["  " + line.replace("{number}", str(number), 1) for line in entry["report"].split("\n")]
+        report += rows
+        if "members" in entry and len(rows) == len(entry["members"]) and all(
+                row == f"  ✓ filed #{number} — {member['title']} (grouped: past the run limit of 3 new issues)"
+                for row, member in zip(rows, entry["members"])):
+            touch(f"grouped-{pr}-{number}.txt", "\n".join(member["title"] for member in entry["members"]))
     if captured:
         replay = json.dumps({"existing": {"fetched": True, "issues": captured}})
         proc = subprocess.run([sys.executable, spinoff, "discovered", "--source", str(pr)],
-                              input=listing.stdout + replay + json.dumps({"findings": FINDINGS[str(pr)]}),
-                              capture_output=True, text=True, check=True)
+                              input=listing.stdout + replay + request, capture_output=True, text=True, check=True)
         retry = json.loads(proc.stdout)
-        if retry["create"] or [item["number"] for item in retry["existing"]] != [item["number"] for item in captured]:
+        answered = list(dict.fromkeys(item["number"] for item in retry["existing"]))
+        if retry["create"] or retry["deferred"] or answered != [item["number"] for item in captured]:
             sys.exit("retry did not recognize the submitted issues")
     for entry in verdict["existing"]:
         touch(f"already-filed-{pr}-{entry['number']}.txt", entry["title"])
         report.append("  " + entry["report"])
     for index, entry in enumerate(verdict["waived"], 1):
         touch(f"waived-{pr}-{index}.txt", entry["reason"])
+        report.append("  " + entry["report"])
+    for index, entry in enumerate(verdict["deferred"], 1):
+        touch(f"deferred-{pr}-{index}.txt", entry["reason"])
         report.append("  " + entry["report"])
     if not verdict["create"]:
         touch(f"no-create-{pr}.txt")
@@ -198,4 +324,5 @@ def file_findings(pr):
 
 file_findings(87)
 file_findings(88)
+file_findings(89)
 PY
