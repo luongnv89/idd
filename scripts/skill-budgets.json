@@ -86,16 +86,16 @@
     },
     "issue-resolver": {
       "always_read": {
-        "budget": 11634,
+        "budget": 11824,
         "files": [
           "references/closing-summary.md",
           "references/step-reports.md",
           "references/steps/step-0j-progress-record.md"
         ],
-        "measured": 11464
+        "measured": 11824
       },
-      "budget": 498339,
-      "measured": 498339,
+      "budget": 499307,
+      "measured": 499307,
       "skill_md": {
         "budget": 17227,
         "measured": 16203
