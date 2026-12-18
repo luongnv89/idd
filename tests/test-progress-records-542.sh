@@ -16,8 +16,8 @@
 # The sensitive-change gate's test obligations are named after their probe ids
 # (p4 … p16), so `grep -n 'p7-' tests/test-progress-records-542.sh` finds the
 # case that discharges p7. p17 … p21 pin review findings the same way,
-# p760, p765, p766 and p767 the reviewer's in-loop fix state, and p763 the
-# resolver's.
+# p760, p765, p766 and p767 the reviewer's in-loop fix state, p763 the
+# resolver's, and p769 the shared rule that closes an in-loop fix.
 #
 # Usage: bash tests/test-progress-records-542.sh
 # Returns: exit 0 if all checks pass, exit 1 on failure.
@@ -788,6 +788,12 @@ printf '%s' "$DOC" | tr -s ' \n' ' ' | grep -qF "$MEANING767" \
   && printf '%s' "$ROW760" | grep -qF "the push intent carries \`in_loop.fixed\`, the fixes $MEANING767" \
   && ! printf '%s' "$ROW760" | grep -qF 'all the fixer has fixed'
 check "p767a the script's docstring and the push-intent row give in_loop.fixed one meaning: the fixes $MEANING767" "$?"
+# p769a: the shared Fix or file rule, which an uninterrupted run follows, closes
+# a fix by the same constant as the record a resumed run restores. A fix a
+# later review reports again so ends both runs the same way: tried, and filed.
+FIXFILE769="$REPO_ROOT/src/shared/references/discovered-issues.md"
+tr -s ' \n' ' ' < "$FIXFILE769" | grep -F "A finding the fixer lists under \`fixed\` that $MEANING767 is closed" >/dev/null
+check "p769a the shared Fix or file rule closes an in-loop fix by the record's meaning: a fix $MEANING767 (AC2)" "$?"
 
 # p766b: the row's shapes, replayed over three cycles. Cycle 2 sends the stored
 # entry and then its own; cycle 3 has no in-loop finding and re-sends the list.
