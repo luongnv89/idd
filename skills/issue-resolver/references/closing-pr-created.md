@@ -17,7 +17,8 @@ lines and are not repeated here.
 - **Next action:** `/issue-pr-review {pr_number}` (review, then merge).
 - **Discovered issues:** when Step 5 listed any finding, print the *Report* of
   `references/discovered-issues.md` right after the block: `✓ fixed in this run`,
-  `✓ filed #{n}`, `○ already filed #{n}` and `○ not filed` (with its reason) lines.
+  `✓ filed #{n}`, `○ already filed #{n}`, and `○ not filed` and `○ deferred`
+  (each with its reason) lines.
 
 ## DONE
 

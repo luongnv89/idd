@@ -34,6 +34,7 @@ Closes #{issue_number}
 - **Premise reset:** {only when it blocked — "premise {premise_id} failed in cycles {cycles}; {lifted by revision {new_id} ({diagnostic commands}) | not lifted — no further fix}"; omit otherwise}
 - **Flaky tests:** {only when Step 4 found one — `<test>`: root-caused | deleted: <reason> | left to a follow-up | open; omit otherwise}
 - **Fixed in loop:** {only when Step 4 closed a finding under *Fix or file* (`in_loop_fixed`) — "`{location}` {description}" for each, joined by "; "; omit otherwise}
+- **Deferred findings:** {only when *File discovered issues* returned a `deferred` entry — "{title} (`{location}`; {reason})" for each, joined by "; "; omit otherwise}
 - **Reproduction:** {bug issues only — success: `<command>` confirmed red for the stated reason → regression test `<path>` (or "manual — no seam"); degraded: `not reproduced — <one-line reason> (fix applied without confirmed red; criterion marked unverified)`; omit for non-bug issues}
 - **Produced by:** model {model, per `references/run-log-fields.md`, else unknown} · effort {effort, same rule} · skill issue-resolver@{skill_version} · locally modified {yes if Self-Improve edited this skill this session, else unknown}
 

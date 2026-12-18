@@ -7,9 +7,10 @@ Two jobs share one body skeleton, so they share one script:
                           finding, fix it in this run or file it, by the
                           stated little-effort boundary below.
   discovered --source N   A resolve or review found problems it will not fix.
-                          Decide, per finding, create / already filed / waived,
-                          and render each new issue's conforming body, ending
-                          in the provenance marker `Discovered in #N`.
+                          Decide, per finding, create / already filed / waived
+                          / deferred, and render each new issue's conforming
+                          body, ending in the provenance marker
+                          `Discovered in #N`.
   split gate              Decide split / skip / blocked for an issue before it
                           is resolved, from its body and `resolve.split_at`.
   split plan --parent N   Render the sub-issue bodies, each ending `Part of #N`.
@@ -30,7 +31,8 @@ at least one `{"existing": {"fetched": true, "issues": [...]}}` and exit 4,
 rendering nothing, without it.
 
 discovered — request
-  {"findings": [{"kind": "pre-existing" | "note" | "flaky-test" |
+  {"issue": 42,              optional: the issue the pull request N closes
+   "findings": [{"kind": "pre-existing" | "note" | "flaky-test" |
                          "out-of-scope" | "review-remainder",
                  "title": "<one line>", "type": "Bug" | "Feature" | "Improvement",
                  "description": "<intent only>",
@@ -63,6 +65,31 @@ discovered — request
   recognizable source path or line link, an inferred cause or an implementation
   instruction in one is refused. What the agent saw in the code goes in
   `observation` and `location`, kept as Reporter Context.
+
+  Two limits keep the follow-ups of one issue from spreading without end. They
+  apply after the waived and already-filed answers, to the findings that would
+  otherwise be created. A flaky-test and a review-remainder always keep an
+  issue of their own.
+    generation  The worked issue is N when the listing holds it, else `issue`
+                (N is then a pull request, which the listing leaves out). A
+                worked issue whose body carries a `Discovered in` marker is
+                a follow-up itself, at GENERATION_LIMIT: its run files
+                nothing further, and each finding is `deferred` with the
+                reason `generation`.
+    run-limit   The issues whose marker names N, in any state, plus the new
+                ones are at most RUN_FILE_LIMIT. Past that, the flaky-test and
+                remainder issues count first, the free slots but one stay
+                issues of their own in the order given, and the rest share
+                one grouped issue: a `create` entry of kind `group` with
+                `members`, labelled `discovered` only, its Metadata
+                carrying `**Grouped:**` and its Reporter Context one block
+                per finding. N gets one grouped issue: a finding with no slot
+                left is `deferred` with the reason `run-limit`. A finding
+                whose observation and location a grouped issue holds (an
+                open one, or one from this N) is already filed.
+  So every finding ends in exactly one of `create` (alone or as a member),
+  `existing`, `waived` or `deferred`, and a deferred or grouped one
+  carries its `reason` and a `report` line.
 
 inloop — request
   {"changed": ["<path the branch changes against its base>", ...],
@@ -134,8 +161,8 @@ Exit codes
      without a reason (only a note or an out-of-scope finding may be), a code
      location in a finding's intent text, a parent criterion no sub-issue
      claims, a sub-issue title that reads as a marker, a listed issue whose
-     body is neither text nor null, a value outside its set. Stop and fix the
-     request; nothing was rendered.
+     body is neither text nor null, an `issue` the listing does not hold, a
+     value outside its set. Stop and fix the request; nothing was rendered.
   4  cannot complete — the `existing` listing was not fetched, the request
      after it is missing, stdin is unreadable, existing split coverage is
      unmatched or ambiguous, or binding would change the parent's acceptance
@@ -212,6 +239,20 @@ DISCOVERED_LABEL = "discovered"
 REMAINDER_LABEL = "auto-pilot-followup"
 # inloop: the most findings one run may try to fix instead of filing them.
 IN_LOOP_BUDGET = 3
+# discovered: how far the follow-ups of one issue may spread. The listing holds
+# no pull request, so only the worked issue's own marker is read: an issue that
+# carries one is a first-generation follow-up, and its run files nothing more.
+GENERATION_LIMIT = 1
+# discovered: the most issues one source (a resolve's issue, a review's PR) opens.
+RUN_FILE_LIMIT = 3
+# Never deferred or grouped: a clean QA receipt needs the flaky test's open
+# issue, and a remainder is the merged change's own unfinished work.
+OWN_ISSUE_KINDS = ("flaky-test", "review-remainder")
+LIMIT_REASONS = {
+    "generation": "found while working a discovered issue",
+    "run-limit": f"past the run limit of {RUN_FILE_LIMIT} new issues",
+}
+GROUP_FIELD = "**Grouped:**"
 IN_LOOP_KINDS = ("pre-existing", "note", "out-of-scope")
 IN_LOOP_NEVER_CATEGORIES = ("security", "constraints")
 
@@ -584,21 +625,86 @@ def _finding(raw: object, index: int, source: int) -> dict:
     context = observation.splitlines()
     if location:
         context.append(f"Location: `{location}`")
-    finding["labels"] = labels
+    finding.update(
+        labels=labels,
+        observation=observation,
+        description=_intent(raw, "description", where),
+        fields=[(label, _intent(raw, key, where)) for key, label in TYPE_FIELDS[issue_type]],
+        criteria=[_criterion(item, where, _intent) for item in criteria],
+        priority=raw["priority"],
+        priority_marker=marker(confidence.get("priority")),
+        effort=raw["effort"],
+    )
     finding["body"] = render_body(
         f"{issue_type} {marker(confidence.get('type'))}",
-        _intent(raw, "description", where),
-        [(label, _intent(raw, key, where)) for key, label in TYPE_FIELDS[issue_type]],
+        finding["description"],
+        finding["fields"],
         context,
-        [_criterion(item, where, _intent) for item in criteria],
+        finding["criteria"],
         [
-            f"**Priority:** {raw['priority']} {marker(confidence.get('priority'))}",
-            f"**Effort:** {raw['effort']} {marker(confidence.get('effort'))}",
+            f"**Priority:** {finding['priority']} {finding['priority_marker']}",
+            f"**Effort:** {finding['effort']} {marker(confidence.get('effort'))}",
             f"**Labels:** {', '.join(labels)} (high confidence)",
         ],
         f"Discovered in #{source}",
     )
     return finding
+
+
+def _item(bullet: str, text: str) -> list[str]:
+    """`text` as one list item. Its lines stay separate lines: joined, a marker
+    word on one and an issue number on the next would read as a marker."""
+    first, *rest = text.splitlines()
+    return [bullet + first] + [(" " * len(bullet) + line).rstrip() for line in rest]
+
+
+def _group(members: list[dict], source: int) -> dict:
+    """The one issue that holds the findings past the run limit: every member's
+    intent and criteria, its observation and location as one block of Reporter
+    Context, the highest priority and the largest effort among them."""
+    count = len(members)
+    intent: list[str] = []
+    context: list[str] = []
+    for finding in members:
+        intent += _item("- ", finding["description"])
+        for label, value in finding["fields"]:
+            intent += _item(f"  - {label}: ", value)
+        context += [""] if context else []
+        context += [line for line in finding["observation"].splitlines() if line.strip()]
+        if finding["location"]:
+            context.append(f"Location: `{finding['location']}`")
+    top = min(members, key=lambda finding: PRIORITIES.index(finding["priority"]))
+    effort = max((finding["effort"] for finding in members), key=SIZES.index)
+    reason = LIMIT_REASONS["run-limit"]
+    rows = []
+    for finding in members:
+        row = {"kind": finding["kind"], "title": finding["title"], "reason": "run-limit",
+               "report": f"✓ filed #{{number}} — {finding['title']} (grouped: {reason})"}
+        if finding["location"]:
+            row["location"] = finding["location"]
+        rows.append(row)
+    return {
+        "kind": "group",
+        "title": f"Resolve {count} grouped findings from #{source}",
+        "labels": [DISCOVERED_LABEL],
+        "members": rows,
+        "report": "\n".join(row["report"] for row in rows),
+        "body": render_body(
+            "Improvement (needs review)",
+            f"One run found these {count} problems {reason}, so they share this issue.\n\n" + "\n".join(intent),
+            [("Current state", f"The {count} problems listed above are open."),
+             ("Proposed change", "Each one is resolved, so every acceptance criterion below holds.")],
+            context,
+            list(dict.fromkeys(line for finding in members for line in finding["criteria"])),
+            [
+                f"**Priority:** {top['priority']} {top['priority_marker']}",
+                f"**Effort:** {effort} (needs review)",
+                f"**Labels:** {DISCOVERED_LABEL} (high confidence)",
+                f"{GROUP_FIELD} {count} findings (high confidence)",
+            ],
+            f"Discovered in #{source}",
+        ),
+    }
 
 
 def _reporter_context(body: str) -> list[str]:
@@ -618,6 +724,39 @@ def _reporter_context(body: str) -> list[str]:
     return context
 
 
+def _observed(lines: list[str]) -> tuple[list[str], str | None]:
+    """Reporter Context lines as the observation's lines and the Location line's value."""
+    observations: list[str] = []
+    location: str | None = None
+    for line in lines:
+        found = CONTEXT_LOCATION_RE.match(line)
+        if found:
+            location = found.group(1).strip()
+        else:
+            observations.append(line)
+    return observations, location
+
+
+def _group_members(body: str) -> set[tuple[str, str | None]] | None:
+    """The findings a grouped issue holds, each as an ordinary finding's identity
+    (observation, location); None for any other body. The blocks of its
+    Reporter Context are one finding each, and only this script writes the
+    Metadata field that marks a grouped issue."""
+    metadata = section(body, "Metadata") or ""
+    if not any(line.startswith(GROUP_FIELD) for line in metadata.split("\n")):
+        return None
+    members: set[tuple[str, str | None]] = set()
+    block: list[str] = []
+    for line in [*_reporter_context(body), ""]:
+        if line.strip():
+            block.append(line)
+        elif block:
+            observations, location = _observed(block)
+            members.add((" ".join("\n".join(observations).split()), location))
+            block = []
+    return members
+
+
 def context_identity(body: str) -> tuple[bool, object, str | None]:
     """The stable identity carried by a rendered body.
 
@@ -627,14 +766,7 @@ def context_identity(body: str) -> tuple[bool, object, str | None]:
     lines are the unresolved findings themselves. The Location line is never
     part of the observation.
     """
-    observations: list[str] = []
-    location: str | None = None
-    for line in _reporter_context(body):
-        found = CONTEXT_LOCATION_RE.match(line)
-        if found:
-            location = found.group(1).strip()
-        else:
-            observations.append(line)
+    observations, location = _observed(_reporter_context(body))
     metadata = section(body, "Metadata") or ""
     remainder = re.search(r"(?m)^\*\*Labels:\*\*[^\n]*\bauto-pilot-followup\b", metadata) is not None
     if remainder:
@@ -653,6 +785,17 @@ def _int_refs(refs: list[str]) -> set[int]:
     return {int(ref) for ref in refs if len(ref) <= 18}
 
 
+def _worked_issue(request: dict, rows: list[dict], source: int) -> dict | None:
+    """The listed issue the run worked on: `source`, else the request's `issue`
+    (a review's source is a pull request, and the listing holds none). None
+    when neither names one: nothing then says the run worked a discovered issue."""
+    by_number = {row["number"]: row for row in rows}
+    issue = request.get("issue")
+    if issue is not None and _number(issue, "`issue`") not in by_number:
+        raise InvalidInput(f"`issue` #{issue} is not in the listing of existing issues")
+    return by_number.get(source) or by_number.get(issue)
+
+
 def discovered(request: dict, listing: list[dict] | None, source: int) -> dict:
     rows = _fetched(listing)
     if "findings" not in request:
@@ -661,8 +804,12 @@ def discovered(request: dict, listing: list[dict] | None, source: int) -> dict:
     if not isinstance(raw_findings, list):
         raise InvalidInput("`findings` must be a list")
     findings = [_finding(raw, index, source) for index, raw in enumerate(raw_findings)]
+    worked = _worked_issue(request, rows, source)
 
     filed = []
+    groups = []
+    from_source = 0
+    own_group = False
     for row in rows:
         body = _row_body(row)
         identity = context_identity(body)
@@ -670,10 +817,18 @@ def discovered(request: dict, listing: list[dict] | None, source: int) -> dict:
         if not sources:
             continue
         open_now = _is_open(row)
+        from_source += source in sources
+        held = _group_members(body)
+        if held is not None:
+            own_group = own_group or source in sources
+            if open_now or source in sources:
+                groups.append({"row": row, "members": held, "open": open_now})
+            continue
         remainder = identity[0]
         if (remainder and open_now and source in sources) or (not remainder and (open_now or source in sources)):
             filed.append({"row": row, "identity": identity, "open": open_now})
     filed.sort(key=lambda candidate: (not candidate["open"], candidate["row"]["number"]))
+    groups.sort(key=lambda candidate: (not candidate["open"], candidate["row"]["number"]))
 
     # Only actionable findings ask the listing, keyed by the identity their own
     # rendered body carries. Exact observation+location matches are one-to-one
@@ -686,7 +841,7 @@ def discovered(request: dict, listing: list[dict] | None, source: int) -> dict:
     asking_indexes = set(wanted)
 
     def open_or_reusable_closed(finding: dict, candidate: dict) -> bool:
-        return candidate["open"] or finding["kind"] not in {"flaky-test", "review-remainder"}
+        return candidate["open"] or finding["kind"] not in OWN_ISSUE_KINDS
 
     def exact(want: tuple[bool, object, str | None], finding: dict, candidate: dict) -> bool:
         got = candidate["identity"]
@@ -726,8 +881,29 @@ def discovered(request: dict, listing: list[dict] | None, source: int) -> dict:
                     matched[i] = candidate["row"]
                     answered.add(j)
                     break
+    for i, want in wanted.items():
+        if i not in matched and findings[i]["kind"] not in OWN_ISSUE_KINDS:
+            holder = next((group["row"] for group in groups if want[1:] in group["members"]), None)
+            if holder is not None:
+                matched[i] = holder
 
-    result: dict = {"source": source, "create": [], "existing": [], "waived": []}
+    # The limits, on what is left to create. A flaky test and a remainder keep
+    # their own issue and take their slots first.
+    creating = [i for i in sorted(wanted) if i not in matched]
+    ordinary = [i for i in creating if findings[i]["kind"] not in OWN_ISSUE_KINDS]
+    deferred: dict[int, str] = {}
+    members: list[int] = []
+    generation = int(worked is not None and bool(provenance_refs(_row_body(worked))))
+    if generation >= GENERATION_LIMIT:
+        deferred = dict.fromkeys(ordinary, "generation")
+    elif from_source + len(creating) > RUN_FILE_LIMIT:
+        free = max(RUN_FILE_LIMIT - from_source - (len(creating) - len(ordinary)), 0)
+        if own_group or not free:
+            deferred = dict.fromkeys(ordinary[free:], "run-limit")
+        else:
+            members = ordinary[free - 1:]
+
+    result: dict = {"source": source, "create": [], "existing": [], "waived": [], "deferred": []}
     for i, finding in enumerate(findings):
         title = finding["title"]
         entry = {"kind": finding["kind"], "title": title}
@@ -743,9 +919,17 @@ def discovered(request: dict, listing: list[dict] | None, source: int) -> dict:
             number = matched[i]["number"]
             entry.update(number=number, state=state, report=f"○ already filed #{number} — {title}")
             result["existing"].append(entry)
-        else:
+        elif i in deferred:
+            where = f"{finding['location']}; " if finding["location"] else ""
+            if finding["location"]:
+                entry["location"] = finding["location"]
+            entry.update(reason=deferred[i], report=f"○ deferred — {title} ({where}{LIMIT_REASONS[deferred[i]]})")
+            result["deferred"].append(entry)
+        elif i not in members:
             entry.update(body=finding["body"], labels=finding["labels"], report=f"✓ filed #{{number}} — {title}")
             result["create"].append(entry)
+    if members:
+        result["create"].append(_group([findings[i] for i in members], source))
     return result
 
 
@@ -1176,7 +1360,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     modes = parser.add_subparsers(dest="mode", required=True, metavar="{inloop,discovered,split}")
     modes.add_parser("inloop", help="fix in this run / file verdicts by the little-effort boundary")
-    found = modes.add_parser("discovered", help="create / already-filed / waived verdicts for unfixed findings")
+    found = modes.add_parser(
+        "discovered", help="create / already-filed / waived / deferred verdicts for unfixed findings"
+    )
     found.add_argument(
         "--source", type=int, required=True, metavar="N", help="issue or PR where the findings were made"
     )
