@@ -16,7 +16,7 @@
 # The sensitive-change gate's test obligations are named after their probe ids
 # (p4 … p16), so `grep -n 'p7-' tests/test-progress-records-542.sh` finds the
 # case that discharges p7. p17 … p21 pin review findings the same way, and
-# p760 the reviewer's in-loop fix state.
+# p760, p765, p766 and p767 the reviewer's in-loop fix state.
 #
 # Usage: bash tests/test-progress-records-542.sh
 # Returns: exit 0 if all checks pass, exit 1 on failure.
@@ -769,6 +769,71 @@ anchor_check_flat "$RV" rvm-progress-resume 'Every resume restores .in_loop. fir
 anchor_check_flat "$RV" rvm-progress-resume '.attempted. is the length of .tried.' "p760g a resume restores the attempts spent (AC2)"
 anchor_check_flat "$RV" rvm-progress-resume 'a finding with a .tried. entry.s .kind. and .location. gets .tried: true.' "p760h a resume never attempts a tried finding again (AC3)"
 anchor_check_flat "$RV" rvm-progress-resume 'a .fixed. entry is a .fixed. row unless reported again' "p760i a resume reports the restored fixed rows (AC1)"
+
+# ─── p765 / p766 / p767: the in-loop row prescribes what the script accepts ──
+# The patch table is the only text that tells the reviewer what to send, and
+# the script decides what is kept. `tried` is the stored list plus this cycle's
+# findings, so a second fix cycle still writes (#766). `fixed` is the fixes no
+# review since has reported again: the first step start after a re-reporting
+# review sends it without that fix and no later push intent re-adds it, so a
+# resume restores the finding as tried only and files it (#765, #767).
+printf '%s' "$ROW760" | grep -qF 'the stored list unchanged, then each `in_loop: true` finding sent, in order'
+check "p766a the row sends in_loop.tried as the stored list plus this cycle's findings, never this cycle's alone" "$?"
+grep -E '^\| Each `\[N/7\]` start \|' "$RV/references/progress-record-mechanics.md" \
+  | grep -qF 'at the first start after a review reports an `in_loop.fixed` entry again, also `in_loop.fixed` without it'
+check "p765a the first step start after a review reports a fix again sends in_loop.fixed without it" "$?"
+MEANING767='no review since has reported again'
+printf '%s' "$DOC" | tr -s ' \n' ' ' | grep -qF "$MEANING767" \
+  && printf '%s' "$ROW760" | grep -qF "the push intent carries \`in_loop.fixed\`, the fixes $MEANING767" \
+  && ! printf '%s' "$ROW760" | grep -qF 'all the fixer has fixed'
+check "p767a the script's docstring and the push-intent row give in_loop.fixed one meaning: the fixes $MEANING767" "$?"
+
+# p766b: the row's shapes, replayed over three cycles. Cycle 2 sends the stored
+# entry and then its own; cycle 3 has no in-loop finding and re-sends the list.
+W="$TMP/inloop766"; new_repo "$W" fix/92-tried
+SHA766="$(git -C "$W" rev-parse HEAD)"
+PUSH766="\"effect\": {\"kind\": \"push\", \"state\": \"intent\", \"key\": {\"sha\": \"$SHA766\"}}"
+put "$W" start issue-pr-review 92 '{"step": 1, "profile": "full"}'; RCS=$RC
+BAD="$(K="$W" walk issue-pr-review 92 '{"step": 3, "cycle": 1}' '{"step": 4}' '{"step": 5}' '{"step": 6}' \
+  "{\"in_loop\": {\"tried\": [$T1]}}" "{$PUSH766, \"in_loop\": {\"fixed\": [$T1]}}" \
+  '{"step": 3, "cycle": 2}' '{"step": 4}' '{"step": 5}' '{"step": 6}')"
+REC766="$W/.git/idd/progress/issue-pr-review-92.json"; BEFORE="$(cat "$REC766")"
+put "$W" write issue-pr-review 92 "{\"in_loop\": {\"tried\": [$T2]}}"; RCC=$RC
+[ "$RCC" = 3 ] && [ "$(cat "$REC766")" = "$BEFORE" ]
+check "p766c-cycle-only-refused: a second-cycle tried list holding only that cycle's finding exits 3 and writes nothing (rc=$RCC)" "$?"
+BAD="$BAD$(K="$W" walk issue-pr-review 92 "{\"in_loop\": {\"tried\": [$T1, $T2]}}" \
+  "{$PUSH766, \"in_loop\": {\"fixed\": [$T1, $T2]}}" \
+  '{"step": 3, "cycle": 3}' '{"step": 4}' '{"step": 5}' '{"step": 6}' \
+  "{\"in_loop\": {\"tried\": [$T1, $T2]}}")"
+gp "$W" --read --skill issue-pr-review --number 92
+[ "$RCS" = 0 ] && [ -z "$BAD" ] && [ "$(js 'd["status"]')" = ok ] && [ "$(js 'd["record"]["cycle"]')" = 3 ] \
+  && [ "$(js '[t["location"] for t in d["record"]["in_loop"]["tried"]]')" = "['a.md:3', 'b.sh:7']" ]
+check "p766b-two-cycles: every in_loop write the row documents exits 0 across three cycles and the record still reads back (AC1)${BAD:+ —$BAD}" "$?"
+
+# p765b: a fix, a review that reports it again, the pruned write, a later push
+# intent. The resumed read must not hold the re-reported fix under fixed.
+W="$TMP/inloop765"; new_repo "$W" fix/93-fixed
+SHA765="$(git -C "$W" rev-parse HEAD)"
+PUSH765="\"effect\": {\"kind\": \"push\", \"state\": \"intent\", \"key\": {\"sha\": \"$SHA765\"}}"
+put "$W" start issue-pr-review 93 '{"step": 1, "profile": "full"}'; RCS=$RC
+BAD="$(K="$W" walk issue-pr-review 93 '{"step": 3, "cycle": 1}' '{"step": 4}' '{"step": 5}' '{"step": 6}' \
+  "{\"in_loop\": {\"tried\": [$T1]}}" "{$PUSH765, \"in_loop\": {\"fixed\": [$T1]}}" \
+  '{"step": 3, "cycle": 2}' '{"step": 4, "in_loop": {"fixed": []}}')"
+gp "$W" --read --skill issue-pr-review --number 93
+[ "$RCS" = 0 ] && [ -z "$BAD" ] && [ "$(js 'd["record"]["in_loop"]["fixed"]')" = "[]" ] \
+  && [ "$(js 'd["record"]["in_loop"]["tried"][0]["location"]')" = "a.md:3" ]
+check "p765b-pruned-on-next-write: the first step start after the re-reporting review drops the fix from fixed; a kill there restores it as tried only${BAD:+ —$BAD}" "$?"
+BAD="$(K="$W" walk issue-pr-review 93 '{"step": 5}' '{"step": 6}' \
+  "{\"in_loop\": {\"tried\": [$T1, $T2]}}" "{$PUSH765, \"in_loop\": {\"fixed\": [$T2]}}")"
+gp "$W" --read --skill issue-pr-review --number 93
+[ -z "$BAD" ] && [ "$(js '[f["location"] for f in d["record"]["in_loop"]["fixed"]]')" = "['b.sh:7']" ] \
+  && [ "$(js '[t["location"] for t in d["record"]["in_loop"]["tried"]]')" = "['a.md:3', 'b.sh:7']" ]
+check "p765c-not-re-added: a later push intent carries only the fixes no review since reported again, so the resumed record keeps the re-reported finding in tried and out of fixed${BAD:+ —$BAD}" "$?"
+BAD="$(K="$W" walk issue-pr-review 93 '{"step": 3, "cycle": 3}' '{"step": 7, "in_loop": {"fixed": []}}')"
+gp "$W" --read --skill issue-pr-review --number 93
+[ -z "$BAD" ] && [ "$(js 'd["record"]["in_loop"]["fixed"]')" = "[]" ] && [ "$(js 'len(d["record"]["in_loop"]["tried"])')" = 2 ] \
+  && [ "$(js 'd["record"]["current"]')" = 7 ]
+check "p765d-pruned-at-step-7: a review that reports a fix again and goes straight to Step 7 prunes in that patch${BAD:+ —$BAD}" "$?"
 
 # ─── S5: clear, usage and degrade exits; text stays data ─────────────────────
 gp "$C" --clear --skill issue-resolver --number 23
