@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://luongnv.com/idd/"><img src="https://img.shields.io/badge/website-luongnv.com%2Fidd-00FF41.svg?labelColor=0A0A0A" alt="Website"></a>
-  <a href="https://github.com/luongnv89/idd/releases/latest"><img src="https://img.shields.io/badge/version-0.32.0-blue.svg" alt="Version 0.32.0"></a>
+  <a href="https://github.com/luongnv89/idd/releases/latest"><img src="https://img.shields.io/badge/version-0.33.0-blue.svg" alt="Version 0.33.0"></a>
   <a href="https://github.com/luongnv89/idd/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="MIT License"></a>
   <a href="https://github.com/luongnv89/idd"><img src="https://img.shields.io/badge/commands-8-blue.svg" alt="8 commands"></a>
   <a href="https://github.com/luongnv89/idd/blob/main/CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs Welcome"></a>
@@ -282,7 +282,7 @@ Everything the skills write, where it lands, and how to turn it off. Nothing in 
 | Issues | Closes an issue through the `Closes #N` line of a merged PR. `/issue-triage` only prints a close command | `/issue-pr-review`, `/auto-pilot` | Merging is opt-in (next rows) |
 | Pull requests | Opens a PR. A review edits its body only to add a missing `Closes #N` line, and pushes fix commits to its branch. Standalone review prints the branch-update command without running it | `/issue-resolver`, `/issue-pr-review` | `--review-only` changes nothing |
 | Pull requests | Can update the approved branch from its base before rechecking the PR for merge | `/auto-pilot` | Only on a verified merge answer for that head; the PR changes must still match and all merge gates must pass |
-| Pull requests | Merges a clean PR and deletes its branch, with the merge method you choose. The squash or merge commit carries the PR body (rebase: none does) | `/issue-pr-review`, `/auto-pilot` | `review.auto_merge` (default `false`), `review.merge_method` (`squash`, `merge`, `rebase`), `--no-merge`, `autopilot.mode` |
+| Pull requests | Merges a clean PR and deletes its branch, with the merge method you choose. The squash or merge commit carries the PR body (rebase: none does) | `/issue-pr-review`, `/auto-pilot` | `review.auto_merge` (default `false`), `review.merge_method` (`squash`, `merge`, `rebase`), `--no-merge`, `autopilot.mode`; `risk.break_glass_label` (off by default) lets a PR that touches a sensitive area merge when a person added that label, never for CI, secrets, policy, security or verification config or a security label, and every other gate still applies |
 | Pull requests | Undoes a merged PR: pushes a `fix/<N>-revert-pr-<M>` branch made from the base, opens a revert PR it never merges, and reopens the issue the merged PR closed, with a comment linking the revert | `/issue-pr-review --revert` | Runs only when you pass `--revert` |
 | PR template | Keeps your repository's pull-request template and adds the IDD sections to it | `/issue-resolver` | Automatic when a template exists |
 | Projects board | Adds issues to a GitHub Projects board and moves their status | `/issue-creator`, `/issue-resolver` | Off by default: `projects.sync_enabled` |
@@ -322,7 +322,7 @@ Don't have `asm`? `npm install -g agent-skill-manager`.
 
 #### Alternative — Claude Code plugin
 
-Claude Code users can install the same eight skills as one plugin. This repo is its own plugin marketplace, and the marketplace pins the plugin to the latest tagged release. A plugin install fetches only that release's `skills/` folder (about 4.0 MiB at v0.32.0), not the rest of the repository:
+Claude Code users can install the same eight skills as one plugin. This repo is its own plugin marketplace, and the marketplace pins the plugin to the latest tagged release. A plugin install fetches only that release's `skills/` folder (about 4.2 MiB at v0.33.0), not the rest of the repository:
 
 ```bash
 claude plugin marketplace add luongnv89/idd   # register the marketplace (once)
@@ -621,7 +621,7 @@ Read-only by design — never modifies files, branches, or remote state.
 
 ### /issue-pr-review -- PR Review Pipeline
 
-Reviews a PR end-to-end: script pre-pass (lint/format/test auto-fix, zero LLM cost), code review with confidence-based filtering classified as `fix` (critical/high) vs `note` (medium), per-criterion acceptance-criteria verification, traceability checks (Closes link, Decision Record, AC Verification table), runs tests and build, checks CI status, fixes only `fix` issues, and repeats until clean. Soft-pass when zero `fix` issues remain. Merges a clean PR only when `review.auto_merge: true`. After a merge, or on a PR it finds already merged, it cleans up the local checkout (merged branch, its clean worktrees, switch off the merged branch to the updated base) and never forces anything: work it cannot remove safely is kept and reported.
+Reviews a PR end-to-end: script pre-pass (lint/format/test auto-fix, zero LLM cost), code review with confidence-based filtering classified as `fix` (critical/high) vs `note` (medium), per-criterion acceptance-criteria verification, traceability checks (Closes link, Decision Record, AC Verification table), runs tests and build, checks CI status, fixes `fix` issues, and repeats until clean. A `note`, pre-existing or out-of-scope finding that names only a file the PR already changes is fixed in the same loop instead of filed (at most three per run, never a security or constraints finding, and only while a review cycle remains to check the fix). Soft-pass when zero `fix` issues remain. Merges a clean PR only when `review.auto_merge: true`. After a merge, or on a PR it finds already merged, it cleans up the local checkout (merged branch, its clean worktrees, switch off the merged branch to the updated base) and never forces anything: work it cannot remove safely is kept and reported.
 
 ```
 /issue-pr-review 87              # review PR #87
@@ -642,7 +642,7 @@ Pipeline:
 [7/7] Report       ✓ PR is clean — ready to merge
 ```
 
-Max 3 review-fix cycles with stagnation detection.
+Max 3 review-fix cycles with stagnation detection. Later cycles get the list of findings already fixed, so a fixed finding is reopened only on new evidence, and a problem repeated in several places is reported once with every place listed.
 
 ### /init-idd -- Generate Config
 
@@ -682,7 +682,7 @@ review:
   require_acceptance_criteria_check: true  # block soft-pass if AC verification fails
 ```
 
-Everything you don't set falls back to a sensible default. Set `review.merge_method` to `squash` (the default), `merge` or `rebase` to keep the merge method your repo already uses; no repo setting has to change. Set `agents.model.<role>` and `agents.effort.<role>` to choose a model and thinking effort for individual subagent roles; each role falls back to its `agents.model.default` or `agents.effort.default` setting, then to the main agent configuration. See [agent overrides](docs/agent-overrides.md) for harness support and fallback behavior. Set `compaction.threshold.<skill>` (percent of context remaining; `auto-pilot` defaults to 15, every other skill to 40) to choose when a long run warns that it is time to compact, and `compaction.enabled: false` to turn the check off; skills never compact on their own, and the check fires only where the host reports remaining context (see [context threshold](docs/context-threshold.md)). Custom templates, approval gates, GitHub Projects sync, and all other settings are documented in the [full configuration schema](docs/config-schema.md).
+Everything you don't set falls back to a sensible default. Set `review.merge_method` to `squash` (the default), `merge` or `rebase` to keep the merge method your repo already uses; no repo setting has to change. Set `agents.model.<role>` and `agents.effort.<role>` to choose a model and thinking effort for individual subagent roles; each role falls back to its `agents.model.default` or `agents.effort.default` setting, then to the main agent configuration. See [agent overrides](docs/agent-overrides.md) for harness support and fallback behavior. Set `compaction.threshold.<skill>` (percent of context remaining; `auto-pilot` defaults to 15, every other skill to 40) to choose when a long run warns that it is time to compact, and `compaction.enabled: false` to turn the check off; skills never compact on their own, and the check fires only where the host reports remaining context (see [context threshold](docs/context-threshold.md)). Set the optional `risk` block to mark paths as always sensitive (`risk.sensitive_paths`) or as standard (`risk.standard_paths`), describe your high-risk areas (`risk.profile`) and name a break-glass label (`risk.break_glass_label`). The skills read it only from the default branch, so a PR cannot loosen its own risk tier; replay past PRs before you set `risk.profile_enforce: true` (see [risk profile, path overrides and break-glass](docs/skills.md#risk-profile-path-overrides-and-break-glass)). Custom templates, approval gates, GitHub Projects sync, and all other settings are documented in the [full configuration schema](docs/config-schema.md).
 
 </details>
 
