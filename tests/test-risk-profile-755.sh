@@ -10,11 +10,16 @@
 #   D2  with --policy-ref at a ref whose .idd.yml has no `risk` keys, the
 #       tier, `sensitive`, `observed` and every reason (minus the new `rule`)
 #       equal origin/main's on the same corpus; nothing is relaxed.
+#   D3  the only class differences from the frozen copy are the kinds recorded
+#       in docs/decisions/sensitive-state-and-repo-settings.md (#757): on
+#       generated paths every other path keeps its class, and no path the
+#       frozen copy calls sensitive is standard.
 #   R1  risk.sensitive_paths adds a repo-sensitive reason naming its rule.
 #   R2  risk.standard_paths drops a table hit into `relaxed` (AC1).
 #   R3  protected classes are never relaxed, even under standard_paths: ["**"]:
 #       a CI workflow, .idd.yml, a secrets file, security config, a policy
-#       file, verification config (AC4); break_glass_eligible is false for each.
+#       file, verification config (AC4), IDD state and repository settings
+#       (#757); break_glass_eligible is false for each.
 #   R4  a security label is never relaxed by a path rule.
 #   R5  profile areas: enforce false → `observed` only, tier unchanged;
 #       enforce true → a reason with its rule and why (AC2).
@@ -77,7 +82,7 @@ echo "◆ Risk profile, path overrides and break-glass (issue #755)"
 echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
 
 REPO_ROOT="$REPO_ROOT" WORK="$TMP" python3 - <<'PY'
-import contextlib, importlib.machinery, importlib.util, io, json, os, random, shutil, subprocess, sys, time
+import contextlib, importlib.machinery, importlib.util, io, json, os, random, re, shutil, subprocess, sys, time
 here = os.getcwd()
 
 ROOT = os.environ["REPO_ROOT"]
@@ -267,7 +272,8 @@ CLASS_PATHS = {
                             "codecov.yml", ".nycrc"],
     None: ["README.md", "src/billing/charge.ts", "docs/guide.md", "src/app/main.py", "lib/utils/strings.rs",
            "assets/logo.png", "src/billing/../export/x.py", "./a//b.txt", "a\\b\\c.txt",
-           "src/ünïcode/datei.py", "src/export/report.csv"],
+           "src/ünïcode/datei.py", "src/export/report.csv", "settings.yml", "config/settings.yml",
+           "rulesets/main.json", ".github/branch-protection.yml", ".githooks/pre-commit"],
 }
 LABELS = [[], ["bug"], ["security"], ["CVE-2026-1"], ["Vulnerability fix"], ["enhancement", "docs"],
           ["SECURITY"], ["priority:high", "feature"]]
@@ -368,6 +374,62 @@ for record in answered:
 check(f"D2: a policy ref without risk keys (or without .idd.yml) keeps the tier and reasons on {len(answered)} sets",
       bad == 0 and len(answered) >= 180, f"{bad} differ")
 
+# ── D3 (#757): the frozen copy and the new one differ only on the recorded kinds ──
+# docs/decisions/sensitive-state-and-repo-settings.md, as path patterns on the
+# lower-case path. They are checked after ci-workflow and secrets, the policy
+# kinds first, so a class the frozen copy found there, or as access-policy, stays.
+MOVED = ((re.compile(r"(^|/)\.github/rulesets(/|$)"), "access-policy"),
+         (re.compile(r"\.github/settings\.ya?ml$"), "access-policy"),
+         (re.compile(r"(^|/)(\.idd|\.gitissue)(/|$)"), "security-config"),
+         (re.compile(r"(^|/)\.gitleaksignore$"), "security-config"))
+KERNELS = [".idd", ".gitissue", ".github/rulesets", ".github/settings.yml", ".github/settings.yaml",
+           ".gitleaksignore", "idd", ".iddx", "x.idd", "rulesets", "settings.yml", ".github/settings.json",
+           ".github/rulesets.json", "gitleaksignore", ".gitleaksignore.bak", ".githooks/pre-commit",
+           ".github/branch-protection.yml", "x.github/rulesets"]
+FILL = ["src", "docs", "pkg", "auth", "session", "token-cache.json", "triage.json", "main.json", ".env",
+        "CODEOWNERS", ".idd.yml", "package.json", "Dockerfile", "migrations", "conftest.py", "README.md",
+        ".github/workflows", "ci.yml", "config"]
+rng = random.Random(757)
+generated = set()
+for kernel in KERNELS:
+    for _ in range(40):
+        spelled = rng.choice([kernel, kernel.upper(), kernel.title()])
+        generated.add("/".join(rng.sample(FILL, rng.randint(0, 2)) + [spelled] + rng.sample(FILL, rng.randint(0, 2))))
+for _ in range(300):
+    generated.add("/".join(rng.sample(FILL, rng.randint(1, 4))))
+generated = sorted(generated)
+wrong, lowered, moved, relabelled = [], [], set(), 0
+for path in generated:
+    old, new = OLD_MOD.path_class(path), NEW_MOD.path_class(path)
+    hit = next((i for i, (pattern, _) in enumerate(MOVED) if pattern.search(path.lower())), None)
+    want = old if hit is None or old in ("ci-workflow", "secrets", "access-policy") else MOVED[hit][1]
+    if new != want:
+        wrong.append((path, old, new, want))
+    record = {"labels": [], "paths": [path]}
+    if OLD_MOD.classify(record)["tier"] == "sensitive" and NEW_MOD.classify(record)["tier"] != "sensitive":
+        lowered.append(path)
+    if hit is not None and old is None and new == want:
+        moved.add(hit)
+    relabelled += old not in (None, new)
+print(f"  ○ D3 corpus: {len(generated)} generated paths, {len(wrong)} unapproved differences, "
+      f"{relabelled} sensitive paths with a new class label")
+check(f"D3: on {len(generated)} generated paths (≥ 500) the class differs from the frozen copy only for a "
+      "recorded kind, and is then its protected class (AC3)", len(generated) >= 500 and not wrong, str(wrong[:3]))
+check("D3: no path the frozen copy calls sensitive is standard now", not lowered, str(lowered[:3]))
+check("D3: each recorded kind moves a standard path to its class, and a path that was sensitive through a "
+      "later class is relabelled", moved == set(range(len(MOVED))) and relabelled > 0, f"{moved} {relabelled}")
+for path, was in ((".idd/analysis-757.json", []), (".idd/triage.json", []), (".idd/runs.jsonl", []),
+                  (".idd/run-state.json", []), (".idd/cache/x.json", []), (".gitissue/triage.json", []),
+                  (".gitleaksignore", []), (".github/settings.yml", []), (".github/settings.yaml", []),
+                  (".github/rulesets/main.json", []), (".idd/token-cache.json", ["auth"]),
+                  (".github/rulesets/auth.json", ["auth"])):
+    stdin = json.dumps({"labels": [], "paths": [path]})
+    a, b = run(OLD, ["--classify"], stdin, repo), run(NEW, ["--classify"], stdin, repo)
+    old_out, new_out = json.loads(a[1]), json.loads(b[1])
+    check(f"D3: {path} — frozen copy {old_out['tier']} {was}, now sensitive in a protected class",
+          [r["class"] for r in old_out["reasons"]] == was and new_out["tier"] == "sensitive"
+          and new_out["reasons"][0]["class"] in ("access-policy", "security-config"), f"{a} {b}")
+
 # ── R1-R7 ─────────────────────────────────────────────────────────
 code, out, err = classify({"labels": [], "paths": ["src/billing/charge.ts", "src/app/x.py"]}, "origin/p-basic")
 check("R1: a sensitive_paths glob makes a neutral path sensitive, naming its rule",
@@ -390,7 +452,12 @@ for path, cls in ((".github/workflows/x.yml", "ci-workflow"), (".idd.yml", "secu
                   (".gitleaks.toml", "security-config"), (".pre-commit-config.yaml", "security-config"),
                   ("CODEOWNERS", "access-policy"), (".gitissue.yml", "security-config"),
                   ("tests/conftest.py", "verification-config"), ("tsconfig.json", "verification-config"),
-                  (".eslintrc.js", "verification-config"), ("codecov.yml", "verification-config")):
+                  (".eslintrc.js", "verification-config"), ("codecov.yml", "verification-config"),
+                  (".idd/triage.json", "security-config"), (".idd/analysis-757.json", "security-config"),
+                  (".idd/token-cache.json", "security-config"), (".gitissue/triage.json", "security-config"),
+                  (".gitleaksignore", "security-config"), (".github/settings.yml", "access-policy"),
+                  (".github/settings.yaml", "access-policy"), (".github/rulesets/main.json", "access-policy"),
+                  (".github/rulesets/auth.json", "access-policy")):
     code, out, err = classify({"labels": [], "paths": [path]}, "origin/p-allstd")
     check(f"R3: {path} stays sensitive ({cls}) under standard_paths: [\"**\"] (AC4)",
           code == 0 and out["tier"] == "sensitive" and out["relaxed"] == []

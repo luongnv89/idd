@@ -49,11 +49,10 @@ plan, writing rebuttals — stays with the agent.
   no merge base, a head already contained in the base, or an empty diff (a
   real PR always changes a path). Every git call runs with `LC_ALL=C`.
 
-  Names match case-insensitively, and each path is normalised first (`.`
-  parts and repeated `/` dropped, `..` resolved; a `..` above the root is
-  exit 3), so `.ENV` or `.github//workflows/x.yml`
-  gets the class of its plain spelling; `.circleci` matches at any depth, and
-  a CI directory named alone (`.github/workflows`) is ci-workflow too.
+  Names match case-insensitively, and each path is normalised first (`.` parts
+  and repeated `/` dropped, `..` resolved; a `..` above the root is exit 3),
+  so `.ENV` or `.github//workflows/x.yml` gets the class of its plain
+  spelling; a `dir/**` entry matches at any depth, and so does `dir` alone.
 
     label            a label containing `security`, `cve` or `vulnerability`,
                      case-insensitive — the labels Step 0d already honours
@@ -63,6 +62,13 @@ plan, writing rebuttals — stays with the agent.
                      bitbucket-pipelines.yml, .drone.yml (each also .yaml)
     secrets          .env / .env.* / .envrc, *.pem, *.key, *.p12, *.pfx, id_rsa*,
                      id_ed25519*, or a path word starting secret / credential
+    access-policy    CODEOWNERS, SECURITY.md, .github/rulesets/**, and under
+                     .github/: dependabot.yml, settings.yml (each also .yaml)
+    security-config  .idd.yml, .idd-recipe.json, .idd/** (state IDD reads back),
+                     their legacy names .gitissue.yml, .gitissue-recipe.json,
+                     .gitissue/** (still read as a fallback, so still policy),
+                     .pre-commit-config.yaml, .gitleaks.toml, .gitleaksignore,
+                     or a file whose name contains `secscan`
     auth             a path word starting: auth, login, logout, signin,
                      signon, passw, passwd, oauth, session, token, perm, acl,
                      rbac, sso, saml, jwt, crypt, csrf, otp, mfa, secur,
@@ -72,14 +78,8 @@ plan, writing rebuttals — stays with the agent.
   Path words split on every non-alphanumeric character and on letter/digit
   boundaries, taken both with and without a camelCase split (AuthService →
   auth service authservice, LogIn → log in login, oauth2 → oauth 2), then
-  match by prefix. That over-matches on purpose — `author`,
-  `tokenizer`, `permalink`, `guardrail`, `policyholder` trigger
-  too: the gate fails closed.
-    access-policy    CODEOWNERS, SECURITY.md, .github/dependabot.yml / .yaml
-    security-config  .idd.yml, .idd-recipe.json, their legacy names
-                     .gitissue.yml and .gitissue-recipe.json (still read as a
-                     fallback, so still policy), .pre-commit-config.yaml,
-                     .gitleaks.toml, or a file whose name contains `secscan`
+  match by prefix. That over-matches on purpose — `author`, `tokenizer`,
+  `permalink`, `guardrail`, `policyholder` trigger too: the gate fails closed.
 
   Checked after auth, in this order:
 
@@ -97,8 +97,7 @@ plan, writing rebuttals — stays with the agent.
                      *.tfvars, Chart.yaml, Vagrantfile, or a directory named
                      terraform, infra, infrastructure, k8s, kubernetes, helm,
                      ansible, pulumi or cloudformation
-    migration        a directory named migrations, migration, migrate or
-                     alembic
+    migration        a directory named migrations, migration, migrate or alembic
 
   Checked last, so a path that matches a class above keeps that class
   (pyproject.toml and package.json stay dependency-manifest):
@@ -146,8 +145,7 @@ plan, writing rebuttals — stays with the agent.
        PROTECTED_CLASSES (ci-workflow, secrets, access-policy,
        security-config, verification-config), which no rule can drop;
        verification config reported under an earlier class stays, as
-       verification-config. Labels
-       are never dropped.
+       verification-config. Labels are never dropped.
     4. A path matching an area of `risk.profile.areas[j]` gives
        {…, class: "repo-profile", rule: "risk.profile.areas[j]", area, why}:
        a reason when `risk.profile_enforce` is true, else an `observed` entry
@@ -257,12 +255,14 @@ CI_FILES = frozenset({
 })
 CI_DIRS = (".github/workflows/", ".github/actions/")
 POLICY_FILES = frozenset({"codeowners", "security.md"})
+POLICY_PATHS = (".github/dependabot.yml", ".github/dependabot.yaml", ".github/settings.yml", ".github/settings.yaml")
 # The legacy names stay listed while the scripts still read them as a fallback
-# (issue #537): a file the gate reads is policy, whatever it is called.
+# (issue #537): what the gate reads is policy, whatever it is called.
 SECURITY_CONFIG_FILES = frozenset({
     ".idd.yml", ".gitissue.yml", ".idd-recipe.json", ".gitissue-recipe.json",
-    ".pre-commit-config.yaml", ".gitleaks.toml",
+    ".pre-commit-config.yaml", ".gitleaks.toml", ".gitleaksignore",
 })
+STATE_DIRS = frozenset({".idd", ".gitissue"})
 DEPENDENCY_FILES = frozenset({
     "package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml",
     "bun.lockb", "pyproject.toml", "setup.py", "setup.cfg", "pipfile", "pipfile.lock",
@@ -290,12 +290,12 @@ VERIFICATION_PREFIXES = (
 # Classes that are reported in `observed` and kept out of `reasons` (none).
 OBSERVE_ONLY: frozenset[str] = frozenset()
 # Classes no `risk.standard_paths` glob can drop and no break-glass label can
-# waive: CI that runs on the change, secrets, the policy files that decide who
-# reviews what (`access-policy`), the config of these gates themselves
-# (`security-config`: `.idd.yml`, the recipe, the secret-scan config), and the
-# config of the checks CI runs (`verification-config`: a change must not pass
-# by weakening the tests, lint or coverage that judge it). The repo's config
-# must never be able to unlock its own gate.
+# waive: CI that runs on the change, secrets, the files that decide who reviews
+# and merges what (`access-policy`), the config and state of these gates
+# (`security-config`: `.idd.yml`, the recipe, `.idd/`, the secret-scan config),
+# and the config of the checks CI runs (`verification-config`: a change must
+# not pass by weakening the tests, lint or coverage that judge it). The repo's
+# config must never be able to unlock its own gate.
 PROTECTED_CLASSES = frozenset({
     "ci-workflow", "secrets", "access-policy", "security-config", "verification-config",
 })
@@ -386,9 +386,9 @@ def path_class(raw: str) -> str | None:
         or _stem_hit(words, SECRET_STEMS)
     ):
         return "secrets"
-    if low_name in POLICY_FILES or lower.endswith((".github/dependabot.yml", ".github/dependabot.yaml")):
+    if low_name in POLICY_FILES or lower.endswith(POLICY_PATHS) or "/.github/rulesets/" in f"/{lower}/":
         return "access-policy"
-    if low_name in SECURITY_CONFIG_FILES or "secscan" in low_name:
+    if low_name in SECURITY_CONFIG_FILES or "secscan" in low_name or STATE_DIRS & {p.lower() for p in parts}:
         return "security-config"
     if _stem_hit(words, AUTH_STEMS):
         return "auth"
