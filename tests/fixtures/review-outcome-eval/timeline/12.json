@@ -1,0 +1,36 @@
+[
+ [
+  {
+   "event": "closed",
+   "created_at": "2026-02-10T00:00:00Z",
+   "id": 1
+  },
+  {
+   "event": "reopened",
+   "created_at": "2026-02-11T00:00:00Z",
+   "id": 2,
+   "actor": {
+    "login": "m"
+   }
+  },
+  {
+   "event": "commented",
+   "created_at": "2026-03-04T23:59:50Z",
+   "id": 3,
+   "body": "Still crashes on empty input after the fix.\n\nTrace attached.",
+   "actor": {
+    "login": "m"
+   }
+  }
+ ],
+ [
+  {
+   "event": "reopened",
+   "created_at": "2026-03-05T00:00:00Z",
+   "id": 4,
+   "actor": {
+    "login": "m"
+   }
+  }
+ ]
+]

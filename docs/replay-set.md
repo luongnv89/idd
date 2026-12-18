@@ -35,6 +35,11 @@ Keep an issue only when all of these hold:
    `by_label` counts in `gi-stats.py --json`, plus a small fixed core that every
    comparison runs (about ten issues in all).
 
+The flagged PRs that criterion 4 keeps out are the separate negative set:
+`docs/review-outcome-eval.md` builds it, with an evidence link and the defect
+for each PR, and scores whether the reviewer, run blind on each PR's
+pre-merge head, reported that defect.
+
 Record the set (issue numbers and merge commits) in the experiment note under
 `docs/experiments/`, and keep it fixed across the comparisons it serves.
 

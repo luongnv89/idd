@@ -1,0 +1,13 @@
+{
+ "lookback": {
+  "prs": {
+   "reverted": [
+    19
+   ],
+   "reopened": [],
+   "followed_up": [
+    21
+   ]
+  }
+ }
+}

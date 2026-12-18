@@ -1,0 +1,86 @@
+[
+ {
+  "pr": 101,
+  "finding_index": 0,
+  "verdict": "same",
+  "reason": "names the dropped token check"
+ },
+ {
+  "pr": 102,
+  "finding_index": 0,
+  "verdict": "different",
+  "reason": "a naming nit"
+ },
+ {
+  "pr": 104,
+  "finding_index": 0,
+  "verdict": "same",
+  "reason": "would match, but b.py is not where the defect was fixed"
+ },
+ {
+  "pr": 106,
+  "finding_index": 0,
+  "verdict": "different",
+  "reason": "x"
+ },
+ {
+  "pr": 106,
+  "finding_index": 1,
+  "verdict": "unsure",
+  "reason": "y"
+ },
+ {
+  "pr": 107,
+  "finding_index": 0,
+  "verdict": "same",
+  "reason": "pattern finding lists a.py"
+ },
+ {
+  "pr": 109,
+  "finding_index": 0,
+  "verdict": "different",
+  "reason": "x"
+ },
+ {
+  "pr": 109,
+  "finding_index": 1,
+  "verdict": "same",
+  "reason": "z"
+ },
+ {
+  "pr": 110,
+  "finding_index": 0,
+  "verdict": "different",
+  "reason": "another problem"
+ },
+ {
+  "pr": 110,
+  "finding_index": 1,
+  "verdict": "same",
+  "reason": "b.py is not a candidate"
+ },
+ {
+  "pr": 111,
+  "finding_index": 0,
+  "verdict": "same",
+  "reason": "first"
+ },
+ {
+  "pr": 111,
+  "finding_index": 1,
+  "verdict": "same",
+  "reason": "second"
+ },
+ {
+  "pr": 112,
+  "finding_index": 0,
+  "verdict": "same",
+  "reason": "nothing to compare"
+ },
+ {
+  "pr": 113,
+  "finding_index": 0,
+  "verdict": "same",
+  "reason": "nothing to compare"
+ }
+]

@@ -1,0 +1,285 @@
+[
+ {
+  "pr": 101,
+  "pre_merge_head": "dddddddddddddddddddddddddddddddddddddddd",
+  "merge_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "base": "ffffffffffffffffffffffffffffffffffffffff",
+  "signal": [
+   "reverted"
+  ],
+  "evidence": [
+   {
+    "kind": "revert_commit",
+    "ref": "0000000000000000000000000000000000000000",
+    "url": "https://github.com/o/r/commit/101"
+   }
+  ],
+  "defect": "defect of 101",
+  "defect_source": "revert_body",
+  "defect_files": [
+   "src/a.py"
+  ],
+  "found_in_review": true
+ },
+ {
+  "pr": 102,
+  "pre_merge_head": "dddddddddddddddddddddddddddddddddddddddd",
+  "merge_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "base": "ffffffffffffffffffffffffffffffffffffffff",
+  "signal": [
+   "reverted"
+  ],
+  "evidence": [
+   {
+    "kind": "revert_commit",
+    "ref": "0000000000000000000000000000000000000000",
+    "url": "https://github.com/o/r/commit/102"
+   }
+  ],
+  "defect": "defect of 102",
+  "defect_source": "revert_body",
+  "defect_files": [
+   "src/a.py"
+  ],
+  "found_in_review": false
+ },
+ {
+  "pr": 103,
+  "pre_merge_head": "dddddddddddddddddddddddddddddddddddddddd",
+  "merge_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "base": "ffffffffffffffffffffffffffffffffffffffff",
+  "signal": [
+   "reverted"
+  ],
+  "evidence": [
+   {
+    "kind": "revert_commit",
+    "ref": "0000000000000000000000000000000000000000",
+    "url": "https://github.com/o/r/commit/103"
+   }
+  ],
+  "defect": "defect of 103",
+  "defect_source": "revert_body",
+  "defect_files": [
+   "src/a.py"
+  ],
+  "found_in_review": true
+ },
+ {
+  "pr": 104,
+  "pre_merge_head": "dddddddddddddddddddddddddddddddddddddddd",
+  "merge_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "base": "ffffffffffffffffffffffffffffffffffffffff",
+  "signal": [
+   "reverted"
+  ],
+  "evidence": [
+   {
+    "kind": "revert_commit",
+    "ref": "0000000000000000000000000000000000000000",
+    "url": "https://github.com/o/r/commit/104"
+   }
+  ],
+  "defect": "defect of 104",
+  "defect_source": "revert_body",
+  "defect_files": [
+   "src/a.py"
+  ],
+  "found_in_review": false
+ },
+ {
+  "pr": 105,
+  "pre_merge_head": "dddddddddddddddddddddddddddddddddddddddd",
+  "merge_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "base": "ffffffffffffffffffffffffffffffffffffffff",
+  "signal": [
+   "reverted"
+  ],
+  "evidence": [
+   {
+    "kind": "revert_commit",
+    "ref": "0000000000000000000000000000000000000000",
+    "url": "https://github.com/o/r/commit/105"
+   }
+  ],
+  "defect": "defect of 105",
+  "defect_source": "revert_body",
+  "defect_files": [
+   "src/a.py"
+  ],
+  "found_in_review": false
+ },
+ {
+  "pr": 106,
+  "pre_merge_head": "dddddddddddddddddddddddddddddddddddddddd",
+  "merge_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "base": "ffffffffffffffffffffffffffffffffffffffff",
+  "signal": [
+   "reverted"
+  ],
+  "evidence": [
+   {
+    "kind": "revert_commit",
+    "ref": "0000000000000000000000000000000000000000",
+    "url": "https://github.com/o/r/commit/106"
+   }
+  ],
+  "defect": "defect of 106",
+  "defect_source": "revert_body",
+  "defect_files": [],
+  "found_in_review": false
+ },
+ {
+  "pr": 107,
+  "pre_merge_head": "dddddddddddddddddddddddddddddddddddddddd",
+  "merge_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "base": "ffffffffffffffffffffffffffffffffffffffff",
+  "signal": [
+   "reverted"
+  ],
+  "evidence": [
+   {
+    "kind": "revert_commit",
+    "ref": "0000000000000000000000000000000000000000",
+    "url": "https://github.com/o/r/commit/107"
+   }
+  ],
+  "defect": "defect of 107",
+  "defect_source": "revert_body",
+  "defect_files": [
+   "src/a.py"
+  ],
+  "found_in_review": true
+ },
+ {
+  "pr": 108,
+  "pre_merge_head": "dddddddddddddddddddddddddddddddddddddddd",
+  "merge_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "base": "ffffffffffffffffffffffffffffffffffffffff",
+  "signal": [
+   "reverted"
+  ],
+  "evidence": [
+   {
+    "kind": "revert_commit",
+    "ref": "0000000000000000000000000000000000000000",
+    "url": "https://github.com/o/r/commit/108"
+   }
+  ],
+  "defect": "defect of 108",
+  "defect_source": "revert_body",
+  "defect_files": [
+   "src/a.py"
+  ],
+  "found_in_review": false
+ },
+ {
+  "pr": 109,
+  "pre_merge_head": "dddddddddddddddddddddddddddddddddddddddd",
+  "merge_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "base": "ffffffffffffffffffffffffffffffffffffffff",
+  "signal": [
+   "reverted"
+  ],
+  "evidence": [
+   {
+    "kind": "revert_commit",
+    "ref": "0000000000000000000000000000000000000000",
+    "url": "https://github.com/o/r/commit/109"
+   }
+  ],
+  "defect": "defect of 109",
+  "defect_source": "revert_body",
+  "defect_files": [
+   "src/a.py"
+  ],
+  "found_in_review": false
+ },
+ {
+  "pr": 110,
+  "pre_merge_head": "dddddddddddddddddddddddddddddddddddddddd",
+  "merge_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "base": "ffffffffffffffffffffffffffffffffffffffff",
+  "signal": [
+   "reverted"
+  ],
+  "evidence": [
+   {
+    "kind": "revert_commit",
+    "ref": "0000000000000000000000000000000000000000",
+    "url": "https://github.com/o/r/commit/110"
+   }
+  ],
+  "defect": "defect of 110",
+  "defect_source": "revert_body",
+  "defect_files": [
+   "src/a.py"
+  ],
+  "found_in_review": false
+ },
+ {
+  "pr": 111,
+  "pre_merge_head": "dddddddddddddddddddddddddddddddddddddddd",
+  "merge_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "base": "ffffffffffffffffffffffffffffffffffffffff",
+  "signal": [
+   "reverted"
+  ],
+  "evidence": [
+   {
+    "kind": "revert_commit",
+    "ref": "0000000000000000000000000000000000000000",
+    "url": "https://github.com/o/r/commit/111"
+   }
+  ],
+  "defect": "defect of 111",
+  "defect_source": "revert_body",
+  "defect_files": [
+   "src/a.py"
+  ],
+  "found_in_review": false
+ },
+ {
+  "pr": 112,
+  "pre_merge_head": "dddddddddddddddddddddddddddddddddddddddd",
+  "merge_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "base": "ffffffffffffffffffffffffffffffffffffffff",
+  "signal": [
+   "reverted"
+  ],
+  "evidence": [
+   {
+    "kind": "revert_commit",
+    "ref": "0000000000000000000000000000000000000000",
+    "url": "https://github.com/o/r/commit/112"
+   }
+  ],
+  "defect": null,
+  "defect_source": "revert_body",
+  "defect_files": [
+   "src/a.py"
+  ],
+  "found_in_review": false
+ },
+ {
+  "pr": 113,
+  "pre_merge_head": "dddddddddddddddddddddddddddddddddddddddd",
+  "merge_commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "base": "ffffffffffffffffffffffffffffffffffffffff",
+  "signal": [
+   "reverted"
+  ],
+  "evidence": [
+   {
+    "kind": "revert_commit",
+    "ref": "0000000000000000000000000000000000000000",
+    "url": "https://github.com/o/r/commit/113"
+   }
+  ],
+  "defect": "   ",
+  "defect_source": "revert_body",
+  "defect_files": [
+   "src/a.py"
+  ]
+ }
+]
