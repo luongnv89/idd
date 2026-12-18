@@ -1189,6 +1189,12 @@ hasflat "$PR/references/review-loop-mechanics.md" 'plus Step 6'"'"'s `in_loop_tr
   "F44 the review's pre-existing rule names the tried findings Step 7 lists"
 hasnt "$PR/references/review-loop-mechanics.md" 'Step 7 lists the final review cycle'"'"'s `pre_existing` only' \
   "F45 no rule says Step 7 lists the final cycle's pre-existing findings only"
+# A fix stays closed only while no review since has reported it again: one that
+# a cycle after the next reports again is tried and filed, never a fixed row
+# (issue #769).
+hasflat "$SHARED" 'A finding the fixer lists under `fixed` that no review since has reported again is closed' \
+  "F46 an in-loop fix is closed only while no review since has reported it again"
+hasnt "$SHARED" 'the next review does not report again' "F47 no rule closes an in-loop fix on the next review alone"
 
 echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
 echo "  Passed: $PASS"
