@@ -75,6 +75,8 @@
 #       it cannot open a section.
 #   B4  the built bundles carry the scripts and the `risk` schema block, and
 #       the CI step exists.
+#   B5  docs/skills.md states when the base config is parsed, as
+#       may_declare_risk decides it (#780 AC2).
 #
 # Usage: bash tests/test-risk-profile-755.sh
 # Returns: exit 0 if all checks pass, exit 1 on failure.
@@ -789,7 +791,8 @@ def oid_of(ref):
                           text=True, env=ENV).stdout.strip()
 
 
-# Vacuity guard: without PyYAML, gi-config itself cannot read these configs.
+# Vacuity guard: without PyYAML, gi-config itself cannot read these configs
+# (only p-howto reaches it through classify; the other two are never parsed).
 for name in ("p-howto", "p-flowother", "p-emptymap"):
     code, _, err = masked(["--ref", oid_of(f"origin/{name}")], "", script=cfg)
     check(f"R15: guard — gi-config with PyYAML masked exits 4 on origin/{name}", code == 4, f"{code} {err.strip()[:160]}")
@@ -1027,6 +1030,14 @@ has "$AP/references/prompts/reviewer.md" '- break_glass: true only when' "B1: au
 has "$AP/references/run-log.md" '**`break_glass`** is `true` only on a `merged` or `partial_followup` line' "B1: auto-pilot writes break_glass on its merged and partial_followup rows (F2)"
 has "$REPO_ROOT/docs/run-log-schema.md" '| `break_glass` | boolean | no |' "B1: the run-log schema defines break_glass"
 has "$REPO_ROOT/docs/run-log-schema.md" '`break_glass_merged`' "B1: the run-log schema lists break_glass_merged"
+
+# ── B5: the maintainer docs say when the base config is parsed (#780 AC2) ──
+SK="$REPO_ROOT/docs/skills.md"
+lacks "$SK" 'is not parsed for rules at all' "B5: docs/skills.md drops the claim that a config without a risk key is never parsed for rules"
+has "$SK" 'cannot hold a `risk` key is not parsed at all' "B5: docs/skills.md says a config that cannot hold a risk key is not parsed"
+has "$SK" 'a line whose first character after spaces and tabs is `#` and that holds no quote mark' "B5: docs/skills.md states the comment rule may_declare_risk applies"
+has "$SK" 'a backslash before `x`, `u`, `U` or a line break, or at the end of the file' "B5: docs/skills.md states the escapes that still run gi-config"
+has "$SK" 'only inside a block-scalar value or a trailing comment' "B5: docs/skills.md says a risk mention in a block scalar or trailing comment is still parsed"
 
 # ── B2: gi-runlog validates break_glass ────────────────────────────
 RL="$REPO_ROOT/src/shared/scripts/gi-runlog.py"
