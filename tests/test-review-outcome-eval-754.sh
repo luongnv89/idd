@@ -18,12 +18,17 @@
 #       entry; a generic negation in another sentence does not reach it, an
 #       explicit cause negation ("not a defect in #N") anywhere does;
 #       negations (`neither` too) in the same sentence, quotes, fenced and
-#       inline code, HTML comments, a parenthetical or `Fixed since`, a bare
-#       `Follows`, `Issue #N added to`, a cross-repo ref, a `since` without a
-#       bug label and an issue filed before the merge do not;
+#       inline code, HTML comments, a parenthetical or `Fixed since`, recovery
+#       wording up to two words before `since` (`Works again since`), a bare
+#       `Follows`, `Issue #N added to`, `#N added to the release notes` or a
+#       scope, a cross-repo ref, a `since` without a bug label and an issue
+#       filed before the merge do not;
 #       found_in_review is true only when every follow-up says the PR's own
 #       review found the defect (label, numbered or bare form), never when
-#       that sentence says the review missed it
+#       its clause says the review missed it, nor when a past-tense miss
+#       (`missed`, `did not flag`, `nobody noticed`) stands anywhere in its
+#       sentence: every word of that list is pinned, and the same words in the
+#       present tense or in the next sentence stay tagged
 #   B7  reverts and reapplies: the undo chain is walked to its end (a revert of
 #       the reapply is an entry again); a revert undone by a revert or a
 #       `Reapply` is not a signal and is named on stderr; a Reapply with a
@@ -49,9 +54,12 @@
 #   S3  reviewer commit: required, 40 hex, echoed
 #   S4  score bad input: exit 3, never a dropped entry
 #   R   no writes: the script runs neither gh nor git; every gh call in the
-#       doc (any fence, inline code, plain text) is a read: list/view, an api
-#       GET, or a GraphQL query shown in the doc and never a mutation; the
-#       check itself refuses each writing form
+#       doc (any fence, inline code, plain text) is a read: list/view, `gh pr
+#       diff` / `checks` / `status`, an api GET (with fields only under an
+#       explicit GET, never with a header that names a method, such as
+#       X-HTTP-Method-Override), or a GraphQL query shown in the doc
+#       and never a mutation; the check itself refuses each writing form, a
+#       quote-spliced `g''h` too
 #   D   docs: the procedure's key sentences (no writes, the unshallow step,
 #       the blind case repository, the blind judge, the hand-written defect,
 #       found_in_review and the two rates, the undo chain, step 3's edit
@@ -273,9 +281,18 @@ entries = {e["pr"]: e for e in json.load(open(sys.argv[1]))}
 # the review, nothing in the review … caught); 267 "The retry #267 added in the
 # client", 268 "#268 added to the scanner", 281 "#281 added on startup", 269
 # "crashes on Windows since #269"; 401 a miss word in an earlier sentence ("the old
-# loader missed BOM input. Found in the review of #401, …")
+# loader missed BOM input. Found in the review of #401, …"); 402-405 a past-tense miss
+# beyond a clause cut of the review's own sentence ("The review of #402 — which missed
+# it — approved the PR", "Review of #403: missed.", "QA of #404; nobody noticed.",
+# "Found in the review of #405: did not flag it."), 406 past-tense defect text there
+# ("Found in the review of #406: the cache missed invalidation."), 407 the same text in
+# the next sentence; 410 "#410 added to the scanner. The backlog grew …" (the sentence
+# ends before the tracking word), 414 "It worked before but fails since #414" (three
+# words between the fix word and `since`); 415 "CI missed it; the review of #415 caught
+# it" (a miss before the review phrase is another actor's)
 assert sorted(entries) == [*range(201, 220), 240, 241, 242, 246, 247, 248, 263, 266, 267, 268,
-                           269, *range(270, 278), 280, 281, *range(282, 299), 401], sorted(entries)
+                           269, *range(270, 278), 280, 281, *range(282, 299), *range(401, 408),
+                           410, 414, 415], sorted(entries)
 for n, e in entries.items():
     assert e["signal"] == ["followed_up"], e
     refs = {241: ["#341", "#342"], 242: ["#343"]}.get(n, [f"#{n + 100}"])
@@ -285,14 +302,19 @@ for n, e in entries.items():
 assert entries[205]["defect"].startswith("fix(auto-pilot): full-length digest (follow-up to #205)")
 # found in the PR's own review: the label (210, 214, 216), a numbered review of that PR
 # (240, 277, 282, 283, 284, 285-295 and 401: the miss word is in the defect's clause, not
-# the review's), a bare "spotted during review" (219). 204's issue names the review of
-# another PR (#299); 241 also has a production follow-up; 242's review form is negated;
-# 270-276, 296-298 and 246-248 say the review missed it or name another PR's review.
+# the review's; 407: the past-tense miss is in the next sentence; 415: it is before the
+# review phrase), a bare "spotted during
+# review" (219). 204's issue names the review of another PR (#299); 241 also has a
+# production follow-up; 242's review form is negated; 270-276, 296-298 and 246-248 say
+# the review missed it or name another PR's review; 402-406 hold a past-tense miss in
+# the review's own sentence, beyond a `—`, `:` or `;` (406 is the rule's known cost:
+# that "missed" is the defect's, and a person re-tags it when reading the entries).
 review = {n for n, e in entries.items() if e["found_in_review"]}
-assert review == {210, 214, 216, 219, 240, 277, 282, 283, 284, *range(285, 296), 401}, sorted(review)
+assert review == {210, 214, 216, 219, 240, 277, 282, 283, 284, *range(285, 296), 401,
+                  407, 415}, sorted(review)
 PY
 then
-  pass "B6: every follow-up form from real idd and asm issues (title, body, bug/regression/auto-pilot-followup) makes its PR an entry, and found_in_review marks the review-reported ones"
+  pass "B6: every follow-up form from real idd and asm issues (title, body, bug/regression/auto-pilot-followup) makes its PR an entry, and found_in_review marks the review-reported ones, never one whose sentence holds a past-tense miss beyond a clause cut"
 else
   fail "B6: a follow-up form was missed, found_in_review is wrong, or the run warned: $(head -c 300 "$TMP/fu.err")"
 fi
@@ -311,15 +333,19 @@ fi
 # caused by #265" in the next sentence; 278 "Issue #278 added to the project board", 244
 # "#244 added to the release milestone", 245 "PR #245 added as a blocker", 249 "Issue
 # #249 added to the v2.1 scope", 200 "Pull request #200 added as a dependency", 279
-# "Fixed since 1234567 (#279) landed"
+# "Fixed since 1234567 (#279) landed"; 408 "#408 added to the release notes", 409
+# "Linked #409 added to the v2.1 scope"; recovery wording before `since`: 411 "Fixed on
+# main since #411", 412 "Works again since #412", 413 "It has been working fine since
+# #413"
 if python3 - "$TMP/fu.json" <<'PY'
 import json, sys
 prs = {e["pr"] for e in json.load(open(sys.argv[1]))}
-bad = {*range(220, 240), 299, 260, 261, 262, 264, 265, 278, 279, 244, 245, 249, 200}
+bad = {*range(220, 240), 299, 260, 261, 262, 264, 265, 278, 279, 244, 245, 249, 200, 408, 409,
+       411, 412, 413}
 assert not prs & bad, sorted(prs & bad)
 PY
 then
-  pass "B6: negated (in the same sentence, or an explicit cause negation anywhere), quoted, fenced, inline-code, commented, parenthetical, cross-repo, bare-Follows, wrong-label, earlier, board-added and fixed-since issues are not entries"
+  pass "B6: negated (in the same sentence, or an explicit cause negation anywhere), quoted, fenced, inline-code, commented, parenthetical, cross-repo, bare-Follows, wrong-label, earlier, board-added (release notes and a scope too) and fixed-since (\"Fixed on main since\", \"Works again since\") issues are not entries"
 else
   fail "B6: a negative follow-up case became an entry"
 fi
@@ -327,6 +353,60 @@ if ! grep -qE '"pr": (238|239),' "$TMP/fu.json"; then
   pass "B6: a cause form in inline code (\`Caused by #238\`) or an HTML comment (<!-- Regression from #239 -->) is not read"
 else
   fail "B6: inline code or an HTML comment was read as a cause"
+fi
+# The sentence-wide list, word by word: one generated follow-up per alternative of the
+# past-tense miss list (`missed`, `overlooked`, each verb after `did not`, `didn't` and
+# `didn’t`, each verb after `nobody`, `no one` and `nothing`), each beyond the `:` of
+# "Found in the review of #N", so only that list can untag it. The last two are the
+# list's cost in ordinary defect wording, which a person re-tags when reading the
+# entries. The same words in the present tense, or in the next sentence, stay tagged.
+python3 - "$TMP/miss-merged.json" "$TMP/miss-issues.json" "$TMP/miss-history.txt" \
+  "$TMP/miss-want.json" <<'PY'
+import json, sys
+VERBS = [("catch", "caught"), ("spot", "spotted"), ("find", "found"), ("flag", "flagged"),
+         ("notice", "noticed"), ("report", "reported"), ("raise", "raised"), ("see", "saw"),
+         ("mention", "mentioned")]
+untagged = [": missed it.", ": overlooked it."]
+untagged += [f": {did} {base} it." for did in ("did not", "didn't", "didn’t") for base, _ in VERBS]
+untagged += [f": {who} {past} it." for who in ("nobody", "no one", "nothing") for _, past in VERBS]
+untagged += [": the function did not find the config file.",
+             ": nothing reported the failure to the user."]
+tagged = [": the cache misses invalidation.", ": the linter overlooks unused imports.",
+          ": nobody notices the failure.", ": nothing reports the failure to the user.",
+          ". The function did not find the config file.",
+          ". Nothing reported the failure to the user."]
+tagged += [f": the check does not {base} the failure." for base, _ in VERBS]
+merged, issues, history, want = [], [], [], {}
+for k, tail in enumerate(untagged + tagged):
+    n = 601 + k
+    merged.append({"number": n, "title": f"feat: change {n}", "body": "",
+                   "headRefOid": f"{n}a" * 10, "mergeCommit": {"oid": f"{n}f" * 10},
+                   "mergedAt": "2026-03-01T12:00:00Z", "files": [{"path": "src/a.py"}],
+                   "closingIssuesReferences": []})
+    issues.append({"number": n + 1000, "title": f"issue {n + 1000}",
+                   "body": f"Caused by #{n}. Found in the review of #{n}{tail}",
+                   "labels": [{"name": "bug"}], "state": "CLOSED", "stateReason": "COMPLETED",
+                   "createdAt": "2026-04-01T00:00:00Z"})
+    history.insert(0, f"{f'{n}f' * 10} {f'{n}e' * 10}\nfeat: change {n} (#{n})\n\0")
+    want[n] = [k >= len(untagged), tail]
+json.dump(merged, open(sys.argv[1], "w")); json.dump(issues, open(sys.argv[2], "w"))
+open(sys.argv[3], "w").write("".join(history)); json.dump(want, open(sys.argv[4], "w"))
+PY
+if python3 "$SCRIPT" build --repo o/r --merged "$TMP/miss-merged.json" \
+     --issues "$TMP/miss-issues.json" --history "$TMP/miss-history.txt" \
+     > "$TMP/miss.json" 2> "$TMP/miss.err" \
+   && [ ! -s "$TMP/miss.err" ] && python3 - "$TMP/miss.json" "$TMP/miss-want.json" <<'PY'
+import json, sys
+got = {e["pr"]: e["found_in_review"] for e in json.load(open(sys.argv[1]))}
+want = json.load(open(sys.argv[2]))
+assert len(want) == 73, len(want)
+wrong = [(n, tail) for n, (tagged, tail) in want.items() if got.get(int(n)) is not tagged]
+assert not wrong, wrong
+PY
+then
+  pass "B6: every word of the past-tense miss list (missed, overlooked, did not / didn't + 9 verbs, nobody / no one / nothing + 9 verbs) untags a review find beyond a clause cut, ordinary defect wording too (the cost); the present tense and the next sentence stay tagged"
+else
+  fail "B6: a word of the past-tense miss list is not pinned, or a present-tense or next-sentence case lost its tag: $(head -c 300 "$TMP/miss.err")"
 fi
 
 # ── B7: reverts, reapplies and reopens ──
@@ -612,14 +692,20 @@ else
   fail "R: the script can run commands or reach the network, or is not executable"
 fi
 # The doc's gh calls are reads. Every `gh <word>` anywhere in the doc counts: any fenced
-# block (bash, sh, text, graphql, …), inline code and plain-text lines, a quoted "gh"
-# too. The word after `gh` must be on a read allowlist: `list` or `view` of a known
-# command group, `gh search`, `gh status`, or `gh api`; any other word (an alias, an
-# extension, a new command) is refused. `gh api` is parsed as gh parses it, short-flag
-# clusters included (-iXDELETE is -i -X DELETE): it must stay a GET (every -X/--method
-# is GET), take no --input and no field on REST. A GraphQL call uses its LAST query=
-# field, as gh does: an inline literal, or an @file the doc writes from exactly one
-# heredoc to that exact name, never `mutation`. No fenced block holds a mutation.
+# block (bash, sh, text, graphql, …), inline code and plain-text lines, and a `gh` the
+# shell would put together from quotes or backslashes ("gh", g''h, g\h, 'g'h) too. The
+# word after `gh` must be on a read allowlist: `list` or `view` of a known command
+# group, `gh pr diff`, `gh pr checks`, `gh pr status`, `gh search`, `gh status`, or
+# `gh api`; any other word (an alias, an extension, a new command) is refused. `gh api` is parsed as gh parses it,
+# short-flag clusters included (-iXDELETE is -i -X DELETE): it must stay a GET (every
+# -X/--method is GET) and take no --input. A REST call takes a field only under an
+# explicit GET, where gh sends it in the query string; without one a field makes the
+# call a POST. Every header must read as `Name: value`, and no header name may hold
+# `method` in any case (X-HTTP-Method-Override, X-HTTP-Method, X-Method-Override): such
+# a header asks the server for another method. A GraphQL call uses
+# its LAST query= field, as gh does: an inline literal, or an @file the doc writes from
+# exactly one heredoc to that exact name, never `mutation`. No fenced block holds a
+# mutation.
 cat > "$TMP/rcheck.py" <<'PY'
 import re, shlex, sys
 text = open(sys.argv[1]).read().replace("\\\n", " ")
@@ -627,6 +713,9 @@ LIST_VIEW = {"issue", "pr", "repo", "release", "label", "workflow", "run", "gist
              "variable", "cache", "project", "ruleset", "codespace", "extension", "alias",
              "config", "org", "ssh-key", "gpg-key", "…", "..."}   # `gh … list` in prose
 READ_GROUPS = {"search", "status"}
+READ_COMMANDS = {("pr", "diff"), ("pr", "checks"), ("pr", "status")}
+# A word the shell reads as `gh`: quotes and backslashes may stand anywhere in it.
+GH_WORD_RE = re.compile(r"(?<![\w/.-])['\"\\]*g['\"\\]*h['\"\\]*[ \t]+(?=\S)")
 SHORT_VALUE, SHORT_BOOL = set("FHXfpqt"), set("i")
 LONG_VALUE = {"--method", "--field", "--raw-field", "--header", "--input", "--jq",
               "--template", "--preview", "--hostname", "--cache"}
@@ -662,10 +751,10 @@ def shown_file(name):
 
 
 def api_args(args):
-    """(methods, fields, positionals, --input given) as gh reads `gh api` args. A
-    redirection and its target count as positionals: bash still passes every
-    flag after them to gh."""
-    methods, fields, positional, has_input, i = [], [], [], False, 0
+    """(methods, fields, headers, positionals, --input given) as gh reads `gh api`
+    args. A redirection and its target count as positionals: bash still passes
+    every flag after them to gh."""
+    methods, fields, headers, positional, has_input, i = [], [], [], [], False, 0
     while i < len(args):
         a = args[i]
         i += 1
@@ -681,6 +770,8 @@ def api_args(args):
                 methods.append(value)
             elif name in ("--field", "--raw-field"):
                 fields.append(value)
+            elif name == "--header":
+                headers.append(value)
             elif name == "--input":
                 has_input = True
             continue
@@ -701,15 +792,17 @@ def api_args(args):
                 methods.append(value)
             elif flag in "fF":
                 fields.append(value)
+            elif flag == "H":
+                headers.append(value)
             continue
         positional.append(a)
-    return methods, fields, positional, has_input
+    return methods, fields, headers, positional, has_input
 
 
 fences = [m.group(2) for m in re.finditer(r"^[ \t]*(`{3,}|~{3,})[^\n]*\n(.*?)^[ \t]*\1[ \t]*$",
                                           text, re.S | re.M)]
 assert not any(re.search(r"\bmutation\b", f) for f in fences), "a GraphQL mutation in a fence"
-cmds = [extent(m.start()) for m in re.finditer(r"(?<![\w/.-])(['\"]?)gh\1[ \t]+(?=\S)", text)]
+cmds = [extent(m.start()) for m in GH_WORD_RE.finditer(text)]
 groups = []
 for cmd in cmds:
     try:
@@ -720,13 +813,18 @@ for cmd in cmds:
     group, rest = toks[1], toks[2:]
     groups.append(group)
     if group != "api":
-        assert group in READ_GROUPS or (group in LIST_VIEW and rest[:1] in (["list"], ["view"])), cmd
+        assert (group in READ_GROUPS or (group, *rest[:1]) in READ_COMMANDS
+                or (group in LIST_VIEW and rest[:1] in (["list"], ["view"]))), cmd
         continue
-    methods, fields, positional, has_input = api_args(rest)
+    methods, fields, headers, positional, has_input = api_args(rest)
     assert all(m.upper() == "GET" for m in methods), cmd
     assert not has_input, cmd
+    for header in headers:
+        name, colon, _ = header.partition(":")
+        assert colon and re.fullmatch(r"[\w-]+", name.strip()), f"a header that cannot be read: {cmd}"
+        assert "method" not in name.lower(), cmd   # any method-override header
     if positional[:1] != ["graphql"]:
-        assert not fields, cmd
+        assert methods or not fields, cmd   # a field without an explicit GET makes a POST
         continue
     queries = [f[len("query="):] for f in fields if f.startswith("query=")]
     assert queries, f"a GraphQL call without a shown query: {cmd}"
@@ -795,6 +893,36 @@ query { viewer { login } }
 EOF
 printf 'mut%sation { closeIssue(input:{issueId:\"x\"}) { clientMutationId } }' > q.graphql
 gh api graphql -F query=@q.graphql")"
+r_variant fail spliced-gh-single 'g'"''"'h issue close 5'
+r_variant fail spliced-gh-double 'g""h issue close 5'
+r_variant fail spliced-gh-backslash 'g\h issue close 5'
+r_variant fail spliced-gh-lead "'g'h issue close 5"
+r_variant fail backslash-gh '\gh issue close 5'
+r_variant fail command-gh 'command gh issue close 5'
+r_variant fail override-H "$(fence bash "gh api repos/o/r/issues/1 -H 'X-HTTP-Method-Override: DELETE'")"
+r_variant fail override-header "$(fence bash 'gh api repos/o/r/issues/1 --header X-HTTP-Method-Override:PATCH')"
+r_variant fail override-header-eq "$(fence bash 'gh api repos/o/r/issues/1 --header=x-http-method-override:DELETE')"
+r_variant fail override-H-glued "$(fence bash 'gh api repos/o/r/issues/1 -HX-HTTP-Method-Override:DELETE')"
+r_variant fail override-http-method "$(fence bash "gh api repos/o/r/issues/1 -H 'X-HTTP-Method: DELETE'")"
+r_variant fail override-method-override "$(fence bash 'gh api repos/o/r/issues/1 --header X-Method-Override:PATCH')"
+r_variant fail override-method-override-eq "$(fence bash 'gh api repos/o/r/issues/1 --header=x-method-override:DELETE')"
+r_variant fail override-http-method-glued "$(fence bash 'gh api repos/o/r/issues/1 -HX-HTTP-METHOD:DELETE')"
+r_variant fail override-underscore "$(fence bash "gh api repos/o/r/issues/1 -H 'X_HTTP_Method_Override: DELETE'")"
+r_variant fail header-unread "$(fence bash 'gh api repos/o/r/issues/1 -H "$h"')"
+r_variant fail rest-field-no-GET "$(fence bash 'gh api search/issues -f q=x')"
+r_variant fail rest-GET-input "$(fence bash 'gh api -X GET repos/o/r/issues/1 --input body.json')"
+r_variant fail pr-merge "$(fence bash 'gh pr merge 5')"
+r_variant fail pr-checkout "$(fence bash 'gh pr checkout 5')"
+r_variant fail pr-close "$(fence bash 'gh pr close 5')"
+r_variant pass pr-diff "$(fence bash 'gh pr diff 5')"
+r_variant pass pr-checks "$(fence bash 'gh pr checks 5')"
+r_variant pass pr-checks-inline 'Then read `gh pr checks 5 --json name,state` for the result.'
+r_variant pass pr-status "$(fence bash 'gh pr status')"
+r_variant pass rest-GET-field "$(fence bash 'gh api -X GET search/issues -f q=repo:o/r+is:pr')"
+r_variant pass rest-method-GET-field "$(fence bash 'gh api --method GET search/issues -f q=x')"
+r_variant pass spliced-gh-read 'g'"''"'h issue list --limit 5'
+r_variant pass accept-header "$(fence bash "gh api repos/o/r/issues/1 -H 'Accept: application/vnd.github+json'")"
+r_variant pass version-header "$(fence bash "gh api repos/o/r/issues/1 -H 'X-GitHub-Api-Version: 2022-11-28'")"
 r_variant pass rest-get "$(fence bash 'gh api -X GET repos/o/r/issues/1 --jq .title')"
 r_variant pass cluster-iXGET "$(fence bash 'gh api -iXGET repos/o/r/issues/1')"
 r_variant pass cluster-iX-GET "$(fence bash 'gh api -iX GET repos/o/r/issues/1')"
@@ -806,7 +934,7 @@ query { viewer { login } }
 EOF
 gh api graphql -F query=@q.graphql")"
 if [ -z "$R_BAD" ]; then
-  pass "R: the check refuses an unshown or mutating GraphQL query (file, variable, any fence, a last query= field, a file of another name or written twice), -X other than GET (-XDELETE, --method=PATCH, -iX DELETE), REST fields (-iFx=1), any gh word off the read allowlist (alias, extension, other command, quoted \"gh\"), and release/label/workflow writes in any fence, inline code or plain text; a GET (-iXGET too) and a shown query file pass"
+  pass "R: the check refuses an unshown or mutating GraphQL query (file, variable, any fence, a last query= field, a file of another name or written twice), -X other than GET (-XDELETE, --method=PATCH, -iX DELETE), REST fields without an explicit GET (-iFx=1), a method-override header in every spelling (X-HTTP-Method-Override, X-HTTP-Method, X-Method-Override) and a header it cannot read, any gh word off the read allowlist (alias, extension, other command, gh pr checkout, quoted \"gh\", a quote- or backslash-spliced g''h), and release/label/workflow writes in any fence, inline code or plain text; a GET (-iXGET too, with -f fields), gh pr diff, gh pr checks, gh pr status, an Accept or API-version header and a shown query file pass"
 else
   fail "R: the read-only check misjudged:$R_BAD"
 fi
