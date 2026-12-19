@@ -118,8 +118,14 @@ plan, writing rebuttals — stays with the agent.
   the policy file there (`.idd.yml`, else the legacy `.gitissue.yml`, as
   gi-config.py does; a name that is not a readable file is exit 4). With no
   file there are no rules: the tier and reasons are exactly the tables'.
-  With a file it runs the sibling `gi-config.py --ref <commit id>` (absolute
-  path beside this script, `sys.executable`, no shell) and applies the
+  The same holds, and nothing parses the file, when its text cannot hold a
+  `risk` key: once its full-line comments are set aside (a line whose first
+  character after spaces and tabs is `#` and that holds no quote mark), it
+  has no `risk` (case-sensitive, as both YAML readers keep a key's case) and
+  no backslash escape that could spell a letter or join two lines (a
+  backslash before x, u, U or a line break, or at the end of the text).
+  Any other file goes to the sibling `gi-config.py --ref <commit id>` (absolute
+  path beside this script, `sys.executable`, no shell), which applies the
   `risk` keys of its payload (none: no rules). When gi-config exits 3 (the
   config is invalid) or 4 (it cannot read it, e.g. flow lists without
   PyYAML) and the file has no top-level `risk:` line outside a block scalar,
@@ -310,11 +316,15 @@ GLOB_MEMO = 512  # transitions one compiled glob remembers
 # The policy file names gi-config.py --ref reads, in order (issue #537).
 POLICY_FILES_AT_REF = (".idd.yml", ".gitissue.yml")
 # A top-level `risk` key: when gi-config.py exits 3 or 4, only a file with
-# one may hold rules (load_policy).
+# one may hold rules (_risk_config).
 RISK_KEY_LINE = re.compile(r"""^(?:risk|"risk"|'risk')[ \t]*:(?:[ \t]|$)""")
 # A line that opens a block scalar (`key: |`, `- >-`): the lines indented
 # under it are text, never keys.
 BLOCK_SCALAR = re.compile(r"(?:^---|[:-])[ \t]+[|>][1-9+-]{0,2}[ \t]*(?:#.*)?$")
+# A backslash escape that could spell a letter (\x, \u, \U) or join two lines
+# (a backslash before any break str.splitlines knows, or at the end of the
+# text): a quoted key holding one may read `risk` with no `risk` in the text.
+RISK_ESCAPE = re.compile(r"\\(?:[xuU]|[\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029]|\Z)")
 REPLAY_MAX_PRS = 5000
 CONFIG_TIMEOUT_S = 120
 # One side of a `diff` range: no leading `-` (an option) or `.`, no `..`.
@@ -649,7 +659,8 @@ def risk_rules(config: dict) -> dict:
 def _risk_config(oid: str, ref: str, text: str) -> dict:
     """The merged config at commit `oid`, from the sibling gi-config.py --ref.
 
-    When gi-config refuses (exit 3) or cannot read (exit 4) a policy file
+    load_policy calls it only for a policy file whose `text` may hold a
+    `risk` key. When gi-config refuses (exit 3) or cannot read (exit 4) one
     whose `text` has no top-level `risk` key, there are no rules: `{}`.
     """
     script = Path(__file__).resolve().parent / "gi-config.py"
@@ -725,16 +736,36 @@ def declares_risk(text: str) -> bool:
     return False
 
 
+def may_declare_risk(text: str) -> bool:
+    """False only when no reading of `text` can give a `risk` key: the file
+    then holds no rules and need not be parsed.
+
+    Full-line comments are set aside first: a line whose first character
+    after spaces and tabs is `#`, unless it holds a quote mark (inside a
+    quoted scalar spanning lines, such a line is text, and the scalar may
+    close there before a `risk` key on the same line). What is left must
+    hold no `risk` and no RISK_ESCAPE. Any doubt answers True: a wrong True
+    costs one gi-config run, a wrong False would drop real rules.
+    """
+    kept = "".join(
+        line for line in text.splitlines(keepends=True)
+        if not line.lstrip(" \t").startswith("#") or "'" in line or '"' in line
+    )
+    return "risk" in kept or RISK_ESCAPE.search(kept) is not None
+
+
 NO_RULES = {"sensitive": [], "standard": [], "areas": [], "enforce": False}
 
 
 def load_policy(ref: object) -> dict:
     """Resolve `--policy-ref` exactly like a `diff` base, then read its `risk` rules.
 
-    With no policy file there are no rules. Otherwise gi-config.py reads it
-    and its `risk` keys apply; only when gi-config exits 3 or 4 does the text
-    decide: no top-level `risk` key → no rules and the tables' tier (a config
-    the no-PyYAML parser cannot read must not make every tier unknown).
+    With no policy file, or one whose text cannot hold a `risk` key
+    (may_declare_risk), there are no rules and gi-config.py never runs.
+    Otherwise gi-config.py reads it and its `risk` keys apply; only when
+    gi-config exits 3 or 4 does the text decide: no top-level `risk` key → no
+    rules and the tables' tier (a config the no-PyYAML parser cannot read must
+    not make every tier unknown).
     """
     if not isinstance(ref, str) or not RANGE_SIDE.fullmatch(ref) or ".." in ref:
         raise InvalidInput("--policy-ref must be a remote-tracking ref using only [A-Za-z0-9._/-]")
@@ -744,7 +775,7 @@ def load_policy(ref: object) -> dict:
         raise Unavailable(f"policy ref {ref} is {full or 'not a ref'}, not the remote-tracking {want}")
     oid = _commit(full)
     text = _policy_text(oid)
-    if text is None:
+    if text is None or not may_declare_risk(text):
         return {"ref": ref, "oid": oid, "rules": NO_RULES}
     return {"ref": ref, "oid": oid, "rules": risk_rules(_risk_config(oid, ref, text))}
 
