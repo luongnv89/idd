@@ -274,6 +274,7 @@ review:
   # When the PR carries any label in this list, /issue-pr-review skips the
   # `Closes #N` check and reports `traceability: pass — exempt`. The other
   # three checks still run. Set to [] to disable label-based exemption.
+  # Quote an item that holds ": " (PyYAML reads `type: refactor` as a mapping: exit 3).
   traceability_exempt_labels:
     - refactor
     - chore
@@ -282,8 +283,7 @@ review:
   # Type: string (regex, multiline-anchored, case-insensitive)
   # Default: "^\\s*Type:\\s*(refactor|chore)\\s*$"
   # A matching PR-body line grants the same exemption as the labels above.
-  # Set to "" to disable pattern-based exemption. Setting both this and
-  # traceability_exempt_labels to empty disables both exemptions.
+  # Set to "" to disable pattern-based exemption.
   traceability_exempt_pattern: "^\\s*Type:\\s*(refactor|chore)\\s*$"
 
   # UI/UX review settings (Step 3 — Review)

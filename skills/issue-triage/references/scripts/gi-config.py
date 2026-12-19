@@ -87,9 +87,9 @@ a string of at most 2000 characters; `summary` and `why` hold no NUL and no
 line break but a newline (no CR, NEL, U+2028 or U+2029); `risk.profile_enforce` a boolean;
 `risk.break_glass_label` is "" or shaped like `resolver.claim_label`, and
 never holds `security`, `cve` or `vulnerability` (any case: such a label is a
-security label, which no break-glass waives). A list item that opens a mapping
-(`- name: billing` with its keys indented under it) is read as YAML reads it,
-with or without PyYAML.
+security label, which no break-glass waives). Without PyYAML only the items of
+`risk.profile.areas` are mappings (`- name: billing`, its keys indented under
+it): quote any other list item holding `: `, which PyYAML reads as a mapping.
 
 Legacy name (issue #537). With no `--config`, `.idd.yml` in the working
 directory is read; when it is absent the pre-rename `.gitissue.yml` is read in
@@ -211,8 +211,9 @@ _FULL_SCHEMA_FENCE_RE = re.compile(
 )
 _YAML_MAPPING_RE = re.compile(r"^(?P<indent> *)(?P<key>[A-Za-z_][A-Za-z0-9_-]*):(?:[ ]+(?P<value>.*))?$")
 _YAML_LIST_RE = re.compile(r"^(?P<indent> *)- (?P<value>.*)$")
-# A list item that opens a mapping (`- name: billing`), as YAML reads it.
+# `- name: billing` opens a mapping item in these lists alone: every other list holds strings.
 _MAPPING_ITEM_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*:(?:[ ]|$)")
+_MAPPING_LISTS = frozenset({"risk.profile.areas"})
 # A YAML comment starts at a "#" that follows whitespace; a single-quoted
 # scalar doubles its quotes and may be followed by one.
 _COMMENT_RE = re.compile(r"\s+#.*")
@@ -554,9 +555,8 @@ def _parse_config_mapping(text: str, label: str) -> dict[str, object]:
                     f"mixed YAML container types for {path} in {label}:{line_number}"
                 )
             value = list_item.group("value")
-            if _MAPPING_ITEM_RE.match(value.lstrip(" ")):
-                # `- key: value` opens a mapping item: its keys are the item's
-                # first line plus every following line indented past the dash.
+            if path in _MAPPING_LISTS and _MAPPING_ITEM_RE.match(value.lstrip(" ")):
+                # Its keys are the item's first line and every later line indented past the dash.
                 inner = indent + 2 + len(value) - len(value.lstrip(" "))
                 block = [" " * inner + value.lstrip(" ")]
                 while index < len(lines):
