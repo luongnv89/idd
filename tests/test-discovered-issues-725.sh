@@ -1494,7 +1494,7 @@ hasflat "$(skill_flat "$RS")" 'A finding Step 4 closed under *Fix or file* (`in_
 has "$RS/references/report-templates.md" '- **Fixed in loop:**' "F27 the resolver's PR Decision Record names each in-loop fix"
 hasflat "$(skill_flat "$PR")" 'plus the findings *Fix or file* in `references/discovered-issues.md` decides to fix in this run' \
   "F28 the review fixes the findings fix-or-file selects"
-hasflat "$(skill_flat "$PR")" 'A finding Step 6 fixed under *Fix or file* is never filed' "F29 the review never files a finding it fixed"
+hasflat "$(skill_flat "$PR")" 'A finding Step 6 closed under *Fix or file* is never filed' "F29 the review never files a finding it fixed"
 has "$PR/references/report-templates.md" '    ✓ fixed in this run — {title} ({location})' "F30 the review summary lists in-loop fixes"
 has "$ROOT/src/shared/agents/fixer.md" 'per finding marked `in_loop: true`' "F31 the fixer takes in-loop findings"
 has "$ROOT/src/shared/agents/fixer.md" 'change only the one file it names' "F32 the fixer keeps an in-loop fix to its one file"
