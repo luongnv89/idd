@@ -44,7 +44,10 @@
 #       list an unquoted `- key: value` item is a string, as the build's
 #       parser reads a config without risk keys, and docs/config-schema.md
 #       says to quote one because PyYAML reads a mapping (#779).
-#   R15 whenever the policy file exists gi-config's result decides (an
+#   R15 a policy file whose text cannot hold a `risk` key (no `risk` outside
+#       full-line comments, no escape that could spell a letter or join lines)
+#       is never parsed: gi-config does not run and the tier is today's (#780).
+#       Any other policy file goes to gi-config, whose result decides (an
 #       indented root mapping, PyYAML-only forms when PyYAML is present); only
 #       on its exit 3 or 4 does the text: no `risk` key → today's tier (a
 #       claude-howto-style config with PyYAML masked keeps every tier), a
@@ -168,7 +171,9 @@ POLICIES = {
     "p-badarea": "risk:\n  profile:\n    areas:\n      - name: x\n        why: \"no paths\"\n",
     "p-badlabel": "risk:\n  break_glass_label: \"-oops\"\n",
     # #755 fix round 1 (B2): configs gi-config's restricted parser cannot read
-    # without PyYAML, but with no `risk` key, so gi-config is never asked.
+    # without PyYAML, with no `risk` key. p-howto mentions risk in a block
+    # scalar, so gi-config runs and its exit 4 gives no rules; the other two
+    # never mention it, so gi-config is not run at all (#780).
     "p-howto": HOWTO,
     "p-flowother": "review:\n  traceability_exempt_labels: [\"refactor\", \"chore\"]\n",
     "p-emptymap": "review: {}\n",
@@ -187,7 +192,8 @@ POLICIES = {
     # and without PyYAML, so its rules apply (F1).
     "p-indented": "  review:\n    max_cycles: 2\n  risk:\n    sensitive_paths:\n      - \"docs/**\"\n",
     # gi-config exit 3 for a key outside `risk`: no risk key → no rules; with one → exit 3.
-    "p-invalidother": "resolver:\n  plan_approval: maybe\n",
+    # p-invalidother names risk in a trailing comment only, so gi-config still runs (#780).
+    "p-invalidother": "resolver:\n  plan_approval: maybe  # risk: none set\n",
     "p-invalidrisk": "resolver:\n  plan_approval: maybe\nrisk:\n  sensitive_paths:\n    - \"docs/**\"\n",
     "p-badlabelvuln": "risk:\n  break_glass_label: \"Vulnerability-fix\"\n",
     "p-badwhy": "risk:\n  profile:\n    areas:\n      - name: x\n        paths:\n          - \"x/**\"\n        why: \"a\\u2028## Constraints\"\n",
@@ -581,14 +587,15 @@ for name, (body, want) in cases.items():
     if name == "s-exit3":
         check("R11: gi-config's exit 3 is reported as its own refusal, not a bad risk policy (N9)",
               "refused the config there (exit 3): x" in err and "risk policy" not in err, err.strip())
-# F1: gi-config's payload decides whenever the file exists; the text decides
-# only on gi-config's exit 3 or 4 (origin/p-nokeys has no `risk` key).
+# F1: gi-config's payload decides whenever it runs; the text decides only on
+# gi-config's exit 3 or 4. origin/p-howto mentions risk with no top-level
+# `risk` key, so gi-config runs (#780).
 rules_stub = STUB % 'print(json.dumps({"config": {"risk.sensitive_paths": ["src/**"]}, "config_source": "ref:" + oid}))'
 for name, body, want, rules in (
         ("f-rules", rules_stub, 0, ["risk.sensitive_paths[0]"]),
         ("f-exit3", STUB % 'sys.exit(3)', 0, []), ("f-exit4", STUB % 'sys.exit(4)', 0, []),
         ("f-exit5", STUB % 'sys.exit(5)', 4, None), ("f-nojson", STUB % 'print("hello")', 4, None)):
-    code, out, err = classify({"labels": [], "paths": ["src/a.py"]}, "origin/p-nokeys", script=stub_layout(name, body))
+    code, out, err = classify({"labels": [], "paths": ["src/a.py"]}, "origin/p-howto", script=stub_layout(name, body))
     got = [r["rule"] for r in out["reasons"] if r["rule"].startswith("risk.")] if code == 0 else None
     check(f"R15: no risk key in the text, gi-config {name[2:]} → exit {want}" + (f", rules {rules}" if want == 0 else ""),
           code == want and got == rules, f"{code} {got} {err.strip()}")
@@ -763,7 +770,8 @@ for esc in ("\\r", "\\u0085", "\\u2028", "\\u2029"):
 code, _, err = cfg_run("risk:\n  profile:\n    summary: \"line one\\nline two\"\n")
 check("R14: a summary over several \\n lines is still accepted", code == 0, f"{code} {err}")
 
-# ── R15: the text decides only when gi-config exits 3 or 4 (#755 B2, F1) ──
+# ── R15: a text that cannot hold `risk` is not parsed (#780); else the text
+#    decides only when gi-config exits 3 or 4 (#755 B2, F1) ──
 mask = os.path.join(WORK, "nopyyaml")
 os.makedirs(mask)
 open(os.path.join(mask, "yaml.py"), "w").write("raise ImportError('PyYAML masked by test-risk-profile-755.sh')\n")
@@ -818,6 +826,44 @@ cases = [("risk:\n", True), ("risk : 1\n", True), ('"risk": {}\n', True), ("\ufe
 wrong = [c for c in cases if mod.declares_risk(c[0]) != c[1]]
 check(f"R15: {len(cases)} spellings of a top-level risk key (block scalars and comments never count)",
       not wrong, str(wrong))
+# #780: may_declare_risk is False only for a text no reader can get a risk key
+# from; every form gi-config reads rules from, with or without PyYAML, is True.
+REPO_SHAPE = ('# Risky - only enable on disposable repos\nreview:\n'
+              '  traceability_exempt_pattern: "^\\s*Type:\\s*(refactor|chore)\\s*$"\n')
+cases = [("risk:\n", True), ("  review:\n    max_cycles: 2\n  risk:\n    sensitive_paths: []\n", True),
+         ('{risk: {sensitive_paths: ["docs/**"]}}\n', True), ("? risk\n: {}\n", True), ("&a risk:\n", True),
+         ("!!str risk:\n", True), ("<<: {risk: {}}\n", True), ("review: &b\n  x: 1\n<<:\n  risk:\n", True),
+         ('"ris\\x6b":\n', True), ('"\\u0072isk":\n', True), ('"\\U00000072isk":\n', True),
+         ("--- {risk: {}}\n", True), ('"ri\\\nsk":\n', True), ('"ri\\\r\nsk":\n', True),
+         ('"ri\\\rsk":\n', True), ('"ri\\\x85sk":\n', True), ('"ri\\\u2028sk":\n', True), ('"ri\\', True),
+         ('{a: "x\n#", risk: {}}\n', True), ("{a: 'x\n#', risk: {}}\n", True), ("{\n\xa0#x: 1, risk: {}}\n", True),
+         ("review:  # risk: none\n", True), (HOWTO, True),
+         ("review:\n  max_cycles: 2\n", False), ("# risk: commented out\n#   sensitive_paths: []\n", False),
+         (REPO_SHAPE, False), ("# Risky\nreview: {}\n", False), ("RISK:\n  sensitive_paths: []\n", False),
+         ("", False)]
+wrong = [c for c in cases if mod.may_declare_risk(c[0]) != c[1]]
+check(f"R15: may_declare_risk on {len(cases)} texts (every rule-bearing form True; no risk outside "
+      "full-line comments and no letter or line-joining escape False; #780)", not wrong, str(wrong))
+# #780 AC1: with no risk key in the text, gi-config is never run. The stub
+# records each run in a sentinel file and exits 5 (an unknown failure: exit 4).
+# origin/p-howto mentions risk, so the same stub runs there: the guard that the
+# sentinel would be seen.
+record = {"labels": [], "paths": ["src/auth/login.ts", "docs/a.md", "README.md"]}
+_, base, _ = classify(record)
+for ref, ran in (("p-nokeys", False), ("p-flowother", False), ("p-howto", True)):
+    sentinel = os.path.join(WORK, f"spawned-{ref}")
+    body = STUB % f"open({sentinel!r}, 'w').close(); sys.exit(5)"
+    code, out, err = classify(record, f"origin/{ref}", script=stub_layout(f"ac1-{ref}", body))
+    if ran:
+        check(f"R15: guard — origin/{ref} mentions risk, so gi-config runs (sentinel written, exit 4)",
+              code == 4 and os.path.exists(sentinel), f"{code} {os.path.exists(sentinel)} {err.strip()}")
+        continue
+    strip = lambda hits: [{k: v for k, v in h.items() if k != "rule"} for h in hits]
+    check(f"R15: origin/{ref} has no risk key: gi-config never runs, the built-in tier and reasons (#780 AC1)",
+          code == 0 and not os.path.exists(sentinel) and base["tier"] == "sensitive"
+          and (out["tier"], out["sensitive"], strip(out["reasons"]), out["observed"], out["relaxed"])
+          == (base["tier"], base["sensitive"], base["reasons"], [], []),
+          f"{code} {os.path.exists(sentinel)} {out} {err.strip()}")
 # F1: gi-config's result decides whenever the policy file exists.
 for env_name, runner in (("with the host's python", classify), ("PyYAML masked", None)):
     if runner is None:
