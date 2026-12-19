@@ -77,6 +77,9 @@
 #       the CI step exists.
 #   B5  docs/skills.md states when the base config is parsed, as
 #       may_declare_risk decides it (#780 AC2).
+#   B6  the docs/skills.md replay recipe, run against a stub gh, lists every
+#       file of a PR over 100 files and names on stderr a PR still short
+#       (#781 AC1).
 #
 # Usage: bash tests/test-risk-profile-755.sh
 # Returns: exit 0 if all checks pass, exit 1 on failure.
@@ -1038,6 +1041,42 @@ has "$SK" 'cannot hold a `risk` key is not parsed at all' "B5: docs/skills.md sa
 has "$SK" 'a line whose first character after spaces and tabs is `#` and that holds no quote mark' "B5: docs/skills.md states the comment rule may_declare_risk applies"
 has "$SK" 'a backslash before `x`, `u`, `U` or a line break, or at the end of the file' "B5: docs/skills.md states the escapes that still run gi-config"
 has "$SK" 'only inside a block-scalar value or a trailing comment' "B5: docs/skills.md says a risk mention in a block scalar or trailing comment is still parsed"
+
+# ── B6: the replay recipe reads every file of a PR over 100 files (#781 AC1) ──
+B6="$TMP/b6"; mkdir -p "$B6/bin"
+awk '/^python3 - merged\.json > prs\.json <<.PY.$/ {f=1; next} /^PY$/ {f=0} f' "$SK" > "$B6/recipe.py"
+cat > "$B6/bin/gh" <<'SH'
+#!/usr/bin/env bash
+# Stub for the recipe's one call: gh api --paginate repos/{owner}/{repo}/pulls/N/files?per_page=100 --jq .[].filename
+case "$3" in
+  'repos/{owner}/{repo}/pulls/7/files?per_page=100') n=150 ;;
+  'repos/{owner}/{repo}/pulls/8/files?per_page=100') n=40 ;;
+  *) echo "unexpected gh call: $*" >&2; exit 1 ;;
+esac
+for i in $(seq 1 "$n"); do echo "src/f$i.py"; done
+SH
+chmod +x "$B6/bin/gh"
+python3 - "$B6/merged.json" <<'PY'
+import json, sys
+def pr(n, listed, changed):
+    return {"number": n, "labels": [{"name": "bug"}], "changedFiles": changed,
+            "files": [{"path": "src/f%d.py" % i} for i in range(1, listed + 1)]}
+json.dump([pr(7, 100, 150), pr(8, 30, 300), pr(9, 2, 2)], open(sys.argv[1], "w"))
+PY
+if [ -s "$B6/recipe.py" ] \
+   && PATH="$B6/bin:$PATH" python3 "$B6/recipe.py" "$B6/merged.json" > "$B6/prs.json" 2> "$B6/err" \
+   && python3 - "$B6/prs.json" <<'PY'
+import json, sys
+rows = {r["pr"]: r for r in json.load(open(sys.argv[1]))}
+assert all(set(r) == {"pr", "labels", "paths"} for r in rows.values()), rows
+assert len(rows[7]["paths"]) == 150 and rows[7]["paths"][-1] == "src/f150.py", len(rows[7]["paths"])
+assert len(rows[8]["paths"]) == 40 and len(rows[9]["paths"]) == 2
+PY
+then pass "B6: the replay recipe lists all 150 files of a PR whose gh pr list entry stopped at 100"
+else fail "B6: the replay recipe lists all 150 files of a PR whose gh pr list entry stopped at 100"; fi
+grep -qxF 'PR 8: replayed on 40 of 300 files' "$B6/err" && ! grep -qF 'PR 7' "$B6/err" && ! grep -qF 'PR 9' "$B6/err" \
+  && pass "B6: the replay recipe names on stderr only the PR whose list is still short" \
+  || fail "B6: the replay recipe names on stderr only the PR whose list is still short"
 
 # ── B2: gi-runlog validates break_glass ────────────────────────────
 RL="$REPO_ROOT/src/shared/scripts/gi-runlog.py"
