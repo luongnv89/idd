@@ -40,7 +40,10 @@
 #   R14 gi-config reads a list of mappings (areas) without PyYAML and
 #       refuses a mis-indented or unknown area key (exit 3); it refuses the
 #       same no-path globs as gi-sensitive, and CR, NEL, U+2028 and U+2029 in
-#       profile text.
+#       profile text. Only risk.profile.areas holds mappings: in any other
+#       list an unquoted `- key: value` item is a string, as the build's
+#       parser reads a config without risk keys, and docs/config-schema.md
+#       says to quote one because PyYAML reads a mapping (#779).
 #   R15 whenever the policy file exists gi-config's result decides (an
 #       indented root mapping, PyYAML-only forms when PyYAML is present); only
 #       on its exit 3 or 4 does the text: no `risk` key → today's tier (a
@@ -638,10 +641,9 @@ d = os.path.join(WORK, "cfg")
 os.makedirs(d)
 
 
-def cfg_run(text):
-    open(os.path.join(d, ".idd.yml"), "w").write(text)
-    p = subprocess.run([sys.executable, "-B", "-S", cfg, "--schema", os.path.join(pkg, "docs", "config-schema.md")],
-                       cwd=d, capture_output=True, env=ENV)
+def cfg_run(text, schema=os.path.join(pkg, "docs", "config-schema.md"), isolate=("-S",)):
+    open(os.path.join(d, ".idd.yml"), "w", encoding="utf-8").write(text)
+    p = subprocess.run([sys.executable, "-B", *isolate, cfg, "--schema", schema], cwd=d, capture_output=True, env=ENV)
     return p.returncode, p.stdout.decode(), p.stderr.decode()
 
 
@@ -654,6 +656,83 @@ code, _, err = cfg_run("risk:\n  profile:\n    areas:\n      - name: x\n        
 check("R14: a mis-indented area key is exit 3", code == 3, f"{code} {err}")
 code, _, err = cfg_run("risk:\n  profile:\n    areas:\n      - name: x\n        paths:\n          - a\n        owner: me\n")
 check("R14: an unknown area key is exit 3", code == 3, f"{code} {err}")
+
+
+def no_yaml(flags):
+    return subprocess.run([sys.executable, *flags, "-c", "import yaml"], capture_output=True, env=ENV).returncode != 0
+
+
+def loaded(code, out, key):
+    return json.loads(out)["config"].get(key) if code == 0 else None
+
+
+# #779: only risk.profile.areas holds mappings. In any other list an unquoted
+# "- key: value" item is a string, as the build's parser reads it. That parser
+# (scripts/build/yaml_config.py) is the reading gi-config had before the risk
+# block, so a config without risk keys must load the same from both.
+check("R14: guard — python -S hides PyYAML, so the -S runs take the restricted parser", no_yaml(["-S"]))
+sys.dont_write_bytecode = True  # loading the build must not write __pycache__ into scripts/
+spec = importlib.util.spec_from_file_location("idd_build_779", os.path.join(ROOT, "scripts", "build.py"))
+build = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(build)
+LABELS = "review.traceability_exempt_labels"
+UNQUOTED = "review:\n  traceability_exempt_labels:\n    - type: refactor\n    - chore\n"
+TRAILING = "review:\n  traceability_exempt_labels:\n    - docs: \n    - chore\n"
+NO_RISK = [
+    (LABELS, UNQUOTED),
+    (LABELS, TRAILING),
+    ("autopilot.skip_labels", "autopilot:\n  skip_labels:\n    - status: blocked\n    - wontfix\n"),
+    ("autopilot.critical_labels", "autopilot:\n  critical_labels:\n    - priority: critical\n    - 'sev: 1'\n"),
+    (LABELS, "review:\n  traceability_exempt_labels:\n    - type: café ☕\n    - kind: <b>\"x\"</b>\n"),
+]
+bad = []
+for key, text in NO_RISK:
+    old = build._parse_config_mapping(text, "old")[key]
+    code, out, err = cfg_run(text)
+    if loaded(code, out, key) != old or not all(isinstance(item, str) for item in old):
+        bad.append((key, old, code, out[:120], err.strip()[:120]))
+check(f"R14: {len(NO_RISK)} configs without risk keys load as the build's parser reads them (no PyYAML: -S; #779)",
+      not bad, str(bad))
+code, out, err = cfg_run(UNQUOTED)
+check("R14: an unquoted `- type: refactor` label is the string 'type: refactor' (exit 0; #779)",
+      loaded(code, out, LABELS) == ["type: refactor", "chore"], f"{code} {out[:200]} {err}")
+code, out, err = cfg_run(TRAILING)
+check("R14: `- docs: ` (nothing after the colon) is the string 'docs:', never exit 4 (#779)",
+      loaded(code, out, LABELS) == ["docs:", "chore"], f"{code} {out[:200]} {err}")
+excerpt = os.path.join(ROOT, "skills", "issue-triage", "references", "docs", "config-schema.md")
+check("R14: guard — issue-triage's config excerpt leaves `review` out of view",
+      not re.search(r"^review:", open(excerpt, encoding="utf-8").read(), re.M))
+code, out, err = cfg_run(UNQUOTED, schema=excerpt)
+check("R14: with `review` out of view the item is still a string, never a mapping passed through (#779)",
+      loaded(code, out, LABELS) == ["type: refactor", "chore"] and "outside this schema view" in err,
+      f"{code} {out[:200]} {err}")
+code, out, err = cfg_run(BASIC + UNQUOTED)
+check("R14: in one file the areas stay mappings and the label list strings (#779)",
+      loaded(code, out, "risk.profile.areas") == areas and areas is not None
+      and loaded(code, out, LABELS) == ["type: refactor", "chore"], f"{code} {out[:200]} {err}")
+code, out, err = cfg_run("risk:\n  profile:\n    areas:\n      - name: x\n        paths:\n          - src: billing\n")
+check("R14: an area's own `paths` list holds strings too: `- src: billing` is one glob (#779)",
+      loaded(code, out, "risk.profile.areas") == [{"name": "x", "paths": ["src: billing"]}], f"{code} {out[:200]} {err}")
+# The other half of #779: the schema says to quote such an item, and a quoted
+# item is the same string under both loaders.
+QUOTED = "review:\n  traceability_exempt_labels:\n    - \"type: refactor\"\n    - chore\n"
+loaders = [("no PyYAML: -S", ("-S",))]
+if no_yaml([]):
+    print("  ○ PyYAML not importable — its loader is not exercised here")
+else:
+    loaders.append(("PyYAML", ()))
+for name, isolate in loaders:
+    code, out, err = cfg_run(QUOTED, isolate=isolate)
+    check(f"R14: [{name}] a quoted \"type: refactor\" item loads as that string (#779)",
+          loaded(code, out, LABELS) == ["type: refactor", "chore"], f"{code} {out[:200]} {err}")
+for name, isolate in loaders[1:]:
+    code, _, err = cfg_run(UNQUOTED, isolate=isolate)
+    check(f"R14: [{name}] the unquoted item is a mapping (exit 3), as the schema comment says (#779)",
+          code == 3 and f"{LABELS} — must be a list of strings" in err, f"{code} {err}")
+note = open(os.path.join(ROOT, "docs", "config-schema.md"), encoding="utf-8").read()
+note = note.split("\n  traceability_exempt_labels:\n")[0].rsplit("\n\n", 1)[-1]
+check("R14: docs/config-schema.md says to quote a list item that holds \": \" (#779)",
+      'Quote an item that holds ": "' in note and "list of strings" in note, note[-200:])
 code, _, err = cfg_run("risk:\n  profile_enforce: \"yes\"\n")
 check("R14: a non-boolean profile_enforce is exit 3", code == 3, f"{code} {err}")
 code, _, err = cfg_run("risk:\n  sensitive_paths:\n    - 'src\\billing\\**'\n")
