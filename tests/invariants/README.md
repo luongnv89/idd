@@ -4,7 +4,7 @@ Rules the shared scripts rely on without enforcing them, each one either proved,
 concrete input, or left unresolved. Every row names a file in this directory that re-runs the
 evidence against the real code.
 
-117 invariants: 23 proved, 81 fixed, 13 unresolved (audited 2026-12-01; line numbers are as of 0f4711a, whose shared scripts are the audited ones).
+118 invariants: 24 proved, 81 fixed, 13 unresolved (audited 2026-12-01; line numbers are as of 0f4711a, whose shared scripts are the audited ones).
 
 ## Statuses
 
@@ -134,12 +134,13 @@ Locations are relative to `src/shared/scripts/` unless the row says otherwise.
 
 | Invariant | Location | Status | Artifact | Proof or counterexample | Consequence |
 |---|---|---|---|---|---|
-| Tier does not depend on file-name case | 268, 272-275, 279, 281 | FIXED | `inv_sensitive_filename_case.py` | `.ENV`, `ID_RSA`, `.IDD.YML`, `.Gitleaks.toml`, `jenkinsfile` | Tier standard; on this file system gi-config loads `.IDD.YML` as the config |
+| Tier does not depend on file-name case | 268, 272-275, 279, 281 | FIXED | `inv_sensitive_filename_case.py` | `.ENV`, `ID_RSA`, `.IDD.YML`, `.Gitleaks.toml`, `jenkinsfile`; also pinned: `.GitLeaksIgnore`, `.IDD/triage.json`, `.GitHub/Settings.YML`, `.GITHUB/RuleSets/main.json` | Tier standard; on this file system gi-config loads `.IDD.YML` as the config |
 | Two spellings of one planned path get one class | 257-267 | FIXED | `inv_sensitive_path_normalisation.py` | `.github//workflows/ci.yml`, `.github/./workflows/ci.yml`, `/repo/.circleci/config.yml` | Tier standard for the planned-`paths` input; the `diff` input is unaffected |
 | A `path:line` citation names a file under the working directory | 417-423 | FIXED | `inv_sensitive_citation_confined.py` | `link/f.txt:2` where `link` is a symlinked directory | Blocker closes, verdict `proceed`, on a file outside the tree |
 | "This script never exits 1" | 427-428, 555-563 | FIXED | `inv_sensitive_exit_never_1.py` | Citation `README.md:` followed by 4301 nines | ValueError, exit 1, no verdict |
 | `proceed` only with a held pre probe, well-formed probes, independent challenge, all blockers closed | 431-523 | PROVED | `inv_sensitive_adjudicate_proceed.smt2`, `inv_sensitive_adjudicate_modelcheck.py` | z3 over unbounded lists, cross-checked by 682,822 real `adjudicate()` calls | No path to `proceed` skips a check |
 | Every table entry classifies into its documented class | 176-223, 255-308 | PROVED | `inv_sensitive_tables_classified.py` | Enumeration of every table entry, root and nested | No entry is shadowed by first-match order |
+| A path under a state directory (`STATE_DIRS`) or `.github/rulesets/` keeps its protected class | 389-394 (as of #757) | PROVED | `inv_sensitive_tables_classified.py` | Enumeration of every auth stem and every manifest, infrastructure, migration and verification entry under each directory, root and nested | No later class claims a state or ruleset path, so no `risk.standard_paths` glob relaxes it |
 
 ## gi-ready.py
 

@@ -77,25 +77,25 @@
         ],
         "measured": 81304
       },
-      "budget": 365253,
-      "measured": 365253,
+      "budget": 365356,
+      "measured": 365356,
       "skill_md": {
         "budget": 18360,
-        "measured": 18333
+        "measured": 18334
       }
     },
     "issue-resolver": {
       "always_read": {
-        "budget": 11824,
+        "budget": 11941,
         "files": [
           "references/closing-summary.md",
           "references/step-reports.md",
           "references/steps/step-0j-progress-record.md"
         ],
-        "measured": 11824
+        "measured": 11941
       },
-      "budget": 503036,
-      "measured": 503036,
+      "budget": 503743,
+      "measured": 503743,
       "skill_md": {
         "budget": 17227,
         "measured": 16203

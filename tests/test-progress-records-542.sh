@@ -17,7 +17,9 @@
 # (p4 … p16), so `grep -n 'p7-' tests/test-progress-records-542.sh` finds the
 # case that discharges p7. p17 … p21 pin review findings the same way,
 # p760, p765, p766 and p767 the reviewer's in-loop fix state, p763 the
-# resolver's, and p769 the shared rule that closes an in-loop fix.
+# resolver's, p769 the shared rule that closes an in-loop fix, p771 a
+# resolver row whose text is longer than the record keeps, and p772 a restored
+# finding the resume recheck does not find.
 #
 # Usage: bash tests/test-progress-records-542.sh
 # Returns: exit 0 if all checks pass, exit 1 on failure.
@@ -929,6 +931,73 @@ grep -qF -- '- **Fixed in loop:**' "$RS/references/report-templates.md"
 check "p763n the PR body line the resume rule names exists in the report templates (AC2)" "$?"
 anchor_check_flat "$RS" rs-qa-evaluate 'Record each in-loop finding before its fixer spawn \(\*Step 0j — Progress record\*, \*Writing it\*\)' \
   "p763o Step 4 points at the progress-record write before the fixer spawn (AC1)"
+
+# ─── p772: a restored finding the resume recheck does not find ───────────────
+# A resume rechecks every restored row before it files or reports it, so the
+# rule has to name the one outcome of a row whose observation is gone, with its
+# reason: without it two resumed runs end differently. The row is reported
+# directly and never sent through the *File* request, which refuses a
+# `pre-existing` kind as not filed. A `fixed` row keeps its own rule (p763m).
+anchor_check_flat "$RS" rs-0j-resume-table 'reported as a .waived. row carrying its .title., .location. and .reason: not found on resume.: an issue is filed from a verified observation, never from the record.s text alone\.' \
+  "p772a a restored row the recheck does not find is a waived row with the reason not found on resume, and the rule says why (AC1)"
+anchor_check_flat "$RS" rs-0j-resume-table 'A restored row whose observation the recheck does not find, a .tried. row included and a .fixed. row excepted \(below\), is left out of the \*File\* request of .references/discovered-issues\.md.' \
+  "p772b the outcome covers every restored row but a fixed one, a tried row included, and the row is left out of the File request (AC1)"
+anchor_check_flat "$RS" rs-0j-resume-table 'Step 5 files it even when no review in this session reports it, while the recheck finds its observation\.' \
+  "p772c a restored tried row is filed only while the recheck finds its observation, so both paragraphs give one answer (AC1)"
+anchor_check_flat "$RS" rs-0j-resume-table 'A recorded .file., .reason. or .status. never stands in for the recheck\.' \
+  "p772d no recorded field of a row stands in for the recheck (AC1)"
+grep -qE '^## File$' "$RS/references/discovered-issues.md" \
+  && grep -qF '{status: fixed|filed|existing|waived|deferred|failed|withheld, title, number?, location?, reason?}' "$RS/references/discovered-issues.md" \
+  && grep -qF '`○ not filed` and `○ deferred`' "$RS/references/closing-pr-created.md"
+check "p772e the File request, the waived report row and the not-filed line the resume rule names exist in the resolver bundle (AC1)" "$?"
+
+# ─── p771: a finding with a long observation stays in the resolver record ────
+# The script refuses a row string over TEXT_MAX (S4 oversized-row), and after
+# one failed retry the run stops writing its record. So the patch-table row
+# has to state the cap and the shape a longer string is written in: cut to the
+# cap, with its row marked incomplete, which a resume answers by repeating the
+# producers' finding checks. The replay cuts to the number the row states.
+CAP771="$(printf '%s' "$ROW763" | sed -nE 's/.*A row string holds at most ([0-9]+) characters: cut a longer one to fit and add `incomplete: true` to its row\..*/\1/p')"
+TEXT_MAX771="$(sed -nE 's/^TEXT_MAX = ([0-9]+)$/\1/p' "$SCRIPT")"
+[ -n "$CAP771" ] && [ "$CAP771" = "$TEXT_MAX771" ]
+check "p771a-cap-stated: the discoveries row states the script's per-string cap and the shape a longer string is written in (AC1; row ${CAP771:-none}, script ${TEXT_MAX771:-none})" "$?"
+# row771 FIELD — a tried row carrying every field the patch-table row lists,
+# for a finding whose observation and description run past the stated cap.
+# With FIELD empty it is the shape the row documents: both cut to the cap and
+# the row marked. Named, FIELD is left one character over and nothing is marked.
+row771() {
+  python3 - "$FIELDS763" "${CAP771:-0}" "$1" <<'PY'
+import json, sys
+fields, cap, over = sys.argv[1].split(","), int(sys.argv[2]), sys.argv[3]
+text = 'naïve “stale” pointer — <b> $(rm -rf x) stays text; ' * 40
+known = {"producer": "code-reviewer", "kind": "pre-existing", "title": "Fix the stale pointer",
+         "observation": text[:cap + (over == "observation")], "location": "a.md:3",
+         "description": text[::-1][:cap + (over == "description")], "file": True,
+         "reason": "one attempt spent", "status": "tried"}
+row = {f: known.get(f, 1) for f in fields if f}
+if not over:
+    row["incomplete"] = True
+print(json.dumps(row, ensure_ascii=False))
+PY
+}
+L="$TMP/long771"; new_repo "$L" fix/95-long-row
+REC771="$L/.git/idd/progress/issue-resolver-95.json"
+put "$L" start issue-resolver 95 '{"step": 0}'; RCS=$RC
+BAD="$(K="$L" walk issue-resolver 95 '{"step": 1}' '{"step": 2}' '{"step": 3}' '{"step": 4}' '{"qa": {"cycle": 1, "ceiling": 3}}' \
+  "{\"discoveries\": [$OOS763]}")"
+BEFORE="$(cat "$REC771")"
+for field in observation description; do
+  put "$L" write issue-resolver 95 "{\"discoveries\": [$OOS763, $(row771 "$field")]}"
+  [ "$RCS" = 0 ] && [ -z "$BAD" ] && [ -n "$CAP771" ] && [ "$RC" = 3 ] && [ "$(cat "$REC771")" = "$BEFORE" ]
+  check "p771b-over-refused: a tried row whose $field is one character over the stated cap exits 3 and writes nothing (rc=$RC)${BAD:+ —$BAD}" "$?"
+done
+CUT771="$(row771 "")"
+put "$L" write issue-resolver 95 "{\"discoveries\": [$OOS763, $CUT771]}"; RCC=$RC
+gp "$L" --read --skill issue-resolver --number 95
+[ -n "$CAP771" ] && [ "$RCC" = 0 ] && [ "$(js 'd["status"]')" = ok ] && same763 1 "$CUT771" \
+  && [ "$(js '[len(d["record"]["discoveries"][1][k]) for k in ("observation", "description")]')" = "[$CAP771, $CAP771]" ] \
+  && [ "$(js 'd["record"]["discoveries"][1]["incomplete"]')" = True ]
+check "p771c-cut-kept: the same finding with both strings cut to the stated cap and its row marked incomplete exits 0 and reads back as sent, beside the out-of-scope row (AC1; rc=$RCC)" "$?"
 
 # ─── S5: clear, usage and degrade exits; text stays data ─────────────────────
 gp "$C" --clear --skill issue-resolver --number 23

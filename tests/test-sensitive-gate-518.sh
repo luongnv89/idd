@@ -41,6 +41,12 @@
 #           heading sits above it the class must be in `reasons`. An enforced
 #           class always needs the changelog to record the switch. A missing
 #           entry fails.
+#   G9      IDD state and repository security settings (#757): the decision
+#           record (docs/decisions/sensitive-state-and-repo-settings.md) has a
+#           row per kind — `.idd/`, the legacy `.gitissue/`, `.gitleaksignore`,
+#           `.github/settings.yml`, `.github/rulesets/` — and --classify
+#           agrees with each; near-misses stay standard; a nested path, the
+#           directory named alone and another letter case are sensitive.
 #
 # Usage: bash tests/test-sensitive-gate-518.sh
 # Returns: exit 0 if all checks pass, exit 1 on failure.
@@ -134,6 +140,18 @@ for pair in \
   "CODEOWNERS:access-policy" \
   ".idd.yml:security-config" \
   ".pre-commit-config.yaml:security-config" \
+  ".idd/analysis-757.json:security-config" \
+  ".idd/triage.json:security-config" \
+  ".idd/runs.jsonl:security-config" \
+  ".idd/run-state.json:security-config" \
+  ".idd/cache/x.json:security-config" \
+  ".idd/token-cache.json:security-config" \
+  ".gitissue/triage.json:security-config" \
+  ".gitleaksignore:security-config" \
+  ".github/settings.yml:access-policy" \
+  ".github/settings.yaml:access-policy" \
+  ".github/rulesets/main.json:access-policy" \
+  ".github/rulesets/auth.json:access-policy" \
   "package.json:dependency-manifest" \
   "services/api/requirements-dev.txt:dependency-manifest" \
   "go.sum:dependency-manifest" \
@@ -537,6 +555,50 @@ for tpl in "$REPO_ROOT/src/skills/issue-pr-review/references/report-templates.md
   [ "$(grep -cE '^  Evidence: .*; \{class\} change \(\{paths\}\)$' "$tpl")" = "1" ] \
     && [ "$(grep -c '^  Evidence: ' "$tpl")" -gt 1 ]
   check "G8: one Evidence example shows the observed-class segment and another shows the row without it ($where)" "$?"
+done
+
+# ── G9: IDD state and repository security settings (#757) ────
+# The decision record has one row per kind; the classifier must agree with it.
+DECISION="$REPO_ROOT/docs/decisions/sensitive-state-and-repo-settings.md"
+[ -f "$DECISION" ]; check "G9: the decision record exists" "$?"
+python3 - "$DECISION" "$SCRIPT" <<'PY'
+import json, subprocess, sys
+
+KINDS = (".idd/**", ".gitissue/**", ".gitleaksignore", ".github/settings.yml", ".github/rulesets/**")
+rows = {}
+for line in open(sys.argv[1], encoding="utf-8"):
+    cells = [c.strip().strip("`") for c in line.strip().strip("|").split("|")]
+    if line.startswith("|") and len(cells) == 6:
+        rows[cells[0]] = cells[1:]
+bad = []
+for kind in KINDS:
+    if kind not in rows:
+        bad.append(f"{kind}: no row")
+        continue
+    example, decision, cls, _, reason = rows[kind]
+    if decision not in ("sensitive", "standard") or not reason:
+        bad.append(f"{kind}: decision {decision!r}, reason {reason!r}")
+        continue
+    record = json.dumps({"labels": [], "paths": [example]})
+    out = json.loads(subprocess.run([sys.executable, sys.argv[2], "--classify"], input=record.encode(),
+                                    capture_output=True, check=True).stdout)
+    got = [r["class"] for r in out["reasons"]]
+    if (decision, got) not in (("sensitive", [cls]), ("standard", [])):
+        bad.append(f"{kind}: recorded {decision} {cls}, {example} classifies {got}")
+print("\n".join(f"    {b}" for b in bad), end="\n" if bad else "")
+sys.exit(1 if bad else 0)
+PY
+check "G9: every file kind has a recorded decision and reason, and --classify agrees with each (AC1)" "$?"
+for path in settings.yml config/settings.yml rulesets/main.json .github/branch-protection.yml \
+  .githooks/pre-commit idd/triage.json .iddx/triage.json .github/settings.json .github/rulesets.json \
+  docs/gitleaksignore.md .gitleaksignore.bak; do
+  out="$(classify "{\"labels\":[],\"paths\":[\"$path\"]}")"
+  [ "$(field "$out" tier)" = '"standard"' ]; check "G9: $path stays standard — only the recorded kinds moved (AC3)" "$?"
+done
+for path in .idd .gitissue .github/rulesets pkg/.idd/cache/x.json pkg/sub/.github/rulesets/a/b.json \
+  .IDD/Triage.json .GitHub/Settings.YML sub/.GitLeaksIgnore; do
+  out="$(classify "{\"labels\":[],\"paths\":[\"$path\"]}")"
+  [ "$(field "$out" tier)" = '"sensitive"' ]; check "G9: $path is sensitive — nested, named alone or in another letter case" "$?"
 done
 
 # ── G3: --adjudicate over every fixture ──────────────────────

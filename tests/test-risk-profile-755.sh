@@ -10,11 +10,16 @@
 #   D2  with --policy-ref at a ref whose .idd.yml has no `risk` keys, the
 #       tier, `sensitive`, `observed` and every reason (minus the new `rule`)
 #       equal origin/main's on the same corpus; nothing is relaxed.
+#   D3  the only class differences from the frozen copy are the kinds recorded
+#       in docs/decisions/sensitive-state-and-repo-settings.md (#757): on
+#       generated paths every other path keeps its class, and no path the
+#       frozen copy calls sensitive is standard.
 #   R1  risk.sensitive_paths adds a repo-sensitive reason naming its rule.
 #   R2  risk.standard_paths drops a table hit into `relaxed` (AC1).
 #   R3  protected classes are never relaxed, even under standard_paths: ["**"]:
 #       a CI workflow, .idd.yml, a secrets file, security config, a policy
-#       file, verification config (AC4); break_glass_eligible is false for each.
+#       file, verification config (AC4), IDD state and repository settings
+#       (#757); break_glass_eligible is false for each.
 #   R4  a security label is never relaxed by a path rule.
 #   R5  profile areas: enforce false → `observed` only, tier unchanged;
 #       enforce true → a reason with its rule and why (AC2).
@@ -35,8 +40,14 @@
 #   R14 gi-config reads a list of mappings (areas) without PyYAML and
 #       refuses a mis-indented or unknown area key (exit 3); it refuses the
 #       same no-path globs as gi-sensitive, and CR, NEL, U+2028 and U+2029 in
-#       profile text.
-#   R15 whenever the policy file exists gi-config's result decides (an
+#       profile text. Only risk.profile.areas holds mappings: in any other
+#       list an unquoted `- key: value` item is a string, as the build's
+#       parser reads a config without risk keys, and docs/config-schema.md
+#       says to quote one because PyYAML reads a mapping (#779).
+#   R15 a policy file whose text cannot hold a `risk` key (no `risk` outside
+#       full-line comments, no escape that could spell a letter or join lines)
+#       is never parsed: gi-config does not run and the tier is today's (#780).
+#       Any other policy file goes to gi-config, whose result decides (an
 #       indented root mapping, PyYAML-only forms when PyYAML is present); only
 #       on its exit 3 or 4 does the text: no `risk` key → today's tier (a
 #       claude-howto-style config with PyYAML masked keeps every tier), a
@@ -64,6 +75,8 @@
 #       it cannot open a section.
 #   B4  the built bundles carry the scripts and the `risk` schema block, and
 #       the CI step exists.
+#   B5  docs/skills.md states when the base config is parsed, as
+#       may_declare_risk decides it (#780 AC2).
 #
 # Usage: bash tests/test-risk-profile-755.sh
 # Returns: exit 0 if all checks pass, exit 1 on failure.
@@ -77,7 +90,7 @@ echo "◆ Risk profile, path overrides and break-glass (issue #755)"
 echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
 
 REPO_ROOT="$REPO_ROOT" WORK="$TMP" python3 - <<'PY'
-import contextlib, importlib.machinery, importlib.util, io, json, os, random, shutil, subprocess, sys, time
+import contextlib, importlib.machinery, importlib.util, io, json, os, random, re, shutil, subprocess, sys, time
 here = os.getcwd()
 
 ROOT = os.environ["REPO_ROOT"]
@@ -160,7 +173,9 @@ POLICIES = {
     "p-badarea": "risk:\n  profile:\n    areas:\n      - name: x\n        why: \"no paths\"\n",
     "p-badlabel": "risk:\n  break_glass_label: \"-oops\"\n",
     # #755 fix round 1 (B2): configs gi-config's restricted parser cannot read
-    # without PyYAML, but with no `risk` key, so gi-config is never asked.
+    # without PyYAML, with no `risk` key. p-howto mentions risk in a block
+    # scalar, so gi-config runs and its exit 4 gives no rules; the other two
+    # never mention it, so gi-config is not run at all (#780).
     "p-howto": HOWTO,
     "p-flowother": "review:\n  traceability_exempt_labels: [\"refactor\", \"chore\"]\n",
     "p-emptymap": "review: {}\n",
@@ -179,7 +194,8 @@ POLICIES = {
     # and without PyYAML, so its rules apply (F1).
     "p-indented": "  review:\n    max_cycles: 2\n  risk:\n    sensitive_paths:\n      - \"docs/**\"\n",
     # gi-config exit 3 for a key outside `risk`: no risk key → no rules; with one → exit 3.
-    "p-invalidother": "resolver:\n  plan_approval: maybe\n",
+    # p-invalidother names risk in a trailing comment only, so gi-config still runs (#780).
+    "p-invalidother": "resolver:\n  plan_approval: maybe  # risk: none set\n",
     "p-invalidrisk": "resolver:\n  plan_approval: maybe\nrisk:\n  sensitive_paths:\n    - \"docs/**\"\n",
     "p-badlabelvuln": "risk:\n  break_glass_label: \"Vulnerability-fix\"\n",
     "p-badwhy": "risk:\n  profile:\n    areas:\n      - name: x\n        paths:\n          - \"x/**\"\n        why: \"a\\u2028## Constraints\"\n",
@@ -267,7 +283,8 @@ CLASS_PATHS = {
                             "codecov.yml", ".nycrc"],
     None: ["README.md", "src/billing/charge.ts", "docs/guide.md", "src/app/main.py", "lib/utils/strings.rs",
            "assets/logo.png", "src/billing/../export/x.py", "./a//b.txt", "a\\b\\c.txt",
-           "src/ünïcode/datei.py", "src/export/report.csv"],
+           "src/ünïcode/datei.py", "src/export/report.csv", "settings.yml", "config/settings.yml",
+           "rulesets/main.json", ".github/branch-protection.yml", ".githooks/pre-commit"],
 }
 LABELS = [[], ["bug"], ["security"], ["CVE-2026-1"], ["Vulnerability fix"], ["enhancement", "docs"],
           ["SECURITY"], ["priority:high", "feature"]]
@@ -368,6 +385,62 @@ for record in answered:
 check(f"D2: a policy ref without risk keys (or without .idd.yml) keeps the tier and reasons on {len(answered)} sets",
       bad == 0 and len(answered) >= 180, f"{bad} differ")
 
+# ── D3 (#757): the frozen copy and the new one differ only on the recorded kinds ──
+# docs/decisions/sensitive-state-and-repo-settings.md, as path patterns on the
+# lower-case path. They are checked after ci-workflow and secrets, the policy
+# kinds first, so a class the frozen copy found there, or as access-policy, stays.
+MOVED = ((re.compile(r"(^|/)\.github/rulesets(/|$)"), "access-policy"),
+         (re.compile(r"\.github/settings\.ya?ml$"), "access-policy"),
+         (re.compile(r"(^|/)(\.idd|\.gitissue)(/|$)"), "security-config"),
+         (re.compile(r"(^|/)\.gitleaksignore$"), "security-config"))
+KERNELS = [".idd", ".gitissue", ".github/rulesets", ".github/settings.yml", ".github/settings.yaml",
+           ".gitleaksignore", "idd", ".iddx", "x.idd", "rulesets", "settings.yml", ".github/settings.json",
+           ".github/rulesets.json", "gitleaksignore", ".gitleaksignore.bak", ".githooks/pre-commit",
+           ".github/branch-protection.yml", "x.github/rulesets"]
+FILL = ["src", "docs", "pkg", "auth", "session", "token-cache.json", "triage.json", "main.json", ".env",
+        "CODEOWNERS", ".idd.yml", "package.json", "Dockerfile", "migrations", "conftest.py", "README.md",
+        ".github/workflows", "ci.yml", "config"]
+rng = random.Random(757)
+generated = set()
+for kernel in KERNELS:
+    for _ in range(40):
+        spelled = rng.choice([kernel, kernel.upper(), kernel.title()])
+        generated.add("/".join(rng.sample(FILL, rng.randint(0, 2)) + [spelled] + rng.sample(FILL, rng.randint(0, 2))))
+for _ in range(300):
+    generated.add("/".join(rng.sample(FILL, rng.randint(1, 4))))
+generated = sorted(generated)
+wrong, lowered, moved, relabelled = [], [], set(), 0
+for path in generated:
+    old, new = OLD_MOD.path_class(path), NEW_MOD.path_class(path)
+    hit = next((i for i, (pattern, _) in enumerate(MOVED) if pattern.search(path.lower())), None)
+    want = old if hit is None or old in ("ci-workflow", "secrets", "access-policy") else MOVED[hit][1]
+    if new != want:
+        wrong.append((path, old, new, want))
+    record = {"labels": [], "paths": [path]}
+    if OLD_MOD.classify(record)["tier"] == "sensitive" and NEW_MOD.classify(record)["tier"] != "sensitive":
+        lowered.append(path)
+    if hit is not None and old is None and new == want:
+        moved.add(hit)
+    relabelled += old not in (None, new)
+print(f"  ○ D3 corpus: {len(generated)} generated paths, {len(wrong)} unapproved differences, "
+      f"{relabelled} sensitive paths with a new class label")
+check(f"D3: on {len(generated)} generated paths (≥ 500) the class differs from the frozen copy only for a "
+      "recorded kind, and is then its protected class (AC3)", len(generated) >= 500 and not wrong, str(wrong[:3]))
+check("D3: no path the frozen copy calls sensitive is standard now", not lowered, str(lowered[:3]))
+check("D3: each recorded kind moves a standard path to its class, and a path that was sensitive through a "
+      "later class is relabelled", moved == set(range(len(MOVED))) and relabelled > 0, f"{moved} {relabelled}")
+for path, was in ((".idd/analysis-757.json", []), (".idd/triage.json", []), (".idd/runs.jsonl", []),
+                  (".idd/run-state.json", []), (".idd/cache/x.json", []), (".gitissue/triage.json", []),
+                  (".gitleaksignore", []), (".github/settings.yml", []), (".github/settings.yaml", []),
+                  (".github/rulesets/main.json", []), (".idd/token-cache.json", ["auth"]),
+                  (".github/rulesets/auth.json", ["auth"])):
+    stdin = json.dumps({"labels": [], "paths": [path]})
+    a, b = run(OLD, ["--classify"], stdin, repo), run(NEW, ["--classify"], stdin, repo)
+    old_out, new_out = json.loads(a[1]), json.loads(b[1])
+    check(f"D3: {path} — frozen copy {old_out['tier']} {was}, now sensitive in a protected class",
+          [r["class"] for r in old_out["reasons"]] == was and new_out["tier"] == "sensitive"
+          and new_out["reasons"][0]["class"] in ("access-policy", "security-config"), f"{a} {b}")
+
 # ── R1-R7 ─────────────────────────────────────────────────────────
 code, out, err = classify({"labels": [], "paths": ["src/billing/charge.ts", "src/app/x.py"]}, "origin/p-basic")
 check("R1: a sensitive_paths glob makes a neutral path sensitive, naming its rule",
@@ -390,7 +463,12 @@ for path, cls in ((".github/workflows/x.yml", "ci-workflow"), (".idd.yml", "secu
                   (".gitleaks.toml", "security-config"), (".pre-commit-config.yaml", "security-config"),
                   ("CODEOWNERS", "access-policy"), (".gitissue.yml", "security-config"),
                   ("tests/conftest.py", "verification-config"), ("tsconfig.json", "verification-config"),
-                  (".eslintrc.js", "verification-config"), ("codecov.yml", "verification-config")):
+                  (".eslintrc.js", "verification-config"), ("codecov.yml", "verification-config"),
+                  (".idd/triage.json", "security-config"), (".idd/analysis-757.json", "security-config"),
+                  (".idd/token-cache.json", "security-config"), (".gitissue/triage.json", "security-config"),
+                  (".gitleaksignore", "security-config"), (".github/settings.yml", "access-policy"),
+                  (".github/settings.yaml", "access-policy"), (".github/rulesets/main.json", "access-policy"),
+                  (".github/rulesets/auth.json", "access-policy")):
     code, out, err = classify({"labels": [], "paths": [path]}, "origin/p-allstd")
     check(f"R3: {path} stays sensitive ({cls}) under standard_paths: [\"**\"] (AC4)",
           code == 0 and out["tier"] == "sensitive" and out["relaxed"] == []
@@ -511,14 +589,15 @@ for name, (body, want) in cases.items():
     if name == "s-exit3":
         check("R11: gi-config's exit 3 is reported as its own refusal, not a bad risk policy (N9)",
               "refused the config there (exit 3): x" in err and "risk policy" not in err, err.strip())
-# F1: gi-config's payload decides whenever the file exists; the text decides
-# only on gi-config's exit 3 or 4 (origin/p-nokeys has no `risk` key).
+# F1: gi-config's payload decides whenever it runs; the text decides only on
+# gi-config's exit 3 or 4. origin/p-howto mentions risk with no top-level
+# `risk` key, so gi-config runs (#780).
 rules_stub = STUB % 'print(json.dumps({"config": {"risk.sensitive_paths": ["src/**"]}, "config_source": "ref:" + oid}))'
 for name, body, want, rules in (
         ("f-rules", rules_stub, 0, ["risk.sensitive_paths[0]"]),
         ("f-exit3", STUB % 'sys.exit(3)', 0, []), ("f-exit4", STUB % 'sys.exit(4)', 0, []),
         ("f-exit5", STUB % 'sys.exit(5)', 4, None), ("f-nojson", STUB % 'print("hello")', 4, None)):
-    code, out, err = classify({"labels": [], "paths": ["src/a.py"]}, "origin/p-nokeys", script=stub_layout(name, body))
+    code, out, err = classify({"labels": [], "paths": ["src/a.py"]}, "origin/p-howto", script=stub_layout(name, body))
     got = [r["rule"] for r in out["reasons"] if r["rule"].startswith("risk.")] if code == 0 else None
     check(f"R15: no risk key in the text, gi-config {name[2:]} → exit {want}" + (f", rules {rules}" if want == 0 else ""),
           code == want and got == rules, f"{code} {got} {err.strip()}")
@@ -571,10 +650,9 @@ d = os.path.join(WORK, "cfg")
 os.makedirs(d)
 
 
-def cfg_run(text):
-    open(os.path.join(d, ".idd.yml"), "w").write(text)
-    p = subprocess.run([sys.executable, "-B", "-S", cfg, "--schema", os.path.join(pkg, "docs", "config-schema.md")],
-                       cwd=d, capture_output=True, env=ENV)
+def cfg_run(text, schema=os.path.join(pkg, "docs", "config-schema.md"), isolate=("-S",)):
+    open(os.path.join(d, ".idd.yml"), "w", encoding="utf-8").write(text)
+    p = subprocess.run([sys.executable, "-B", *isolate, cfg, "--schema", schema], cwd=d, capture_output=True, env=ENV)
     return p.returncode, p.stdout.decode(), p.stderr.decode()
 
 
@@ -587,6 +665,83 @@ code, _, err = cfg_run("risk:\n  profile:\n    areas:\n      - name: x\n        
 check("R14: a mis-indented area key is exit 3", code == 3, f"{code} {err}")
 code, _, err = cfg_run("risk:\n  profile:\n    areas:\n      - name: x\n        paths:\n          - a\n        owner: me\n")
 check("R14: an unknown area key is exit 3", code == 3, f"{code} {err}")
+
+
+def no_yaml(flags):
+    return subprocess.run([sys.executable, *flags, "-c", "import yaml"], capture_output=True, env=ENV).returncode != 0
+
+
+def loaded(code, out, key):
+    return json.loads(out)["config"].get(key) if code == 0 else None
+
+
+# #779: only risk.profile.areas holds mappings. In any other list an unquoted
+# "- key: value" item is a string, as the build's parser reads it. That parser
+# (scripts/build/yaml_config.py) is the reading gi-config had before the risk
+# block, so a config without risk keys must load the same from both.
+check("R14: guard — python -S hides PyYAML, so the -S runs take the restricted parser", no_yaml(["-S"]))
+sys.dont_write_bytecode = True  # loading the build must not write __pycache__ into scripts/
+spec = importlib.util.spec_from_file_location("idd_build_779", os.path.join(ROOT, "scripts", "build.py"))
+build = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(build)
+LABELS = "review.traceability_exempt_labels"
+UNQUOTED = "review:\n  traceability_exempt_labels:\n    - type: refactor\n    - chore\n"
+TRAILING = "review:\n  traceability_exempt_labels:\n    - docs: \n    - chore\n"
+NO_RISK = [
+    (LABELS, UNQUOTED),
+    (LABELS, TRAILING),
+    ("autopilot.skip_labels", "autopilot:\n  skip_labels:\n    - status: blocked\n    - wontfix\n"),
+    ("autopilot.critical_labels", "autopilot:\n  critical_labels:\n    - priority: critical\n    - 'sev: 1'\n"),
+    (LABELS, "review:\n  traceability_exempt_labels:\n    - type: café ☕\n    - kind: <b>\"x\"</b>\n"),
+]
+bad = []
+for key, text in NO_RISK:
+    old = build._parse_config_mapping(text, "old")[key]
+    code, out, err = cfg_run(text)
+    if loaded(code, out, key) != old or not all(isinstance(item, str) for item in old):
+        bad.append((key, old, code, out[:120], err.strip()[:120]))
+check(f"R14: {len(NO_RISK)} configs without risk keys load as the build's parser reads them (no PyYAML: -S; #779)",
+      not bad, str(bad))
+code, out, err = cfg_run(UNQUOTED)
+check("R14: an unquoted `- type: refactor` label is the string 'type: refactor' (exit 0; #779)",
+      loaded(code, out, LABELS) == ["type: refactor", "chore"], f"{code} {out[:200]} {err}")
+code, out, err = cfg_run(TRAILING)
+check("R14: `- docs: ` (nothing after the colon) is the string 'docs:', never exit 4 (#779)",
+      loaded(code, out, LABELS) == ["docs:", "chore"], f"{code} {out[:200]} {err}")
+excerpt = os.path.join(ROOT, "skills", "issue-triage", "references", "docs", "config-schema.md")
+check("R14: guard — issue-triage's config excerpt leaves `review` out of view",
+      not re.search(r"^review:", open(excerpt, encoding="utf-8").read(), re.M))
+code, out, err = cfg_run(UNQUOTED, schema=excerpt)
+check("R14: with `review` out of view the item is still a string, never a mapping passed through (#779)",
+      loaded(code, out, LABELS) == ["type: refactor", "chore"] and "outside this schema view" in err,
+      f"{code} {out[:200]} {err}")
+code, out, err = cfg_run(BASIC + UNQUOTED)
+check("R14: in one file the areas stay mappings and the label list strings (#779)",
+      loaded(code, out, "risk.profile.areas") == areas and areas is not None
+      and loaded(code, out, LABELS) == ["type: refactor", "chore"], f"{code} {out[:200]} {err}")
+code, out, err = cfg_run("risk:\n  profile:\n    areas:\n      - name: x\n        paths:\n          - src: billing\n")
+check("R14: an area's own `paths` list holds strings too: `- src: billing` is one glob (#779)",
+      loaded(code, out, "risk.profile.areas") == [{"name": "x", "paths": ["src: billing"]}], f"{code} {out[:200]} {err}")
+# The other half of #779: the schema says to quote such an item, and a quoted
+# item is the same string under both loaders.
+QUOTED = "review:\n  traceability_exempt_labels:\n    - \"type: refactor\"\n    - chore\n"
+loaders = [("no PyYAML: -S", ("-S",))]
+if no_yaml([]):
+    print("  ○ PyYAML not importable — its loader is not exercised here")
+else:
+    loaders.append(("PyYAML", ()))
+for name, isolate in loaders:
+    code, out, err = cfg_run(QUOTED, isolate=isolate)
+    check(f"R14: [{name}] a quoted \"type: refactor\" item loads as that string (#779)",
+          loaded(code, out, LABELS) == ["type: refactor", "chore"], f"{code} {out[:200]} {err}")
+for name, isolate in loaders[1:]:
+    code, _, err = cfg_run(UNQUOTED, isolate=isolate)
+    check(f"R14: [{name}] the unquoted item is a mapping (exit 3), as the schema comment says (#779)",
+          code == 3 and f"{LABELS} — must be a list of strings" in err, f"{code} {err}")
+note = open(os.path.join(ROOT, "docs", "config-schema.md"), encoding="utf-8").read()
+note = note.split("\n  traceability_exempt_labels:\n")[0].rsplit("\n\n", 1)[-1]
+check("R14: docs/config-schema.md says to quote a list item that holds \": \" (#779)",
+      'Quote an item that holds ": "' in note and "list of strings" in note, note[-200:])
 code, _, err = cfg_run("risk:\n  profile_enforce: \"yes\"\n")
 check("R14: a non-boolean profile_enforce is exit 3", code == 3, f"{code} {err}")
 code, _, err = cfg_run("risk:\n  sensitive_paths:\n    - 'src\\billing\\**'\n")
@@ -617,7 +772,8 @@ for esc in ("\\r", "\\u0085", "\\u2028", "\\u2029"):
 code, _, err = cfg_run("risk:\n  profile:\n    summary: \"line one\\nline two\"\n")
 check("R14: a summary over several \\n lines is still accepted", code == 0, f"{code} {err}")
 
-# ── R15: the text decides only when gi-config exits 3 or 4 (#755 B2, F1) ──
+# ── R15: a text that cannot hold `risk` is not parsed (#780); else the text
+#    decides only when gi-config exits 3 or 4 (#755 B2, F1) ──
 mask = os.path.join(WORK, "nopyyaml")
 os.makedirs(mask)
 open(os.path.join(mask, "yaml.py"), "w").write("raise ImportError('PyYAML masked by test-risk-profile-755.sh')\n")
@@ -635,7 +791,8 @@ def oid_of(ref):
                           text=True, env=ENV).stdout.strip()
 
 
-# Vacuity guard: without PyYAML, gi-config itself cannot read these configs.
+# Vacuity guard: without PyYAML, gi-config itself cannot read these configs
+# (only p-howto reaches it through classify; the other two are never parsed).
 for name in ("p-howto", "p-flowother", "p-emptymap"):
     code, _, err = masked(["--ref", oid_of(f"origin/{name}")], "", script=cfg)
     check(f"R15: guard — gi-config with PyYAML masked exits 4 on origin/{name}", code == 4, f"{code} {err.strip()[:160]}")
@@ -672,6 +829,44 @@ cases = [("risk:\n", True), ("risk : 1\n", True), ('"risk": {}\n', True), ("\ufe
 wrong = [c for c in cases if mod.declares_risk(c[0]) != c[1]]
 check(f"R15: {len(cases)} spellings of a top-level risk key (block scalars and comments never count)",
       not wrong, str(wrong))
+# #780: may_declare_risk is False only for a text no reader can get a risk key
+# from; every form gi-config reads rules from, with or without PyYAML, is True.
+REPO_SHAPE = ('# Risky - only enable on disposable repos\nreview:\n'
+              '  traceability_exempt_pattern: "^\\s*Type:\\s*(refactor|chore)\\s*$"\n')
+cases = [("risk:\n", True), ("  review:\n    max_cycles: 2\n  risk:\n    sensitive_paths: []\n", True),
+         ('{risk: {sensitive_paths: ["docs/**"]}}\n', True), ("? risk\n: {}\n", True), ("&a risk:\n", True),
+         ("!!str risk:\n", True), ("<<: {risk: {}}\n", True), ("review: &b\n  x: 1\n<<:\n  risk:\n", True),
+         ('"ris\\x6b":\n', True), ('"\\u0072isk":\n', True), ('"\\U00000072isk":\n', True),
+         ("--- {risk: {}}\n", True), ('"ri\\\nsk":\n', True), ('"ri\\\r\nsk":\n', True),
+         ('"ri\\\rsk":\n', True), ('"ri\\\x85sk":\n', True), ('"ri\\\u2028sk":\n', True), ('"ri\\', True),
+         ('{a: "x\n#", risk: {}}\n', True), ("{a: 'x\n#', risk: {}}\n", True), ("{\n\xa0#x: 1, risk: {}}\n", True),
+         ("review:  # risk: none\n", True), (HOWTO, True),
+         ("review:\n  max_cycles: 2\n", False), ("# risk: commented out\n#   sensitive_paths: []\n", False),
+         (REPO_SHAPE, False), ("# Risky\nreview: {}\n", False), ("RISK:\n  sensitive_paths: []\n", False),
+         ("", False)]
+wrong = [c for c in cases if mod.may_declare_risk(c[0]) != c[1]]
+check(f"R15: may_declare_risk on {len(cases)} texts (every rule-bearing form True; no risk outside "
+      "full-line comments and no letter or line-joining escape False; #780)", not wrong, str(wrong))
+# #780 AC1: with no risk key in the text, gi-config is never run. The stub
+# records each run in a sentinel file and exits 5 (an unknown failure: exit 4).
+# origin/p-howto mentions risk, so the same stub runs there: the guard that the
+# sentinel would be seen.
+record = {"labels": [], "paths": ["src/auth/login.ts", "docs/a.md", "README.md"]}
+_, base, _ = classify(record)
+for ref, ran in (("p-nokeys", False), ("p-flowother", False), ("p-howto", True)):
+    sentinel = os.path.join(WORK, f"spawned-{ref}")
+    body = STUB % f"open({sentinel!r}, 'w').close(); sys.exit(5)"
+    code, out, err = classify(record, f"origin/{ref}", script=stub_layout(f"ac1-{ref}", body))
+    if ran:
+        check(f"R15: guard — origin/{ref} mentions risk, so gi-config runs (sentinel written, exit 4)",
+              code == 4 and os.path.exists(sentinel), f"{code} {os.path.exists(sentinel)} {err.strip()}")
+        continue
+    strip = lambda hits: [{k: v for k, v in h.items() if k != "rule"} for h in hits]
+    check(f"R15: origin/{ref} has no risk key: gi-config never runs, the built-in tier and reasons (#780 AC1)",
+          code == 0 and not os.path.exists(sentinel) and base["tier"] == "sensitive"
+          and (out["tier"], out["sensitive"], strip(out["reasons"]), out["observed"], out["relaxed"])
+          == (base["tier"], base["sensitive"], base["reasons"], [], []),
+          f"{code} {os.path.exists(sentinel)} {out} {err.strip()}")
 # F1: gi-config's result decides whenever the policy file exists.
 for env_name, runner in (("with the host's python", classify), ("PyYAML masked", None)):
     if runner is None:
@@ -835,6 +1030,14 @@ has "$AP/references/prompts/reviewer.md" '- break_glass: true only when' "B1: au
 has "$AP/references/run-log.md" '**`break_glass`** is `true` only on a `merged` or `partial_followup` line' "B1: auto-pilot writes break_glass on its merged and partial_followup rows (F2)"
 has "$REPO_ROOT/docs/run-log-schema.md" '| `break_glass` | boolean | no |' "B1: the run-log schema defines break_glass"
 has "$REPO_ROOT/docs/run-log-schema.md" '`break_glass_merged`' "B1: the run-log schema lists break_glass_merged"
+
+# ── B5: the maintainer docs say when the base config is parsed (#780 AC2) ──
+SK="$REPO_ROOT/docs/skills.md"
+lacks "$SK" 'is not parsed for rules at all' "B5: docs/skills.md drops the claim that a config without a risk key is never parsed for rules"
+has "$SK" 'cannot hold a `risk` key is not parsed at all' "B5: docs/skills.md says a config that cannot hold a risk key is not parsed"
+has "$SK" 'a line whose first character after spaces and tabs is `#` and that holds no quote mark' "B5: docs/skills.md states the comment rule may_declare_risk applies"
+has "$SK" 'a backslash before `x`, `u`, `U` or a line break, or at the end of the file' "B5: docs/skills.md states the escapes that still run gi-config"
+has "$SK" 'only inside a block-scalar value or a trailing comment' "B5: docs/skills.md says a risk mention in a block scalar or trailing comment is still parsed"
 
 # ── B2: gi-runlog validates break_glass ────────────────────────────
 RL="$REPO_ROOT/src/shared/scripts/gi-runlog.py"

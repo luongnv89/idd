@@ -49,11 +49,10 @@ plan, writing rebuttals — stays with the agent.
   no merge base, a head already contained in the base, or an empty diff (a
   real PR always changes a path). Every git call runs with `LC_ALL=C`.
 
-  Names match case-insensitively, and each path is normalised first (`.`
-  parts and repeated `/` dropped, `..` resolved; a `..` above the root is
-  exit 3), so `.ENV` or `.github//workflows/x.yml`
-  gets the class of its plain spelling; `.circleci` matches at any depth, and
-  a CI directory named alone (`.github/workflows`) is ci-workflow too.
+  Names match case-insensitively, and each path is normalised first (`.` parts
+  and repeated `/` dropped, `..` resolved; a `..` above the root is exit 3),
+  so `.ENV` or `.github//workflows/x.yml` gets the class of its plain
+  spelling; a `dir/**` entry matches at any depth, and so does `dir` alone.
 
     label            a label containing `security`, `cve` or `vulnerability`,
                      case-insensitive — the labels Step 0d already honours
@@ -63,6 +62,13 @@ plan, writing rebuttals — stays with the agent.
                      bitbucket-pipelines.yml, .drone.yml (each also .yaml)
     secrets          .env / .env.* / .envrc, *.pem, *.key, *.p12, *.pfx, id_rsa*,
                      id_ed25519*, or a path word starting secret / credential
+    access-policy    CODEOWNERS, SECURITY.md, .github/rulesets/**, and under
+                     .github/: dependabot.yml, settings.yml (each also .yaml)
+    security-config  .idd.yml, .idd-recipe.json, .idd/** (state IDD reads back),
+                     their legacy names .gitissue.yml, .gitissue-recipe.json,
+                     .gitissue/** (still read as a fallback, so still policy),
+                     .pre-commit-config.yaml, .gitleaks.toml, .gitleaksignore,
+                     or a file whose name contains `secscan`
     auth             a path word starting: auth, login, logout, signin,
                      signon, passw, passwd, oauth, session, token, perm, acl,
                      rbac, sso, saml, jwt, crypt, csrf, otp, mfa, secur,
@@ -72,14 +78,8 @@ plan, writing rebuttals — stays with the agent.
   Path words split on every non-alphanumeric character and on letter/digit
   boundaries, taken both with and without a camelCase split (AuthService →
   auth service authservice, LogIn → log in login, oauth2 → oauth 2), then
-  match by prefix. That over-matches on purpose — `author`,
-  `tokenizer`, `permalink`, `guardrail`, `policyholder` trigger
-  too: the gate fails closed.
-    access-policy    CODEOWNERS, SECURITY.md, .github/dependabot.yml / .yaml
-    security-config  .idd.yml, .idd-recipe.json, their legacy names
-                     .gitissue.yml and .gitissue-recipe.json (still read as a
-                     fallback, so still policy), .pre-commit-config.yaml,
-                     .gitleaks.toml, or a file whose name contains `secscan`
+  match by prefix. That over-matches on purpose — `author`, `tokenizer`,
+  `permalink`, `guardrail`, `policyholder` trigger too: the gate fails closed.
 
   Checked after auth, in this order:
 
@@ -97,8 +97,7 @@ plan, writing rebuttals — stays with the agent.
                      *.tfvars, Chart.yaml, Vagrantfile, or a directory named
                      terraform, infra, infrastructure, k8s, kubernetes, helm,
                      ansible, pulumi or cloudformation
-    migration        a directory named migrations, migration, migrate or
-                     alembic
+    migration        a directory named migrations, migration, migrate or alembic
 
   Checked last, so a path that matches a class above keeps that class
   (pyproject.toml and package.json stay dependency-manifest):
@@ -119,8 +118,14 @@ plan, writing rebuttals — stays with the agent.
   the policy file there (`.idd.yml`, else the legacy `.gitissue.yml`, as
   gi-config.py does; a name that is not a readable file is exit 4). With no
   file there are no rules: the tier and reasons are exactly the tables'.
-  With a file it runs the sibling `gi-config.py --ref <commit id>` (absolute
-  path beside this script, `sys.executable`, no shell) and applies the
+  The same holds, and nothing parses the file, when its text cannot hold a
+  `risk` key: once its full-line comments are set aside (a line whose first
+  character after spaces and tabs is `#` and that holds no quote mark), it
+  has no `risk` (case-sensitive, as both YAML readers keep a key's case) and
+  no backslash escape that could spell a letter or join two lines (a
+  backslash before x, u, U or a line break, or at the end of the text).
+  Any other file goes to the sibling `gi-config.py --ref <commit id>` (absolute
+  path beside this script, `sys.executable`, no shell), which applies the
   `risk` keys of its payload (none: no rules). When gi-config exits 3 (the
   config is invalid) or 4 (it cannot read it, e.g. flow lists without
   PyYAML) and the file has no top-level `risk:` line outside a block scalar,
@@ -146,8 +151,7 @@ plan, writing rebuttals — stays with the agent.
        PROTECTED_CLASSES (ci-workflow, secrets, access-policy,
        security-config, verification-config), which no rule can drop;
        verification config reported under an earlier class stays, as
-       verification-config. Labels
-       are never dropped.
+       verification-config. Labels are never dropped.
     4. A path matching an area of `risk.profile.areas[j]` gives
        {…, class: "repo-profile", rule: "risk.profile.areas[j]", area, why}:
        a reason when `risk.profile_enforce` is true, else an `observed` entry
@@ -257,12 +261,14 @@ CI_FILES = frozenset({
 })
 CI_DIRS = (".github/workflows/", ".github/actions/")
 POLICY_FILES = frozenset({"codeowners", "security.md"})
+POLICY_PATHS = (".github/dependabot.yml", ".github/dependabot.yaml", ".github/settings.yml", ".github/settings.yaml")
 # The legacy names stay listed while the scripts still read them as a fallback
-# (issue #537): a file the gate reads is policy, whatever it is called.
+# (issue #537): what the gate reads is policy, whatever it is called.
 SECURITY_CONFIG_FILES = frozenset({
     ".idd.yml", ".gitissue.yml", ".idd-recipe.json", ".gitissue-recipe.json",
-    ".pre-commit-config.yaml", ".gitleaks.toml",
+    ".pre-commit-config.yaml", ".gitleaks.toml", ".gitleaksignore",
 })
+STATE_DIRS = frozenset({".idd", ".gitissue"})
 DEPENDENCY_FILES = frozenset({
     "package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml",
     "bun.lockb", "pyproject.toml", "setup.py", "setup.cfg", "pipfile", "pipfile.lock",
@@ -290,12 +296,12 @@ VERIFICATION_PREFIXES = (
 # Classes that are reported in `observed` and kept out of `reasons` (none).
 OBSERVE_ONLY: frozenset[str] = frozenset()
 # Classes no `risk.standard_paths` glob can drop and no break-glass label can
-# waive: CI that runs on the change, secrets, the policy files that decide who
-# reviews what (`access-policy`), the config of these gates themselves
-# (`security-config`: `.idd.yml`, the recipe, the secret-scan config), and the
-# config of the checks CI runs (`verification-config`: a change must not pass
-# by weakening the tests, lint or coverage that judge it). The repo's config
-# must never be able to unlock its own gate.
+# waive: CI that runs on the change, secrets, the files that decide who reviews
+# and merges what (`access-policy`), the config and state of these gates
+# (`security-config`: `.idd.yml`, the recipe, `.idd/`, the secret-scan config),
+# and the config of the checks CI runs (`verification-config`: a change must
+# not pass by weakening the tests, lint or coverage that judge it). The repo's
+# config must never be able to unlock its own gate.
 PROTECTED_CLASSES = frozenset({
     "ci-workflow", "secrets", "access-policy", "security-config", "verification-config",
 })
@@ -310,11 +316,15 @@ GLOB_MEMO = 512  # transitions one compiled glob remembers
 # The policy file names gi-config.py --ref reads, in order (issue #537).
 POLICY_FILES_AT_REF = (".idd.yml", ".gitissue.yml")
 # A top-level `risk` key: when gi-config.py exits 3 or 4, only a file with
-# one may hold rules (load_policy).
+# one may hold rules (_risk_config).
 RISK_KEY_LINE = re.compile(r"""^(?:risk|"risk"|'risk')[ \t]*:(?:[ \t]|$)""")
 # A line that opens a block scalar (`key: |`, `- >-`): the lines indented
 # under it are text, never keys.
 BLOCK_SCALAR = re.compile(r"(?:^---|[:-])[ \t]+[|>][1-9+-]{0,2}[ \t]*(?:#.*)?$")
+# A backslash escape that could spell a letter (\x, \u, \U) or join two lines
+# (a backslash before any break str.splitlines knows, or at the end of the
+# text): a quoted key holding one may read `risk` with no `risk` in the text.
+RISK_ESCAPE = re.compile(r"\\(?:[xuU]|[\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029]|\Z)")
 REPLAY_MAX_PRS = 5000
 CONFIG_TIMEOUT_S = 120
 # One side of a `diff` range: no leading `-` (an option) or `.`, no `..`.
@@ -386,9 +396,9 @@ def path_class(raw: str) -> str | None:
         or _stem_hit(words, SECRET_STEMS)
     ):
         return "secrets"
-    if low_name in POLICY_FILES or lower.endswith((".github/dependabot.yml", ".github/dependabot.yaml")):
+    if low_name in POLICY_FILES or lower.endswith(POLICY_PATHS) or "/.github/rulesets/" in f"/{lower}/":
         return "access-policy"
-    if low_name in SECURITY_CONFIG_FILES or "secscan" in low_name:
+    if low_name in SECURITY_CONFIG_FILES or "secscan" in low_name or STATE_DIRS & {p.lower() for p in parts}:
         return "security-config"
     if _stem_hit(words, AUTH_STEMS):
         return "auth"
@@ -649,7 +659,8 @@ def risk_rules(config: dict) -> dict:
 def _risk_config(oid: str, ref: str, text: str) -> dict:
     """The merged config at commit `oid`, from the sibling gi-config.py --ref.
 
-    When gi-config refuses (exit 3) or cannot read (exit 4) a policy file
+    load_policy calls it only for a policy file whose `text` may hold a
+    `risk` key. When gi-config refuses (exit 3) or cannot read (exit 4) one
     whose `text` has no top-level `risk` key, there are no rules: `{}`.
     """
     script = Path(__file__).resolve().parent / "gi-config.py"
@@ -725,16 +736,36 @@ def declares_risk(text: str) -> bool:
     return False
 
 
+def may_declare_risk(text: str) -> bool:
+    """False only when no reading of `text` can give a `risk` key: the file
+    then holds no rules and need not be parsed.
+
+    Full-line comments are set aside first: a line whose first character
+    after spaces and tabs is `#`, unless it holds a quote mark (inside a
+    quoted scalar spanning lines, such a line is text, and the scalar may
+    close there before a `risk` key on the same line). What is left must
+    hold no `risk` and no RISK_ESCAPE. Any doubt answers True: a wrong True
+    costs one gi-config run, a wrong False would drop real rules.
+    """
+    kept = "".join(
+        line for line in text.splitlines(keepends=True)
+        if not line.lstrip(" \t").startswith("#") or "'" in line or '"' in line
+    )
+    return "risk" in kept or RISK_ESCAPE.search(kept) is not None
+
+
 NO_RULES = {"sensitive": [], "standard": [], "areas": [], "enforce": False}
 
 
 def load_policy(ref: object) -> dict:
     """Resolve `--policy-ref` exactly like a `diff` base, then read its `risk` rules.
 
-    With no policy file there are no rules. Otherwise gi-config.py reads it
-    and its `risk` keys apply; only when gi-config exits 3 or 4 does the text
-    decide: no top-level `risk` key → no rules and the tables' tier (a config
-    the no-PyYAML parser cannot read must not make every tier unknown).
+    With no policy file, or one whose text cannot hold a `risk` key
+    (may_declare_risk), there are no rules and gi-config.py never runs.
+    Otherwise gi-config.py reads it and its `risk` keys apply; only when
+    gi-config exits 3 or 4 does the text decide: no top-level `risk` key → no
+    rules and the tables' tier (a config the no-PyYAML parser cannot read must
+    not make every tier unknown).
     """
     if not isinstance(ref, str) or not RANGE_SIDE.fullmatch(ref) or ".." in ref:
         raise InvalidInput("--policy-ref must be a remote-tracking ref using only [A-Za-z0-9._/-]")
@@ -744,7 +775,7 @@ def load_policy(ref: object) -> dict:
         raise Unavailable(f"policy ref {ref} is {full or 'not a ref'}, not the remote-tracking {want}")
     oid = _commit(full)
     text = _policy_text(oid)
-    if text is None:
+    if text is None or not may_declare_risk(text):
         return {"ref": ref, "oid": oid, "rules": NO_RULES}
     return {"ref": ref, "oid": oid, "rules": risk_rules(_risk_config(oid, ref, text))}
 
