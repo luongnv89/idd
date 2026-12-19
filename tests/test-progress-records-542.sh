@@ -17,8 +17,9 @@
 # (p4 … p16), so `grep -n 'p7-' tests/test-progress-records-542.sh` finds the
 # case that discharges p7. p17 … p21 pin review findings the same way,
 # p760, p765, p766 and p767 the reviewer's in-loop fix state, p763 the
-# resolver's, p769 the shared rule that closes an in-loop fix, and p771 a
-# resolver row whose text is longer than the record keeps.
+# resolver's, p769 the shared rule that closes an in-loop fix, p771 a
+# resolver row whose text is longer than the record keeps, and p772 a restored
+# finding the resume recheck does not find.
 #
 # Usage: bash tests/test-progress-records-542.sh
 # Returns: exit 0 if all checks pass, exit 1 on failure.
@@ -930,6 +931,25 @@ grep -qF -- '- **Fixed in loop:**' "$RS/references/report-templates.md"
 check "p763n the PR body line the resume rule names exists in the report templates (AC2)" "$?"
 anchor_check_flat "$RS" rs-qa-evaluate 'Record each in-loop finding before its fixer spawn \(\*Step 0j — Progress record\*, \*Writing it\*\)' \
   "p763o Step 4 points at the progress-record write before the fixer spawn (AC1)"
+
+# ─── p772: a restored finding the resume recheck does not find ───────────────
+# A resume rechecks every restored row before it files or reports it, so the
+# rule has to name the one outcome of a row whose observation is gone, with its
+# reason: without it two resumed runs end differently. The row is reported
+# directly and never sent through the *File* request, which refuses a
+# `pre-existing` kind as not filed. A `fixed` row keeps its own rule (p763m).
+anchor_check_flat "$RS" rs-0j-resume-table 'reported as a .waived. row carrying its .title., .location. and .reason: not found on resume.: an issue is filed from a verified observation, never from the record.s text alone\.' \
+  "p772a a restored row the recheck does not find is a waived row with the reason not found on resume, and the rule says why (AC1)"
+anchor_check_flat "$RS" rs-0j-resume-table 'A restored row whose observation the recheck does not find, a .tried. row included and a .fixed. row excepted \(below\), is left out of the \*File\* request of .references/discovered-issues\.md.' \
+  "p772b the outcome covers every restored row but a fixed one, a tried row included, and the row is left out of the File request (AC1)"
+anchor_check_flat "$RS" rs-0j-resume-table 'Step 5 files it even when no review in this session reports it, while the recheck finds its observation\.' \
+  "p772c a restored tried row is filed only while the recheck finds its observation, so both paragraphs give one answer (AC1)"
+anchor_check_flat "$RS" rs-0j-resume-table 'A recorded .file., .reason. or .status. never stands in for the recheck\.' \
+  "p772d no recorded field of a row stands in for the recheck (AC1)"
+grep -qE '^## File$' "$RS/references/discovered-issues.md" \
+  && grep -qF '{status: fixed|filed|existing|waived|deferred|failed|withheld, title, number?, location?, reason?}' "$RS/references/discovered-issues.md" \
+  && grep -qF '`○ not filed` and `○ deferred`' "$RS/references/closing-pr-created.md"
+check "p772e the File request, the waived report row and the not-filed line the resume rule names exist in the resolver bundle (AC1)" "$?"
 
 # ─── p771: a finding with a long observation stays in the resolver record ────
 # The script refuses a row string over TEXT_MAX (S4 oversized-row), and after
