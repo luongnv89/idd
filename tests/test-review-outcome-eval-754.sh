@@ -288,10 +288,11 @@ entries = {e["pr"]: e for e in json.load(open(sys.argv[1]))}
 # ("Found in the review of #406: the cache missed invalidation."), 407 the same text in
 # the next sentence; 410 "#410 added to the scanner. The backlog grew …" (the sentence
 # ends before the tracking word), 414 "It worked before but fails since #414" (three
-# words between the fix word and `since`)
+# words between the fix word and `since`); 415 "CI missed it; the review of #415 caught
+# it" (a miss before the review phrase is another actor's)
 assert sorted(entries) == [*range(201, 220), 240, 241, 242, 246, 247, 248, 263, 266, 267, 268,
                            269, *range(270, 278), 280, 281, *range(282, 299), *range(401, 408),
-                           410, 414], sorted(entries)
+                           410, 414, 415], sorted(entries)
 for n, e in entries.items():
     assert e["signal"] == ["followed_up"], e
     refs = {241: ["#341", "#342"], 242: ["#343"]}.get(n, [f"#{n + 100}"])
@@ -301,7 +302,8 @@ for n, e in entries.items():
 assert entries[205]["defect"].startswith("fix(auto-pilot): full-length digest (follow-up to #205)")
 # found in the PR's own review: the label (210, 214, 216), a numbered review of that PR
 # (240, 277, 282, 283, 284, 285-295 and 401: the miss word is in the defect's clause, not
-# the review's; 407: the past-tense miss is in the next sentence), a bare "spotted during
+# the review's; 407: the past-tense miss is in the next sentence; 415: it is before the
+# review phrase), a bare "spotted during
 # review" (219). 204's issue names the review of another PR (#299); 241 also has a
 # production follow-up; 242's review form is negated; 270-276, 296-298 and 246-248 say
 # the review missed it or name another PR's review; 402-406 hold a past-tense miss in
@@ -309,7 +311,7 @@ assert entries[205]["defect"].startswith("fix(auto-pilot): full-length digest (f
 # that "missed" is the defect's, and a person re-tags it when reading the entries).
 review = {n for n, e in entries.items() if e["found_in_review"]}
 assert review == {210, 214, 216, 219, 240, 277, 282, 283, 284, *range(285, 296), 401,
-                  407}, sorted(review)
+                  407, 415}, sorted(review)
 PY
 then
   pass "B6: every follow-up form from real idd and asm issues (title, body, bug/regression/auto-pilot-followup) makes its PR an entry, and found_in_review marks the review-reported ones, never one whose sentence holds a past-tense miss beyond a clause cut"

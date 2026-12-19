@@ -1408,5 +1408,18 @@
   "state": "CLOSED",
   "stateReason": "COMPLETED",
   "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 515,
+  "title": "issue 515",
+  "body": "Caused by #415. CI missed it; the review of #415 caught it.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
  }
 ]

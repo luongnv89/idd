@@ -242,12 +242,14 @@ REVIEW_MISS_RE = re.compile(
     rf"|\b(?:nothing|nobody|no\s+one)\b(?:[^\w.;:!?]+[\w’']+){{0,6}}?[^\w.;:!?]+{_SEEN}"
     rf"|{_NEG}(?:[^\w.;:!?]+[\w’']+){{0,2}}[^\w.;:!?]+{_SEEN}",
     re.I)
-# A past-tense miss counts anywhere in the review form's sentence, across the
-# clause cuts: "The review of #N — which missed it — approved the PR", "Review
+# A past-tense miss counts from the review form to the end of its sentence,
+# across the clause cuts: "The review of #N — which missed it — approved the PR", "Review
 # of #N: missed", "QA of #N; nobody noticed". Past tense only: the defect text
 # after a cut is mostly present tense ("the parser fails to handle CRLF"), and
 # a past-tense defect there ("the cache missed invalidation", "the function
 # did not find the config file", "nothing reported the failure") is the cost.
+# Text before the form is not read: there a miss is another actor's ("CI missed
+# it; the review of #N caught it").
 REVIEW_MISSED_RE = re.compile(
     r"\bmissed\b|\boverlooked\b"
     r"|\bdid(?:\s+not|n[’']t)\s+(?:catch|spot|find|flag|notice|report|raise|see|mention)\b"
@@ -377,6 +379,12 @@ def _sentence_at(text: str, pos: int, span: int = 1000) -> str:
         start = m.end()
     m = SENTENCE_END_RE.search(text, pos, pos + span)
     return text[start:m.end() if m else min(len(text), pos + span)]
+
+
+def _sentence_from(text: str, pos: int, span: int = 1000) -> str:
+    """`text` from `pos` to the end of its sentence, at most `span` characters."""
+    m = SENTENCE_END_RE.search(text, pos, pos + span)
+    return text[pos:m.end() if m else min(len(text), pos + span)]
 
 
 def _issue_text(issue: dict) -> tuple[str, str]:
@@ -566,13 +574,13 @@ def _review_refs(issue: dict) -> tuple[set[int], bool]:
     """(numbers whose review or QA the issue says found it, whether a form
     that names no PR says the review found it). A form whose clause says the
     review missed it, should have caught it, passed, or was of something else
-    never counts, nor does one whose sentence holds a past-tense miss."""
+    never counts, nor does one followed in its sentence by a past-tense miss."""
     _, text = _issue_text(issue)
 
     def plain(m: re.Match) -> bool:
         return not (NEG_BEFORE_RE.search(text[max(0, m.start() - 80):m.start()])
                     or REVIEW_MISS_RE.search(_clause_at(text, m.start(), m.end()))
-                    or REVIEW_MISSED_RE.search(_sentence_at(text, m.start()))
+                    or REVIEW_MISSED_RE.search(_sentence_from(text, m.start()))
                     or REVIEW_PASSED_RE.match(text, m.end()))
     numbers = {int(m.group(1)) for form in REVIEW_FORMS for m in form.finditer(text) if plain(m)}
     bare = [m for m in REVIEW_BARE_FORM.finditer(text) if plain(m)]

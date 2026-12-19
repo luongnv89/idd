@@ -152,15 +152,16 @@ change or `about something else`, or someone is `reviewing #N again` after
 the fact. The clause ends at a `:`, `;`, em dash or sentence end, so the
 defect text after `Found in the review of #N:` (`the parser fails to handle
 CRLF`) is not read as a miss.
-A past-tense miss counts anywhere in the phrase's sentence, beyond those cuts
-too: `missed`, `overlooked`, `did not` or `didn't` catch, spot, find, flag,
+A past-tense miss counts from the phrase to the end of its sentence, beyond
+those cuts too: `missed`, `overlooked`, `did not` or `didn't` catch, spot, find, flag,
 notice, report, raise, see or mention, and `nobody`, `no one` or `nothing`
 caught (spotted, found, flagged, noticed, reported, raised, saw, mentioned).
 So `The review of #N — which missed it — approved the PR`, `Review of #N:
 missed` and `QA of #N; nobody noticed` are not tagged. Neither is `Found in
 the review of #N: the cache missed invalidation`, where the past-tense word
 belongs to the defect: set `found_in_review` to `true` by hand for such an
-entry.
+entry. Text before the phrase is not read for it, so `CI missed it; the
+review of #N caught it` is tagged.
 A revert, a reopen, or any follow-up that does not say so makes it `false`.
 `score` reports the catch rate twice, over all entries and over the
 outcome-only entries (see [Score](#score)); keep these entries in the set

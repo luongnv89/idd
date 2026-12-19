@@ -1678,5 +1678,21 @@
    }
   ],
   "closingIssuesReferences": []
+ },
+ {
+  "number": 415,
+  "title": "feat: change 415",
+  "body": "",
+  "headRefOid": "415a415a415a415a415a415a415a415a415a415a",
+  "mergeCommit": {
+   "oid": "415f415f415f415f415f415f415f415f415f415f"
+  },
+  "mergedAt": "2026-03-01T12:00:00Z",
+  "files": [
+   {
+    "path": "src/a.py"
+   }
+  ],
+  "closingIssuesReferences": []
  }
 ]
