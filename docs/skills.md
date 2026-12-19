@@ -249,11 +249,25 @@ The risk tier (`sensitive` or `standard`) that `/issue-resolver` and `/issue-pr-
 
 Every reason in the classifier's output names the `rule` that produced it (`table:auth`, `label`, `risk.sensitive_paths[0]`, `risk.profile.areas[1]`). Table matches removed by `risk.standard_paths` are listed under `relaxed`, and a `standard` tier they produced is reported as `standard via risk.standard_paths[0]`. A default branch whose `.idd.yml` cannot hold a `risk` key is not parsed at all, so the tier is exactly the built-in one. That is the case when, once its full-line comments are set aside (a line whose first character after spaces and tabs is `#` and that holds no quote mark), the file contains no `risk` (case-sensitive) and no backslash escape that could spell a letter or join two lines (a backslash before `x`, `u`, `U` or a line break, or at the end of the file). Any other `.idd.yml` is parsed by `gi-config.py`, including one that mentions `risk` only inside a block-scalar value or a trailing comment: its result then gives no rules, and a parse failure other than exit 3 or 4 leaves the tier unknown (treated as sensitive).
 
-**Replay before enforcing.** Set `risk.profile_enforce: true` only after replaying past PRs. The replay is read-only:
+**Replay before enforcing.** Set `risk.profile_enforce: true` only after replaying past PRs. The replay is read-only. `gh pr list --json files` lists at most 100 files per PR, so the recipe compares that list with the PR's `changedFiles` and reads the full list of any longer PR from the paginated REST endpoint. A PR whose list is still short afterwards is named on stderr (`PR 538: replayed on 100 of 354 files`), so its row is never taken as complete:
 
 ```bash
-gh pr list --state merged --limit 200 --json number,labels,files \
-  --jq '[.[] | {pr: .number, labels: [.labels[].name], paths: [.files[].path]}]' > prs.json
+gh pr list --state merged --limit 200 --json number,labels,files,changedFiles > merged.json
+python3 - merged.json > prs.json <<'PY'
+import json, subprocess, sys
+prs = []
+for p in json.load(open(sys.argv[1])):
+    paths = [f["path"] for f in p["files"]]
+    if p["changedFiles"] > len(paths):
+        url = "repos/{owner}/{repo}/pulls/%d/files?per_page=100" % p["number"]
+        out = subprocess.run(["gh", "api", "--paginate", url, "--jq", ".[].filename"],
+                             capture_output=True, text=True, check=True).stdout
+        paths = out.splitlines()
+    if p["changedFiles"] > len(paths):
+        print("PR %d: replayed on %d of %d files" % (p["number"], len(paths), p["changedFiles"]), file=sys.stderr)
+    prs.append({"pr": p["number"], "labels": [l["name"] for l in p["labels"]], "paths": paths})
+json.dump(prs, sys.stdout)
+PY
 git fetch origin main
 python3 references/scripts/gi-sensitive.py --replay --policy-ref origin/main < prs.json
 ```
