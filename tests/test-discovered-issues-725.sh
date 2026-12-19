@@ -1524,6 +1524,17 @@ hasnt "$PR/references/review-loop-mechanics.md" 'Step 7 lists the final review c
 hasflat "$SHARED" 'A finding the fixer lists under `fixed` that no review since has reported again is closed' \
   "F46 an in-loop fix is closed only while no review since has reported it again"
 hasnt "$SHARED" 'the next review does not report again' "F47 no rule closes an in-loop fix on the next review alone"
+# The steps that carry and file in-loop findings give a fix a later review
+# reports again the shared rule's outcome: it is carried as tried and filed,
+# never a fixed row, in a review run (F48) and in a resolve run (F49)
+# (issue #778).
+hasflat "$PR/references/steps/step-6-fix.md" 'A fix a later review reports again is `tried` from then on under *Fix or file*, so it is carried too' \
+  "F48a the review carries a fix a later review reports again to Step 7 as tried"
+hasnt "$(skill_flat "$PR")" 'Step 6 fixed under' "F48b the review's fixed row is a fix that stayed closed, never every fix Step 6 made"
+hasflat "$RS/references/steps/step-4-qa.md" 'A finding carried as `in_loop_fixed` that a later review reports again is `in_loop_tried` from then on' \
+  "F49a the resolver moves a carried fix a later review reports again to tried"
+hasflat "$(skill_flat "$RS")" 'and Step 4'"'"'s `in_loop_tried` findings. A finding Step 4 closed under *Fix or file* (`in_loop_fixed`) is never filed: it is a `fixed` row.' \
+  "F49b the resolver's Step 5 files what Step 4 carries as tried and keeps the fixed row for what it carries as fixed"
 
 echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
 echo "  Passed: $PASS"
