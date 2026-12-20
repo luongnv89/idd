@@ -322,6 +322,23 @@ for label, rows, finding, expect_existing in (
     check(f"D2.27 {label} {'is already filed' if expect_existing else 'is filed anew'}",
           rc == 0 and ((len(out["create"]) == 0 and out["existing"] and out["existing"][0]["number"] == 601) if expect_existing else len(out["create"]) == 1),
           f"rc={rc} {err} {out}")
+# An unbalanced fence in a remainder's text, which would hide its Metadata from
+# a fence-aware reader, never stops a re-run from finding it.
+for fence_label, fenced in (("a backtick fence in a field value", dict(remainder, current=remainder["current"] + "\n```")),
+                            ("a tilde fence in the description", dict(remainder, description=remainder["description"] + "\n~~~ sample"))):
+    rc, fenced_first, _, err = run(["discovered", "--source", "87"], EMPTY, {"findings": [fenced]})
+    fenced_body = (fenced_first or {}).get("create", [{}])[0].get("body", "")
+    fenced_rows = [{"number": 602, "title": fenced["title"], "body": fenced_body, "state": "open"}]
+    for label, rows, finding, expect_existing in (
+            ("the same unresolved set in another order", fenced_rows, dict(fenced, observation="\n".join(reversed(fenced["observation"].split("\n")))), True),
+            ("a changed unresolved set", fenced_rows, dict(fenced, observation="another unresolved point"), False),
+            ("the same set on a closed remainder", [dict(fenced_rows[0], state="closed")], fenced, False),
+    ):
+        rc, out, _, err = run(["discovered", "--source", "87"], {"existing": {"fetched": True, "issues": rows}}, {"findings": [finding]})
+        check(f"D2.31 a remainder with {fence_label}: {label} {'is already filed' if expect_existing else 'is filed anew'}",
+              rc == 0 and ("\n```\n" in fenced_body or "\n~~~ sample\n" in fenced_body)
+              and ((out["create"] == [] and [e["number"] for e in out["existing"]] == [602]) if expect_existing
+                   else len(out["create"]) == 1 and out["existing"] == []), f"rc={rc} {err} {out}")
 waived_copy = dict(WAIVED, title=BUG["title"], location=BUG["location"])
 for label, request in (("first", [waived_copy, BUG]), ("last", [BUG, waived_copy])):
     rc, out, _, err = run(["discovered", "--source", "87"], EMPTY, {"findings": request})
@@ -540,6 +557,27 @@ rc, out, _, err = discover(87, [ROOT, dict(five_rows[2], state="closed")], [F[3]
 check("L2.12 a closed grouped issue from this source still answers for its findings and still is the one group",
       rc == 0 and [(e["number"], e["state"]) for e in out["existing"]] == [(503, "closed")]
       and titles(out["create"]) == [F[6]["title"], F[7]["title"]] and titles(out["deferred"]) == [F[8]["title"]], f"rc={rc} {err} {out}")
+# An unbalanced fence in a member's text, which would hide the group's Metadata
+# from a fence-aware reader, never stops a re-run from finding the group.
+for fence_label, fenced_asked in (
+        ("a backtick fence", [F[1], F[2], F[3], dict(F[4], description="Problem 4 is gone.\n```"), F[5]]),
+        ("a tilde fence", [F[1], F[2], F[3], F[4], dict(F[5], description="Problem 5 is gone.\n~~~ sample")])):
+    rc, fenced_five, _, err = discover(87, [ROOT], fenced_asked)
+    fenced_rows = as_rows(fenced_five, 501)
+    fenced_body = fenced_rows[2]["body"]
+    check(f"L2.23 a grouped member's description with {fence_label} keeps the fence open in the grouped body",
+          rc == 0 and ("\n  ```\n" in fenced_body or "\n  ~~~ sample\n" in fenced_body), fenced_body)
+    rc, out, _, err = discover(87, [ROOT] + fenced_rows, fenced_asked)
+    check(f"L2.23 with {fence_label} in a member's text, a re-run reports each grouped member as already filed",
+          rc == 0 and out["create"] == [] and out["deferred"] == []
+          and sorted(e["number"] for e in out["existing"]) == [501, 502, 503, 503, 503], f"rc={rc} {err} {out}")
+    rc, out, _, err = discover(87, [ROOT, fenced_rows[0], fenced_rows[2]], [F[6], F[7]])
+    check(f"L2.23 with {fence_label} in a member's text, the open grouped issue is still the one group: no second one is filed",
+          rc == 0 and titles(out["create"]) == [F[6]["title"]] and all("members" not in e for e in out["create"])
+          and titles(out["deferred"]) == [F[7]["title"]] and out["deferred"][0]["reason"] == "run-limit", f"rc={rc} {err} {out}")
+    rc, out, _, err = discover(90, [fenced_rows[2]], [F[6]])
+    check(f"L2.23 with {fence_label} in a member's text, a finding the group does not list is filed",
+          rc == 0 and titles(out["create"]) == [F[6]["title"]] and out["existing"] == [], f"rc={rc} {err} {out}")
 for label, state, filed_already in (("an open", "open", True), ("a closed", "closed", False)):
     rc, out, _, err = discover(90, [dict(five_rows[2], state=state)], [F[4]])
     check(f"L2.13 {label} grouped issue from another source {'answers' if filed_already else 'does not answer'} for a finding it lists",

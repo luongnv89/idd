@@ -737,12 +737,34 @@ def _observed(lines: list[str]) -> tuple[list[str], str | None]:
     return observations, location
 
 
+def _rendered_metadata(body: str) -> str:
+    """The lines under the last `## Metadata` heading of a body this script
+    rendered, up to the next heading, trailing blank lines dropped; "" when it
+    has none. Fences are not tracked: `_prose` refuses a `## ` line in every
+    value, so each heading in a rendered body is the script's own, while an
+    unbalanced fence a value may carry would hide Metadata from `section()`.
+    `render_body` writes Metadata last, so no earlier heading can win."""
+    lines = body.split("\n")
+    headings = [(i, SECTION_RE.match(line)) for i, line in enumerate(lines)]
+    starts = [i for i, heading in headings if heading and heading.group(1) == "Metadata"]
+    if not starts:
+        return ""
+    found: list[str] = []
+    for line in lines[starts[-1] + 1:]:
+        if SECTION_RE.match(line):
+            break
+        found.append(line)
+    while found and not found[-1].strip():
+        found.pop()
+    return "\n".join(found)
+
+
 def _group_members(body: str) -> set[tuple[str, str | None]] | None:
     """The findings a grouped issue holds, each as an ordinary finding's identity
     (observation, location); None for any other body. The blocks of its
     Reporter Context are one finding each, and only this script writes the
     Metadata field that marks a grouped issue."""
-    metadata = section(body, "Metadata") or ""
+    metadata = _rendered_metadata(body)
     if not any(line.startswith(GROUP_FIELD) for line in metadata.split("\n")):
         return None
     members: set[tuple[str, str | None]] = set()
@@ -767,7 +789,7 @@ def context_identity(body: str) -> tuple[bool, object, str | None]:
     part of the observation.
     """
     observations, location = _observed(_reporter_context(body))
-    metadata = section(body, "Metadata") or ""
+    metadata = _rendered_metadata(body)
     remainder = re.search(r"(?m)^\*\*Labels:\*\*[^\n]*\bauto-pilot-followup\b", metadata) is not None
     if remainder:
         payload: object = tuple(sorted(set(line for line in (" ".join(item.split()) for item in observations) if line)))
