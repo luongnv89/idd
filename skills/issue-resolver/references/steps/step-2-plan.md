@@ -269,7 +269,7 @@ its own tier. Each reason names the `rule` that decided it.
 `sensitive: false` prints `○ Sensitive-change gate: not triggered` and moves on;
 `tier: sensitive` also revises the profile to `full` (upward only, *Step 0g*).
 Exit 3 naming `refused the config there`, a `risk.` key or a `glob`: the default
-branch's `.idd.yml` is invalid — stop, print it. Else fix your record and re-run
+branch's `.idd.yml` is invalid — stop, print stderr. Else fix your record and re-run
 once; a second exit 3 stops. No `python3`, exit 2
 or 4: print `⚠ gi-sensitive unavailable — treating the change as sensitive` and run
 the gate; never re-derive the classes by hand. **Fail closed:** a classifier that
