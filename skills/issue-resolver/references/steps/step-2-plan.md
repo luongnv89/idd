@@ -268,8 +268,12 @@ come from the default branch only, never this run's branch: the change must not 
 its own tier. Each reason names the `rule` that decided it.
 `sensitive: false` prints `○ Sensitive-change gate: not triggered` and moves on;
 `tier: sensitive` also revises the profile to `full` (upward only, *Step 0g*).
-Exit 3 means you built a malformed record — fix it and re-run — or, when stderr names
-the risk policy, the default branch's `.idd.yml` is invalid: stop. No `python3`, exit 2
+Exit 3 whose stderr names `refused the config there`, a `risk.` key or a `glob` means
+the default branch's `.idd.yml` is invalid: stop, print gi-sensitive's stderr line and
+name `.idd.yml` on `origin/${policy_base}` as the file to fix. An exit 3 that names only
+the record or argument you built — stdin, a missing or unknown key, `labels`, `paths`,
+`diff`, a path that climbs above the root, `--policy-ref` — is yours: fix it and re-run
+once. Any other exit 3, or a second one after that fix, is the same stop. No `python3`, exit 2
 or 4: print `⚠ gi-sensitive unavailable — treating the change as sensitive` and run
 the gate; never re-derive the classes by hand. **Fail closed:** a classifier that
 could not run never means "not sensitive" — any doubt triggers the gate.
