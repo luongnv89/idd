@@ -286,13 +286,37 @@ with tempfile.TemporaryDirectory() as tmp:
     print("  ✓ T6.5: missing emitted SKILL/ref fails verification, BOTH canonical trees protected")
 
     # Fail only the selected canonical promotion command, not compilation or cleanup.
+    # Agent shells often put an rm wrapper first on PATH that runs the next rm on
+    # PATH without itself. A shim that handed a call on with its own directory
+    # still first on PATH would be that next rm, and shim and wrapper would exec
+    # each other forever (#793). The fixture installs such a wrapper, with a hop
+    # guard so a loop fails fast, and each shim restores the PATH it wraps before
+    # exec.
     shim_dir = Path(tmp) / "promotion-shims"
     shim_dir.mkdir()
+    rm_wrapper_dir = Path(tmp) / "rm-wrapper"
+    rm_wrapper_dir.mkdir()
+    rm_wrapper = rm_wrapper_dir / "rm"
+    rm_wrapper.write_text(
+        "#!/usr/bin/env bash\n"
+        'export T68_RM_WRAPPER_HOPS=$(( ${T68_RM_WRAPPER_HOPS:-0} + 1 ))\n'
+        "if (( T68_RM_WRAPPER_HOPS > 5 )); then\n"
+        "  echo 'rm wrapper re-entered itself through PATH' >&2\n"
+        "  exit 86\nfi\n"
+        'self_dir="$(cd "$(dirname "$0")" && pwd)"\n'
+        'IFS=: read -ra dirs <<< "$PATH"\n'
+        "rest=()\n"
+        'for dir in "${dirs[@]}"; do [[ "$dir" == "$self_dir" ]] || rest+=("$dir"); done\n'
+        'PATH="$(IFS=:; printf %s "${rest[*]}")"\n'
+        'exec rm "$@"\n')
+    rm_wrapper.chmod(0o755)
+    wrapped_path = str(rm_wrapper_dir) + os.pathsep + os.environ["PATH"]
     for command, target, quiet in (("cp", dest, False), ("rm", dest, False),
                                    ("cp", root / "skills", False),
                                    ("rm", root / "skills", False), ("cp", dest, True)):
-        real_command = shutil.which(command)
+        real_command = shutil.which(command, path=wrapped_path)
         assert real_command, f"{command} unavailable for promotion fixture"
+        assert command != "rm" or real_command == str(rm_wrapper), "rm wrapper not first on PATH"
         shim = shim_dir / command
         shim.write_text(
             "#!/usr/bin/env bash\n"
@@ -300,11 +324,12 @@ with tempfile.TemporaryDirectory() as tmp:
             f'if [[ "$last" == {shlex.quote(str(target))} ]]; then\n'
             f"  echo 'injected {command} promotion failure' >&2\n"
             "  exit 73\nfi\n"
+            f"export PATH={shlex.quote(wrapped_path)}\n"
             f'exec {shlex.quote(real_command)} "$@"\n')
         shim.chmod(0o755)
         before_target = digest(target)
         log = run(root, "bash", wrapper, *(("--quiet",) if quiet else ()), ok=False,
-                  env={"PATH": str(shim_dir) + os.pathsep + os.environ["PATH"]})
+                  env={"PATH": str(shim_dir) + os.pathsep + wrapped_path})
         operation = "copy" if command == "cp" else "remove"
         assert f"promote failed: cannot {operation}" in log, log
         assert str(target) in log and "exit 73" in log, log
@@ -315,7 +340,7 @@ with tempfile.TemporaryDirectory() as tmp:
             assert before_target == digest(target), "failed removal continued to copy"
         shim.unlink()
         run(root, "bash", wrapper, "--quiet")
-    print("  ✓ T6.8: public/internal cp/rm promotion failures reject success, including quiet internal cp")
+    print("  ✓ T6.8: public/internal cp/rm promotion failures reject success, including quiet internal cp, under an rm wrapper on PATH")
 
     # Metadata dirs must not become required skills; missing internal root is valid.
     (root / "src/skills/ordinary").mkdir()
