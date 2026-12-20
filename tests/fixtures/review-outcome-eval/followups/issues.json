@@ -1421,5 +1421,31 @@
   "state": "CLOSED",
   "stateReason": "COMPLETED",
   "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 516,
+  "title": "issue 516",
+  "body": "Fixed in v2.1 since #416. The crash is in the parser.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 517,
+  "title": "issue 517",
+  "body": "Fixed in release v2.1 since #417. The crash is in the parser.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
  }
 ]

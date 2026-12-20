@@ -274,11 +274,12 @@ CAUSE_NEG_RE = re.compile(
     re.I)
 # "Fixed since <sha> (#N) landed" dates a fix: it names no cause. At most two
 # words stand between the fix word and `since` ("Fixed on main since #N",
-# "Works again since #N"): "crashes on Windows since #N" is a cause, and so is
-# "It worked before but fails since #N".
+# "Works again since #N", "Fixed in v2.1 since #N": a dotted word such as a
+# version is one word): "crashes on Windows since #N" is a cause, and so are
+# "It worked before but fails since #N" and "Fixed in release v2.1 since #N".
 FIXED_LEAD_RE = re.compile(
     r"\b(?:fixed|resolved|solved|works|worked|working|passes|passed|passing)\s+"
-    r"(?:[\w’'-]+\s+){0,2}$", re.I)
+    r"(?:[\w’'.-]+\s+){0,2}$", re.I)
 CLOSING_RE = re.compile(r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b")
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?(?:^[ \t]*\1[ \t]*$|\Z)", re.S | re.M)
 BLOCK_START_RE = re.compile(r"(?:\n[ \t]*){2,}|\n[ \t]*(?=#{1,6}[ \t]|[-*+][ \t]|\d+[.)][ \t]|\|)")
