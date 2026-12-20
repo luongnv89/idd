@@ -13,6 +13,9 @@
 #       chain (issue #784): JSON fields and the report line, a chain that runs
 #       through PR hops, the lower bound at a hop that cannot be resolved, a
 #       cycle, and null offline.
+#   F   a Bug issue whose only mention of the PR is its `Discovered in` marker
+#       is not a follow-up of that PR; a mention outside the marker still is
+#       (issue #787).
 #   T4  .github/workflows/dist-check.yml only gains lines.
 #   P   prose pins: the --stats row, the precheck line, stats.md's guarantees.
 #
@@ -308,7 +311,7 @@ _release_name _release_sort_key _HistoryIndex _index_history _label_names _is_bu
 _new_bucket collect_lookback_stats FIRST_PASS_UNRECORDED NO_LABEL UNKNOWN_LABEL _count
 collect_scorecard collect_label_breakdown CLAUSE_RE PROVENANCE_CLAUSE_RE CROSS_REPO_TOKEN_RE
 BARE_ISSUE_RE _clause_segments _local_issue_refs provenance_sources collect_discovery_chains
-summarize_discovered discovered_text""".split()
+summarize_discovered discovered_text _outside_provenance""".split()
 
 def definitions(path):
     src = open(path, encoding="utf-8").read()
@@ -330,7 +333,7 @@ bad = [n for n in NAMES if n not in lint or n not in stats
 assert not bad, f"mirror drift: {bad}"
 PY
 then
-  pass "T3: all 61 mirrored definitions are byte-identical to scripts/idd-lint.py"
+  pass "T3: all 62 mirrored definitions are byte-identical to scripts/idd-lint.py"
 else
   fail "T3: gi-stats.py's mirror drifted from scripts/idd-lint.py"
 fi
@@ -466,6 +469,48 @@ then
   pass "D: an unresolved hop gives a lower bound, the longest way back counts, a cycle and a long chain end"
 else
   fail "D: the Discovered-in chain walk is wrong"
+fi
+
+# ── F: a provenance marker that names the PR is not a follow-up bug (#787) ──
+# The PR's own review files a Bug issue for a problem the change did not
+# introduce; its `Discovered in #11` names the PR but must not flag it.
+if python3 - "$SRC_STATS" <<'PY'
+import runpy, sys
+lookback = runpy.run_path(sys.argv[1])["collect_lookback_stats"]
+MERGED, BEFORE, AFTER = "2026-03-01T12:00:00Z", "2026-02-01T12:00:00Z", "2026-03-09T12:00:00Z"
+rows = [{"ts": MERGED, "issue": 10, "pr": 11, "outcome": "merged"}]
+prs = [{"number": 11, "body": "Closes #10", "mergedAt": MERGED, "mergeCommit": {"oid": "a" * 40}}]
+own = {"number": 10, "state": "CLOSED", "stateReason": None, "createdAt": BEFORE,
+       "body": "", "title": "t", "labels": []}
+def later(body, labels=("bug",)):
+    return {"number": 40, "state": "OPEN", "stateReason": None, "createdAt": AFTER,
+            "body": body, "title": "t", "labels": [{"name": n} for n in labels]}
+def report(issue):
+    return lookback(rows, prs, [own, issue], [], None)
+discovered = ("<!-- idd:normalized v1 -->\n\n## Type\n\nBug (medium confidence)\n\n"
+              "## Metadata\n\n**Labels:** discovered (high confidence)\n\nDiscovered in #11\n")
+for label, issue in (
+        ("a normalized discovered Bug", later(discovered, labels=("discovered",))),
+        ("a bug-labelled marker-only body", later("A problem.\n\nDiscovered in #11\n")),
+        ("a lowercase marker", later("discovered in #11")),
+        ("a marker naming two sources", later("Discovered in #9, #11"))):
+    got = report(issue)
+    assert got["prs"]["followed_up"] == [] and got["prs"]["flagged"] == [], (label, got["prs"])
+    assert got["total"]["discovered"]["issues"] == [40], (label, got["total"]["discovered"])
+for label, issue in (
+        ("a mention on another line", later("Broke after #11 landed.\n\nDiscovered in #11\n")),
+        ("a PR link on another line", later("Discovered in #11\nSee https://github.com/acme/look/pull/11")),
+        ("another clause on the marker's line", later("Discovered in #9; Depends on #11")),
+        ("a mention before the marker on its line", later("Broke after #11 landed. Discovered in #9")),
+        ("a mention before a lowercase marker", later("Regression from #11, discovered in production")),
+        ("a mention with no marker", later("Broke after #11 landed"))):
+    got = report(issue)
+    assert got["prs"]["followed_up"] == [11], (label, got["prs"])
+PY
+then
+  pass "F: a Bug issue that names the PR only in its Discovered-in marker is not a follow-up; any other mention is"
+else
+  fail "F: a provenance marker naming the PR sets, or a plain mention no longer sets, the follow-up signal"
 fi
 
 # ── Edge exits ──
