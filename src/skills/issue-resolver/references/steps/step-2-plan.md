@@ -263,13 +263,14 @@ the selected option's `files_to_modify` + `files_to_create` paths (the `light` p
 named files). Bind `policy_base="$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)"`,
 run `git fetch origin -- "$policy_base"`, then
 `printf '%s' "$sensitive_json" | python3 shared/scripts/gi-sensitive.py --classify --policy-ref "origin/${policy_base}"`.
-The repo's `risk.*` rules (`risk.sensitive_paths`, `risk.standard_paths`, `risk.profile.areas`)
+The repo's `risk.*` rules (`risk.sensitive_paths`, …)
 come from the default branch only, never this run's branch: the change must not set
 its own tier. Each reason names the `rule` that decided it.
 `sensitive: false` prints `○ Sensitive-change gate: not triggered` and moves on;
 `tier: sensitive` also revises the profile to `full` (upward only, *Step 0g*).
-Exit 3 means you built a malformed record — fix it and re-run — or, when stderr names
-the risk policy, the default branch's `.idd.yml` is invalid: stop. No `python3`, exit 2
+Exit 3 naming `refused the config there`, a `risk.` key or a `glob`: the default
+branch's `.idd.yml` is invalid — stop, print stderr. Else fix your record and re-run
+once; a second exit 3 stops. No `python3`, exit 2
 or 4: print `⚠ gi-sensitive unavailable — treating the change as sensitive` and run
 the gate; never re-derive the classes by hand. **Fail closed:** a classifier that
 could not run never means "not sensitive" — any doubt triggers the gate.

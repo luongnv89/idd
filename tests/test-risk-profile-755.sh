@@ -62,6 +62,9 @@
 #       schema-view bundles never call `risk` unvalidated.
 #   R18 a worst-case policy on a 4,096-character path stays fast; a class of
 #       huge code-point ranges compiles at once.
+#   R19 resolver Step 2 reads every exit 3 from the default branch's config
+#       (gi-config's refusal, a risk key, a glob) as a stop, and an exit 3
+#       naming the record it built as fixable once (#783).
 #   B1  break-glass is pinned in the docs: merge floor (fresh labels, the
 #       deciding rule of a relaxed tier, only a person adds the label),
 #       reference, auto-pilot return field, and the run-log row written only
@@ -986,6 +989,46 @@ start = time.monotonic()
 mod.compile_glob("[" + "\x00-\U0010ffff" * 60 + "]")
 check("R18: a class of 60 full code-point ranges compiles at once (ranges, never expanded)",
       time.monotonic() - start < 1, f"{time.monotonic() - start:.2f}s")
+
+# ── R19: Step 2 tells the default branch's invalid config from a bad record (#783) ──
+# A risk block beside an invalid non-risk key makes gi-config refuse the whole
+# file; its stderr names neither "risk policy" nor the record, so Step 2 must
+# read the stop from what the script really prints, never retry the record.
+step2 = open(os.path.join(ROOT, "src", "skills", "issue-resolver", "references", "steps", "step-2-plan.md")).read()
+trigger = " ".join(step2.split("**1. Trigger.**", 1)[-1].split("**2. Falsifiable", 1)[0].split())
+m = re.search(r"Exit 3 naming (.*?): the default branch's `\.idd\.yml` is invalid", trigger)
+check("R19: Step 2 names the stderr that marks the default branch's invalid config", m is not None, trigger[:240])
+stop = re.findall(r"`([^`]+)`", m.group(1)) if m else []
+
+
+def policy_fault(err):
+    return bool(stop) and any(token in err for token in stop)
+
+
+code, _, err = classify({"labels": [], "paths": ["src/a.py"]}, "origin/p-invalidrisk")
+check("R19: a risk block beside an invalid non-risk key is an exit 3 Step 2 reads as a stop",
+      code == 3 and policy_fault(err), f"{code} {err.strip()} {stop}")
+for ref in ("p-badlead", "p-baddots", "p-badlong", "p-many", "p-badarea", "p-noglob", "p-backslash",
+            "p-badwhy", "p-badsummary", "p-badlabel", "p-badlabelvuln"):
+    code, _, err = classify({"labels": [], "paths": ["src/a.py"]}, f"origin/{ref}")
+    check(f"R19: origin/{ref}'s exit 3 reads as a stop", code == 3 and policy_fault(err), f"{code} {err.strip()}")
+for name, body in (("r19-backslash", 'print(json.dumps({"config": {"risk.standard_paths": ["a\\\\b"]}, "config_source": "ref:" + oid}))'),
+                   ("r19-noglob", 'print(json.dumps({"config": {"risk.sensitive_paths": ["./."]}, "config_source": "ref:" + oid}))'),
+                   ("r19-enforce", 'print(json.dumps({"config": {"risk.profile_enforce": "yes"}, "config_source": "ref:" + oid}))')):
+    code, _, err = classify({"labels": [], "paths": ["src/a.py"]}, "origin/p-basic", script=stub_layout(name, STUB % body))
+    check(f"R19: gi-sensitive's own {name[4:]} refusal reads as a stop", code == 3 and policy_fault(err), f"{code} {err.strip()}")
+for what, record, ref in (("labels not a list", {"labels": 1, "paths": []}, "origin/p-basic"),
+                          ("a missing key", {"labels": []}, "origin/p-basic"),
+                          ("an unknown key", {"labels": [], "paths": [], "x": 1}, "origin/p-basic"),
+                          ("a path above the root", {"labels": [], "paths": ["../x"]}, "origin/p-basic"),
+                          ("a malformed diff", {"labels": [], "paths": [], "diff": "main"}, "origin/p-basic"),
+                          ("a malformed --policy-ref", {"labels": [], "paths": []}, "origin/a..b")):
+    code, _, err = classify(record, ref)
+    check(f"R19: {what} is an exit 3 Step 2 reads as its own record, fixable", code == 3 and bool(stop) and not policy_fault(err),
+          f"{code} {err.strip()}")
+check("R19: the record retry is bounded: one re-run, then a second exit 3 stops",
+      "re-run once" in trigger and "a second exit 3 stops" in trigger, trigger[:240])
+check("R19: the stop never waits for stderr to name the risk policy", "names the risk policy" not in trigger)
 
 print(f"PY_RESULT {PASS} {FAIL}")
 sys.exit(1 if FAIL else 0)
