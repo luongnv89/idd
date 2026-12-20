@@ -996,7 +996,7 @@ check("R18: a class of 60 full code-point ranges compiles at once (ranges, never
 # read the stop from what the script really prints, never retry the record.
 step2 = open(os.path.join(ROOT, "src", "skills", "issue-resolver", "references", "steps", "step-2-plan.md")).read()
 trigger = " ".join(step2.split("**1. Trigger.**", 1)[-1].split("**2. Falsifiable", 1)[0].split())
-m = re.search(r"Exit 3 whose stderr names (.*?) means the default branch's `\.idd\.yml` is invalid", trigger)
+m = re.search(r"Exit 3 naming (.*?): the default branch's `\.idd\.yml` is invalid", trigger)
 check("R19: Step 2 names the stderr that marks the default branch's invalid config", m is not None, trigger[:240])
 stop = re.findall(r"`([^`]+)`", m.group(1)) if m else []
 
@@ -1027,7 +1027,7 @@ for what, record, ref in (("labels not a list", {"labels": 1, "paths": []}, "ori
     check(f"R19: {what} is an exit 3 Step 2 reads as its own record, fixable", code == 3 and bool(stop) and not policy_fault(err),
           f"{code} {err.strip()}")
 check("R19: the record retry is bounded: one re-run, then a second exit 3 stops",
-      "re-run once" in trigger and "a second one after that fix, is the same stop" in trigger, trigger[:240])
+      "re-run once" in trigger and "a second exit 3 stops" in trigger, trigger[:240])
 check("R19: the stop never waits for stderr to name the risk policy", "names the risk policy" not in trigger)
 
 print(f"PY_RESULT {PASS} {FAIL}")
