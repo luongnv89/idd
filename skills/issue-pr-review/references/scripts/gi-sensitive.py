@@ -149,9 +149,9 @@ plan, writing rebuttals — stays with the agent.
     3. A path matching `risk.standard_paths[i]` loses its table hit, which
        moves to `relaxed` with rule `risk.standard_paths[i]` — except a hit in
        PROTECTED_CLASSES (ci-workflow, secrets, access-policy,
-       security-config, verification-config), which no rule can drop;
-       verification config reported under an earlier class stays, as
-       verification-config. Labels are never dropped.
+       security-config, verification-config), which no rule can drop.
+       Verification config under an earlier class is reported as
+       verification-config, matched or not. Labels are never dropped.
     4. A path matching an area of `risk.profile.areas[j]` gives
        {…, class: "repo-profile", rule: "risk.profile.areas[j]", area, why}:
        a reason when `risk.profile_enforce` is true, else an `observed` entry
@@ -426,7 +426,7 @@ def path_class(raw: str) -> str | None:
 def _verification(low_name: str) -> bool:
     """Verification config by name. path_class tests it last, so under an auth,
     infra or migration name it reports that class; classify_with_policy asks
-    here too, so the file stays protected whatever class it reports."""
+    here too, so the file stays protected and is named verification-config."""
     return (
         low_name in VERIFICATION_FILES or low_name.startswith(VERIFICATION_PREFIXES)
         or (low_name.startswith("tsconfig") and low_name.endswith(".json"))
@@ -809,7 +809,7 @@ def classify_with_policy(labels: list[str], items: list[tuple[str, str]], policy
             protected = cls in PROTECTED_CLASSES or _verification(text.rsplit("/", 1)[-1].lower())
             if index is not None and not protected:
                 relaxed.append({**hit, "rule": f"risk.standard_paths[{index}]"})
-            elif index is not None and cls not in PROTECTED_CLASSES:
+            elif protected and cls not in PROTECTED_CLASSES:
                 reasons.append({**hit, "class": "verification-config", "rule": "table:verification-config"})
             else:
                 (observed if cls in OBSERVE_ONLY else reasons).append(hit)

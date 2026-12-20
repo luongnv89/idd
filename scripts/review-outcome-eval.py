@@ -25,9 +25,10 @@ build inputs
                       closingIssuesReferences
   --issues FILE       gh issue list --state all --json number,title,body,
                       labels,state,stateReason,createdAt
-  --history FILE      git log --format='%H %P%n%B%x00' origin/main, from a
-                      full (not shallow) clone; the parents give each entry's
-                      base (a history without them leaves `base` null)
+  --history FILE      git log --format='%H %P%n%B%x00' of the default branch
+                      (origin/<default>), from a full (not shallow) clone;
+                      the parents give each entry's base (a history without
+                      them leaves `base` null)
   --timeline DIR      optional: <N>.json per issue, from
                       gh api repos/OWNER/NAME/issues/<N>/timeline --paginate
                       --slurp (a list of events, or a list of pages)
@@ -273,11 +274,12 @@ CAUSE_NEG_RE = re.compile(
     re.I)
 # "Fixed since <sha> (#N) landed" dates a fix: it names no cause. At most two
 # words stand between the fix word and `since` ("Fixed on main since #N",
-# "Works again since #N"): "crashes on Windows since #N" is a cause, and so is
-# "It worked before but fails since #N".
+# "Works again since #N", "Fixed in v2.1 since #N": a dotted word such as a
+# version is one word): "crashes on Windows since #N" is a cause, and so are
+# "It worked before but fails since #N" and "Fixed in release v2.1 since #N".
 FIXED_LEAD_RE = re.compile(
     r"\b(?:fixed|resolved|solved|works|worked|working|passes|passed|passing)\s+"
-    r"(?:[\w’'-]+\s+){0,2}$", re.I)
+    r"(?:[\w’'.-]+\s+){0,2}$", re.I)
 CLOSING_RE = re.compile(r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b")
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?(?:^[ \t]*\1[ \t]*$|\Z)", re.S | re.M)
 BLOCK_START_RE = re.compile(r"(?:\n[ \t]*){2,}|\n[ \t]*(?=#{1,6}[ \t]|[-*+][ \t]|\d+[.)][ \t]|\|)")

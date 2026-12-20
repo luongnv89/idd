@@ -486,9 +486,18 @@ for path in ("src/auth/conftest.py", "packages/auth/vitest.config.ts", "packages
           and out["reasons"][0]["class"] == "verification-config" and out["break_glass_eligible"] is False,
           f"{code} {out} {err}")
 code, out, err = classify({"labels": [], "paths": ["packages/auth/jest.config.js"]}, "origin/p-none")
-check("R3: verification config under an auth name keeps its class and is not break-glass eligible",
-      code == 0 and out["tier"] == "sensitive" and out["reasons"][0]["class"] == "auth"
-      and out["break_glass_eligible"] is False, f"{code} {out} {err}")
+check("R3: verification config under an auth name is reported as verification-config with no risk rules "
+      "and is not break-glass eligible (#782)",
+      code == 0 and out["tier"] == "sensitive" and out["relaxed"] == [] and out["reasons"] == [
+          {"source": "path", "value": "packages/auth/jest.config.js", "class": "verification-config",
+           "rule": "table:verification-config"}] and out["break_glass_eligible"] is False, f"{code} {out} {err}")
+for ref in ("origin/p-none", "origin/p-allstd"):
+    code, out, err = classify({"labels": [], "paths": ["src/auth/pytest.ini"]}, ref)
+    check(f"R3: a test-runner config under an auth-named directory names verification-config among its "
+          f"reasons under {ref} (#782 AC1)",
+          code == 0 and out["tier"] == "sensitive" and out["relaxed"] == []
+          and "verification-config" in [r["class"] for r in out["reasons"]]
+          and out["break_glass_eligible"] is False, f"{code} {out} {err}")
 code, out, _ = classify({"labels": [], "paths": ["src/auth/login.ts"]}, "origin/p-allstd")
 check("R3: a non-protected class (auth) is relaxed by the same glob",
       code == 0 and out["tier"] == "standard" and out["relaxed"][0]["class"] == "auth")

@@ -19,7 +19,8 @@
 #       explicit cause negation ("not a defect in #N") anywhere does;
 #       negations (`neither` too) in the same sentence, quotes, fenced and
 #       inline code, HTML comments, a parenthetical or `Fixed since`, recovery
-#       wording up to two words before `since` (`Works again since`), a bare
+#       wording up to two words before `since` (`Works again since`, a dotted
+#       word such as `Fixed in v2.1 since` too), a bare
 #       `Follows`, `Issue #N added to`, `#N added to the release notes` or a
 #       scope, a cross-repo ref, a `since` without a bug label and an issue
 #       filed before the merge do not;
@@ -61,10 +62,11 @@
 #       and never a mutation; the check itself refuses each writing form, a
 #       quote-spliced `g''h` too
 #   D   docs: the procedure's key sentences (no writes, the unshallow step,
-#       the blind case repository, the blind judge, the hand-written defect,
-#       found_in_review and the two rates, the undo chain, step 3's edit
-#       check, the limits), replay-set and DEVELOPMENT.md pointers, the
-#       changelog
+#       the default-branch history command, run in a clone whose default is
+#       not main, the blind case repository, the blind judge, the
+#       hand-written defect, found_in_review and the two rates, the undo
+#       chain, step 3's edit check, the limits), replay-set and DEVELOPMENT.md
+#       pointers, the changelog
 #
 # Hermetic: fixtures under tests/fixtures/review-outcome-eval/, no network.
 #
@@ -289,10 +291,11 @@ entries = {e["pr"]: e for e in json.load(open(sys.argv[1]))}
 # the next sentence; 410 "#410 added to the scanner. The backlog grew …" (the sentence
 # ends before the tracking word), 414 "It worked before but fails since #414" (three
 # words between the fix word and `since`); 415 "CI missed it; the review of #415 caught
-# it" (a miss before the review phrase is another actor's)
+# it" (a miss before the review phrase is another actor's); 417 "Fixed in release v2.1
+# since #417" (three words, one of them dotted)
 assert sorted(entries) == [*range(201, 220), 240, 241, 242, 246, 247, 248, 263, 266, 267, 268,
                            269, *range(270, 278), 280, 281, *range(282, 299), *range(401, 408),
-                           410, 414, 415], sorted(entries)
+                           410, 414, 415, 417], sorted(entries)
 for n, e in entries.items():
     assert e["signal"] == ["followed_up"], e
     refs = {241: ["#341", "#342"], 242: ["#343"]}.get(n, [f"#{n + 100}"])
@@ -336,16 +339,16 @@ fi
 # "Fixed since 1234567 (#279) landed"; 408 "#408 added to the release notes", 409
 # "Linked #409 added to the v2.1 scope"; recovery wording before `since`: 411 "Fixed on
 # main since #411", 412 "Works again since #412", 413 "It has been working fine since
-# #413"
+# #413", 416 "Fixed in v2.1 since #416" (a dotted word is one word)
 if python3 - "$TMP/fu.json" <<'PY'
 import json, sys
 prs = {e["pr"] for e in json.load(open(sys.argv[1]))}
 bad = {*range(220, 240), 299, 260, 261, 262, 264, 265, 278, 279, 244, 245, 249, 200, 408, 409,
-       411, 412, 413}
+       411, 412, 413, 416}
 assert not prs & bad, sorted(prs & bad)
 PY
 then
-  pass "B6: negated (in the same sentence, or an explicit cause negation anywhere), quoted, fenced, inline-code, commented, parenthetical, cross-repo, bare-Follows, wrong-label, earlier, board-added (release notes and a scope too) and fixed-since (\"Fixed on main since\", \"Works again since\") issues are not entries"
+  pass "B6: negated (in the same sentence, or an explicit cause negation anywhere), quoted, fenced, inline-code, commented, parenthetical, cross-repo, bare-Follows, wrong-label, earlier, board-added (release notes and a scope too) and fixed-since (\"Fixed on main since\", \"Works again since\", \"Fixed in v2.1 since\") issues are not entries"
 else
   fail "B6: a negative follow-up case became an entry"
 fi
@@ -978,6 +981,32 @@ if doc_has 'git rev-parse --is-shallow-repository' && doc_has 'git fetch --unsha
   pass "D: the doc unshallows first, has the hand-written defect step, the follow-up label and the no-defect rule"
 else
   fail "D: the unshallow step, the hand-written defect step or the no-defect rule is missing"
+fi
+# The history command reads the repository's default branch, whatever its name
+# (#790): pin the doc's two lines, then run them, taken from the doc, in a clone
+# whose only branch is `trunk`, with a stub gh that names it.
+db_bind="$(grep -F 'default_branch="$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)"' "$DOC" | head -n1 || true)"
+db_log="$(grep -F "git log --format='%H %P%n%B%x00' \"origin/\$default_branch\" > \"\$work/history.txt\"" "$DOC" | head -n1 || true)"
+DB="$TMP/default-branch"
+mkdir -p "$DB/bin" "$DB/work"
+git init -q "$DB/seed"
+git -C "$DB/seed" checkout -q -b trunk
+git -C "$DB/seed" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m "first on trunk"
+git clone -q --bare "$DB/seed" "$DB/origin.git"
+git clone -q "$DB/origin.git" "$DB/clone"
+printf '#!/bin/sh\necho trunk\n' > "$DB/bin/gh"; chmod +x "$DB/bin/gh"
+trunk_sha="$(git -C "$DB/seed" rev-parse trunk)"
+db_ran=0
+if [ -n "$db_bind" ] && [ -n "$db_log" ] \
+   && (cd "$DB/clone" && work="$DB/work" PATH="$DB/bin:$PATH" bash -c "$db_bind
+$db_log") \
+   && grep -qF "$trunk_sha" "$DB/work/history.txt"; then
+  db_ran=1
+fi
+if [ "$db_ran" -eq 1 ] && ! grep -qE 'git log [^`]*origin/main' "$DOC"; then
+  pass "D: the history command binds the default branch and, run in a clone whose default is trunk, logs trunk's history"
+else
+  fail "D: the history command does not read the repository's default branch"
 fi
 if doc_has "**The set is small.**" \
    && doc_has "**The history is public.**" \
