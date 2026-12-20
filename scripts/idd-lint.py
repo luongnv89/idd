@@ -330,6 +330,19 @@ def provenance_sources(body: str) -> list[str]:
     return sources
 
 
+def _outside_provenance(body: str) -> str:
+    """A body with the text of its `Discovered in` markers (§2.2) blanked out,
+    from the marker on, so a reference that is only an issue's provenance is not
+    read as a mention."""
+    kept = []
+    for line in body.splitlines():
+        for segment in _clause_segments(line, PROVENANCE_CLAUSE_RE):
+            start = CLAUSE_RE.search(segment).start()
+            line = line.replace(segment, segment[:start] + " ", 1)
+        kept.append(line)
+    return "\n".join(kept)
+
+
 def _check_issue_provenance(context: IssueLintContext) -> list[Finding]:
     sources = ["#" + ref for ref in provenance_sources(context.body)]
     if not sources:
@@ -1684,9 +1697,11 @@ def collect_lookback_stats(
     is not on the page cannot be judged and does not count.
 
     followed_up: another issue, created after the merge (page `mergedAt`, else
-    the commit time), whose body references `#<pr>` or `/pull/<pr>` and which
-    is a bug: a `bug` label, a title starting `Bug:`, or a `## Type` of Bug.
-    The run's own issue is skipped. An issue labelled `auto-pilot-followup` is
+    the commit time), whose body references `#<pr>` or `/pull/<pr>` outside its
+    `Discovered in` markers and which is a bug: a `bug` label, a title starting
+    `Bug:`, or a `## Type` of Bug. A marker that names the PR says the issue was
+    found while working on it, not caused by it, so it counts under `discovered`
+    and never as a follow-up. The run's own issue is skipped. An issue labelled `auto-pilot-followup` is
     planned work: it never counts as followed_up and counts as
     `planned_followups` instead, bug or not.
 
@@ -1796,7 +1811,7 @@ def collect_lookback_stats(
                 if (
                     other.get("number") == run["issue"]
                     or merged_at is None or created is None or created <= merged_at
-                    or not reference.search(other.get("body") or "")
+                    or not reference.search(_outside_provenance(other.get("body") or ""))
                 ):
                     continue
                 if PLANNED_FOLLOWUP_LABEL in _label_names(other):
