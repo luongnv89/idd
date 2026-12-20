@@ -62,10 +62,11 @@
 #       and never a mutation; the check itself refuses each writing form, a
 #       quote-spliced `g''h` too
 #   D   docs: the procedure's key sentences (no writes, the unshallow step,
-#       the blind case repository, the blind judge, the hand-written defect,
-#       found_in_review and the two rates, the undo chain, step 3's edit
-#       check, the limits), replay-set and DEVELOPMENT.md pointers, the
-#       changelog
+#       the default-branch history command, run in a clone whose default is
+#       not main, the blind case repository, the blind judge, the
+#       hand-written defect, found_in_review and the two rates, the undo
+#       chain, step 3's edit check, the limits), replay-set and DEVELOPMENT.md
+#       pointers, the changelog
 #
 # Hermetic: fixtures under tests/fixtures/review-outcome-eval/, no network.
 #
@@ -980,6 +981,32 @@ if doc_has 'git rev-parse --is-shallow-repository' && doc_has 'git fetch --unsha
   pass "D: the doc unshallows first, has the hand-written defect step, the follow-up label and the no-defect rule"
 else
   fail "D: the unshallow step, the hand-written defect step or the no-defect rule is missing"
+fi
+# The history command reads the repository's default branch, whatever its name
+# (#790): pin the doc's two lines, then run them, taken from the doc, in a clone
+# whose only branch is `trunk`, with a stub gh that names it.
+db_bind="$(grep -F 'default_branch="$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)"' "$DOC" | head -n1 || true)"
+db_log="$(grep -F "git log --format='%H %P%n%B%x00' \"origin/\$default_branch\" > \"\$work/history.txt\"" "$DOC" | head -n1 || true)"
+DB="$TMP/default-branch"
+mkdir -p "$DB/bin" "$DB/work"
+git init -q "$DB/seed"
+git -C "$DB/seed" checkout -q -b trunk
+git -C "$DB/seed" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m "first on trunk"
+git clone -q --bare "$DB/seed" "$DB/origin.git"
+git clone -q "$DB/origin.git" "$DB/clone"
+printf '#!/bin/sh\necho trunk\n' > "$DB/bin/gh"; chmod +x "$DB/bin/gh"
+trunk_sha="$(git -C "$DB/seed" rev-parse trunk)"
+db_ran=0
+if [ -n "$db_bind" ] && [ -n "$db_log" ] \
+   && (cd "$DB/clone" && work="$DB/work" PATH="$DB/bin:$PATH" bash -c "$db_bind
+$db_log") \
+   && grep -qF "$trunk_sha" "$DB/work/history.txt"; then
+  db_ran=1
+fi
+if [ "$db_ran" -eq 1 ] && ! grep -qE 'git log [^`]*origin/main' "$DOC"; then
+  pass "D: the history command binds the default branch and, run in a clone whose default is trunk, logs trunk's history"
+else
+  fail "D: the history command does not read the repository's default branch"
 fi
 if doc_has "**The set is small.**" \
    && doc_has "**The history is public.**" \

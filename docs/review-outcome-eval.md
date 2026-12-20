@@ -17,12 +17,14 @@ comments on, labels, reopens or merges anything.
 
 ## Build the set
 
-From the repository root, with `gh` authenticated. `$repo` is `OWNER/NAME`.
+From the repository root, with `gh` authenticated. `$repo` is `OWNER/NAME` and
+`$default_branch` its default branch, whatever it is named.
 First make the history complete: a shallow clone cuts it short, and a revert
 older than the cut is silently missing.
 
 ```bash
 repo="$(gh repo view --json nameWithOwner --jq .nameWithOwner)"
+default_branch="$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)"
 if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
   git fetch --unshallow origin
 fi
@@ -33,7 +35,7 @@ gh pr list --state merged --limit 1000 \
   > "$work/merged.json"
 gh issue list --state all --limit 1000 \
   --json number,title,body,labels,state,stateReason,createdAt > "$work/issues.json"
-git log --format='%H %P%n%B%x00' origin/main > "$work/history.txt"
+git log --format='%H %P%n%B%x00' "origin/$default_branch" > "$work/history.txt"
 stats="$(python3 src/shared/scripts/gi-stats.py --json --limit 500)"
 printf '%s\n' "$stats" > "$work/stats.json"
 python3 -c 'import json,sys
@@ -211,9 +213,9 @@ reviewer prompt, `src/shared/agents/code-reviewer.md`, the same agent
 `/issue-pr-review` spawns, once per entry:
 
 1. **Make a case repository that holds only two commits.** A worktree of the
-   checkout shares its refs, so `git log origin/main` would show the revert;
-   a fresh repository fetches exactly `base` and `pre_merge_head`, under
-   neutral branch names:
+   checkout shares its refs, so `git log "origin/$default_branch"` would show
+   the revert; a fresh repository fetches exactly `base` and `pre_merge_head`,
+   under neutral branch names:
 
    ```bash
    case_dir="$(mktemp -d)"   # a fresh directory: never inside or above $work
