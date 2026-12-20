@@ -25,9 +25,10 @@ build inputs
                       closingIssuesReferences
   --issues FILE       gh issue list --state all --json number,title,body,
                       labels,state,stateReason,createdAt
-  --history FILE      git log --format='%H %P%n%B%x00' origin/main, from a
-                      full (not shallow) clone; the parents give each entry's
-                      base (a history without them leaves `base` null)
+  --history FILE      git log --format='%H %P%n%B%x00' of the default branch
+                      (origin/<default>), from a full (not shallow) clone;
+                      the parents give each entry's base (a history without
+                      them leaves `base` null)
   --timeline DIR      optional: <N>.json per issue, from
                       gh api repos/OWNER/NAME/issues/<N>/timeline --paginate
                       --slurp (a list of events, or a list of pages)
