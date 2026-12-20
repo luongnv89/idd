@@ -29,6 +29,11 @@ CIWAIT="$SRC_SCRIPTS/gi-ci-wait.py"
 GIISSUE="$SRC_SCRIPTS/gi-issue.py"
 GIBRANCH="$SRC_SCRIPTS/gi-branch.py"
 
+# Run in interactive mode whatever the caller exported: the AC1 mode contract
+# checks interactive mode by leaving IDD_AUTO_MODE unset, and an auto-pilot
+# session exports IDD_AUTO_MODE=1 (#794). Auto-mode checks set it per call.
+unset IDD_AUTO_MODE
+
 PASS=0
 FAIL=0
 
