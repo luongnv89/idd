@@ -20,6 +20,8 @@ FAIL=0
 
 pass() { echo "  ✓ $1"; PASS=$((PASS + 1)); }
 fail() { echo "  ✗ $1"; FAIL=$((FAIL + 1)); }
+# judged <output> — print, under a failed check, the output that check judged
+judged() { printf '%s\n' "$1" | sed 's/^/      /'; }
 
 # expect <0|1> <label> <args...>  — run idd-lint, compare exit code
 expect() {
@@ -897,11 +899,11 @@ awk -v l="$PRODUCED" '{print} /^- \*\*Reproduction:/{print l}' "$TMP/pr-good.md"
 sed 's/locally modified unknown/locally modified no/' "$TMP/pr-produced.md" > "$TMP/pr-produced-bad.md"
 r="$(python3 "$LINT" pr "$TMP/pr-produced.md" --title "fix(auth): resolve mobile redirect loop (#42)" 2>&1; echo "|$?")"
 case "$r" in *"✓ [P07]"*"|0") pass "T31c: filled template line passes P07" ;;
-  *) fail "T31c: filled template line passes P07" ;; esac
+  *) fail "T31c: filled template line passes P07"; judged "$r" ;; esac
 for f in pr-good pr-produced-bad; do
   r="$(python3 "$LINT" pr "$TMP/$f.md" --title "fix(auth): resolve mobile redirect loop (#42)" 2>&1; echo "|$?")"
   case "$r" in *"⚠ [P07]"*"Errors: 0"*"|0") pass "T31d: $f warns (P07) without failing" ;;
-    *) fail "T31d: $f warns (P07) without failing" ;; esac
+    *) fail "T31d: $f warns (P07) without failing"; judged "$r" ;; esac
 done
 
 # AC2: the line, as the last paragraph of a commit message, is never a trailer.
@@ -972,13 +974,15 @@ add_results pr-verif-dup "$VCLEAN" "$VNONE"
 add_results pr-verif-bad "$(printf '%s' "$VCLEAN" | sed 's/ · review .*$//')"
 lint_r() { python3 "$LINT" pr "$TMP/$1.md" --title "fix(auth): resolve mobile redirect loop (#42)" 2>&1; echo "|$?"; }
 for f in pr-verif-clean pr-verif-none; do
-  case "$(lint_r "$f")" in *"✓ [P08]"*"|0") pass "T32c: $f passes P08" ;;
-    *) fail "T32c: $f passes P08" ;; esac
+  r="$(lint_r "$f")"
+  case "$r" in *"✓ [P08]"*"|0") pass "T32c: $f passes P08" ;;
+    *) fail "T32c: $f passes P08"; judged "$r" ;; esac
 done
 for pair in "pr-good:no '" "pr-verif-dup:appears 2 times" "pr-verif-bad:malformed"; do
   f="${pair%%:*}" why="${pair#*:}"
-  case "$(lint_r "$f")" in *"⚠ [P08] "*"$why"*"Errors: 0"*"|0") pass "T32d: $f warns (P08: $why) without failing" ;;
-    *) fail "T32d: $f warns (P08: $why) without failing" ;; esac
+  r="$(lint_r "$f")"
+  case "$r" in *"⚠ [P08] "*"$why"*"Errors: 0"*"|0") pass "T32d: $f warns (P08: $why) without failing" ;;
+    *) fail "T32d: $f warns (P08: $why) without failing"; judged "$r" ;; esac
 done
 
 # Trailer safety: with the QA marker dropped, Test Results can sit at the end

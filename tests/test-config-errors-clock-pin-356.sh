@@ -338,6 +338,20 @@ else
   fail "T3.3: the clock pin does not bracket the T25d fixture it protects"
 fi
 
+# report_lint_failure <log> — every failing check of a lint run, then the
+# whole output the check judged. Nothing is cut: a failure that does not
+# reproduce on a rerun leaves only this, and the run's own log is deleted on
+# exit (#776). A run that stopped before its first check has no ✗ line, so the
+# grep is guarded instead of aborting the script under set -e and pipefail.
+report_lint_failure() {
+  local log="$1"
+  echo "      failing checks:"
+  grep -E '✗' "$log" | sed 's/^/        /' \
+    || echo "        (none — the run stopped before reporting a check)"
+  echo "      output judged:"
+  sed 's/^/        /' "$log"
+}
+
 # T3.4: the suite passes under ambient zones that put local now on midnight —
 # the wall-clock window F-TEST-006 recorded. Two zones a second apart across
 # the boundary, so both sides of it are covered.
@@ -350,7 +364,7 @@ for z in "$MIDNIGHT_TZ" "$ROLLOVER_TZ"; do
     pass "T3.4: test-idd-lint.sh passes with ambient local time $ambient (TZ=$z)"
   else
     fail "T3.4: test-idd-lint.sh failed with ambient local time $ambient (TZ=$z)"
-    grep -E '✗' "$TMP/lint-$z.txt" | sed 's/^/      /' | head -5
+    report_lint_failure "$TMP/lint-$z.txt"
   fi
   if grep -qE "T25d\.0: clock pinned — TZ=IDD.* offset" "$TMP/lint-$z.txt"; then
     pass "T3.5: T25d ran on its own pinned zone despite ambient $ambient"
@@ -358,6 +372,22 @@ for z in "$MIDNIGHT_TZ" "$ROLLOVER_TZ"; do
     fail "T3.5: T25d did not report a pinned zone under ambient $ambient"
   fi
 done
+
+# T3.6: the T3.4 failure report holds every failing check and the output it
+# judged, and survives a log with no ✗ line at all.
+for i in 1 2 3 4 5 6 7; do echo "  ✗ T9$i: synthetic failure $i"; done > "$TMP/report-fail.log"
+echo "      judged: synthetic lint output" >> "$TMP/report-fail.log"
+echo "Traceback: synthetic crash before any check" > "$TMP/report-crash.log"
+REPORT_FAIL="$(report_lint_failure "$TMP/report-fail.log")"
+REPORT_CRASH="$(report_lint_failure "$TMP/report-crash.log")"
+if [ "$(printf '%s\n' "$REPORT_FAIL" | grep -c '✗ T9')" -ge 14 ] \
+   && printf '%s\n' "$REPORT_FAIL" | grep -qF 'judged: synthetic lint output' \
+   && printf '%s\n' "$REPORT_CRASH" | grep -qF 'Traceback: synthetic crash before any check' \
+   && printf '%s\n' "$REPORT_CRASH" | grep -qF '(none — the run stopped before reporting a check)'; then
+  pass "T3.6: a failing lint run reports every failing check and the output it judged"
+else
+  fail "T3.6: the lint failure report cuts failing checks or the output they judged"
+fi
 
 echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
 echo "  Passed: $PASS"
