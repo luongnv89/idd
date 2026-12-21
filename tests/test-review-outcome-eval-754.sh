@@ -20,7 +20,9 @@
 #       negations (`neither` too) in the same sentence, quotes, fenced and
 #       inline code, HTML comments, a parenthetical or `Fixed since`, recovery
 #       wording up to two words before `since` (`Works again since`, a dotted
-#       word such as `Fixed in v2.1 since` too), a bare
+#       word such as `Fixed in v2.1 since` too, but never a failure word,
+#       nor a negated or stopped work word: `Not working on Windows since`
+#       and `Stopped working since` name a cause), a bare
 #       `Follows`, `Issue #N added to`, `#N added to the release notes` or a
 #       scope, a cross-repo ref, a `since` without a bug label and an issue
 #       filed before the merge do not;
@@ -292,10 +294,13 @@ entries = {e["pr"]: e for e in json.load(open(sys.argv[1]))}
 # ends before the tracking word), 414 "It worked before but fails since #414" (three
 # words between the fix word and `since`); 415 "CI missed it; the review of #415 caught
 # it" (a miss before the review phrase is another actor's); 417 "Fixed in release v2.1
-# since #417" (three words, one of them dotted)
+# since #417" (three words, one of them dotted); broken wording before `since`: 418 "Not
+# working on Windows since #418", 419 "Stopped working on Windows since #419", 420
+# "Passing null crashes since #420" (a failure word is never recovery), 421 "No longer
+# works since #421"
 assert sorted(entries) == [*range(201, 220), 240, 241, 242, 246, 247, 248, 263, 266, 267, 268,
                            269, *range(270, 278), 280, 281, *range(282, 299), *range(401, 408),
-                           410, 414, 415, 417], sorted(entries)
+                           410, 414, 415, *range(417, 422)], sorted(entries)
 for n, e in entries.items():
     assert e["signal"] == ["followed_up"], e
     refs = {241: ["#341", "#342"], 242: ["#343"]}.get(n, [f"#{n + 100}"])
@@ -339,16 +344,18 @@ fi
 # "Fixed since 1234567 (#279) landed"; 408 "#408 added to the release notes", 409
 # "Linked #409 added to the v2.1 scope"; recovery wording before `since`: 411 "Fixed on
 # main since #411", 412 "Works again since #412", 413 "It has been working fine since
-# #413", 416 "Fixed in v2.1 since #416" (a dotted word is one word)
+# #413", 416 "Fixed in v2.1 since #416" (a dotted word is one word), 422 "Fixed the
+# crash since #422" (a failure word after a fix word is what was fixed), 423 "It has not
+# stopped working since #423" (a negated stop), 424 "Works without errors since #424"
 if python3 - "$TMP/fu.json" <<'PY'
 import json, sys
 prs = {e["pr"] for e in json.load(open(sys.argv[1]))}
 bad = {*range(220, 240), 299, 260, 261, 262, 264, 265, 278, 279, 244, 245, 249, 200, 408, 409,
-       411, 412, 413, 416}
+       411, 412, 413, 416, 422, 423, 424}
 assert not prs & bad, sorted(prs & bad)
 PY
 then
-  pass "B6: negated (in the same sentence, or an explicit cause negation anywhere), quoted, fenced, inline-code, commented, parenthetical, cross-repo, bare-Follows, wrong-label, earlier, board-added (release notes and a scope too) and fixed-since (\"Fixed on main since\", \"Works again since\", \"Fixed in v2.1 since\") issues are not entries"
+  pass "B6: negated (in the same sentence, or an explicit cause negation anywhere), quoted, fenced, inline-code, commented, parenthetical, cross-repo, bare-Follows, wrong-label, earlier, board-added (release notes and a scope too) and fixed-since (\"Fixed on main since\", \"Works again since\", \"Fixed in v2.1 since\", \"Fixed the crash since\", \"has not stopped working since\") issues are not entries"
 else
   fail "B6: a negative follow-up case became an entry"
 fi
