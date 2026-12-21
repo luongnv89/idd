@@ -278,8 +278,24 @@ CAUSE_NEG_RE = re.compile(
 # version is one word): "crashes on Windows since #N" is a cause, and so are
 # "It worked before but fails since #N" and "Fixed in release v2.1 since #N".
 FIXED_LEAD_RE = re.compile(
-    r"\b(?:fixed|resolved|solved|works|worked|working|passes|passed|passing)\s+"
-    r"(?:[\w’'.-]+\s+){0,2}$", re.I)
+    r"\b(?:fixed|resolved|solved|(works|worked|working|passes|passed|passing))\s+"
+    r"((?:[\w’'.-]+\s+){0,2})$", re.I)
+# A failure verb after a work word says it broke: "Works but crashes since #N",
+# "Passing null crashes since #N". After "without", "no" or an article it is a
+# noun ("Works without errors since #N"), and after a fix word it is what was
+# fixed ("Fixed the crash since #N"): both stay recovery wording.
+FAILURE_GAP_RE = re.compile(
+    r"(?<!\bwithout\s)(?<!\bno\s)(?<!\bany\s)(?<!\bthe\s)(?<!\ba\s)(?<!\ban\s)"
+    r"\b(?:crash|fail|break|broke|error|hang|throw|panic)\w*", re.I)
+# Wording that negates or stops a work word before `since` says the change broke
+# it, so it names a cause: "Not working on Windows since #N", "Stopped working
+# since #N", "No longer works since #N", "Doesn't pass since #N". The negation is
+# the defect's own wording, so neither negation check refuses that reference. A
+# negated stop is not broken: "It has not stopped working since #N" names none.
+BROKEN_LEAD_RE = re.compile(
+    rf"(?:{_NEG}|(?<!\bnot\s)(?<!n[’']t\s)(?<!\bnever\s)(?<!\blonger\s)"
+    r"\b(?:stop(?:ped|s)?|ceased?)\b)\s+(?:been\s+)?"
+    r"(?:work(?:s|ed|ing)?|pass(?:es|ed|ing)?)\s+(?:[\w’'.-]+\s+){0,2}$", re.I)
 CLOSING_RE = re.compile(r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b")
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?(?:^[ \t]*\1[ \t]*$|\Z)", re.S | re.M)
 BLOCK_START_RE = re.compile(r"(?:\n[ \t]*){2,}|\n[ \t]*(?=#{1,6}[ \t]|[-*+][ \t]|\d+[.)][ \t]|\|)")
@@ -373,14 +389,21 @@ def _prose(text: str) -> str:
     return re.sub(r"\s+", " ", text)
 
 
-def _sentence_at(text: str, pos: int, span: int = 1000) -> str:
-    """The sentence of `text` that holds `pos`, at most `span` characters on
-    either side of it."""
+def _sentence_span(text: str, pos: int, span: int = 1000) -> tuple[int, int]:
+    """(start, end) of the sentence of `text` that holds `pos`, at most
+    `span` characters on either side of it."""
     start = max(0, pos - span)
     for m in SENTENCE_END_RE.finditer(text, start, pos):
         start = m.end()
     m = SENTENCE_END_RE.search(text, pos, pos + span)
-    return text[start:m.end() if m else min(len(text), pos + span)]
+    return start, m.end() if m else min(len(text), pos + span)
+
+
+def _sentence_at(text: str, pos: int, span: int = 1000) -> str:
+    """The sentence of `text` that holds `pos`, at most `span` characters on
+    either side of it."""
+    start, end = _sentence_span(text, pos, span)
+    return text[start:end]
 
 
 def _sentence_from(text: str, pos: int, span: int = 1000) -> str:
@@ -537,11 +560,13 @@ def _cause_refs(issue: dict) -> list[tuple[int, frozenset[int]]]:
     hits: list[tuple[int, frozenset[int]]] = []
     explicit = frozenset(int(x) for m in CAUSE_NEG_RE.finditer(text) for x in m.groups() if x)
 
-    def take(m: re.Match, numbers) -> None:
+    def take(m: re.Match, numbers, broken: bool = False) -> None:
         before = text[max(0, m.start() - 80):m.start()]
-        if NEG_BEFORE_RE.search(before):
+        if not broken and NEG_BEFORE_RE.search(before):
             return
-        negated = frozenset(int(x) for x in NEG_REF_RE.findall(_sentence_at(text, m.start())))
+        lo, hi = _sentence_span(text, m.start())
+        negated = frozenset(int(n.group(1)) for n in NEG_REF_RE.finditer(text, lo, hi)
+                            if not (broken and n.end(1) == m.end(1)))
         hits.extend((int(x), negated | explicit) for x in numbers)
 
     for form in CAUSE_FORMS:
@@ -554,8 +579,14 @@ def _cause_refs(issue: dict) -> list[tuple[int, frozenset[int]]]:
                 start = max(text.rfind(". ", 0, m.start()), text.rfind("? ", 0, m.start()),
                             text.rfind("! ", 0, m.start())) + 1
                 lead = text[start:m.start()]
-                if lead.count("(") <= lead.count(")") and not FIXED_LEAD_RE.search(lead):
-                    take(m, [m.group(1)])
+                if lead.count("(") > lead.count(")"):
+                    continue
+                if BROKEN_LEAD_RE.search(lead):
+                    take(m, [m.group(1)], broken=True)
+                else:
+                    fixed = FIXED_LEAD_RE.search(lead)
+                    if not fixed or (fixed.group(1) and FAILURE_GAP_RE.search(fixed.group(2))):
+                        take(m, [m.group(1)])
     for m in FOLLOWS_THE_FORM.finditer(text):
         take(m, re.findall(r"#(\d+)", m.group(1)))
     for m in TITLE_FROM_FORM.finditer(title):

@@ -1447,5 +1447,96 @@
   "state": "CLOSED",
   "stateReason": "COMPLETED",
   "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 522,
+  "title": "issue 522",
+  "body": "Fixed the crash since #422. The parser is fine now.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 523,
+  "title": "issue 523",
+  "body": "It has not stopped working since #423. The parser is fine.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 524,
+  "title": "issue 524",
+  "body": "Works without errors since #424. The parser is fine.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 518,
+  "title": "issue 518",
+  "body": "Not working on Windows since #418. The crash is in the parser.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 519,
+  "title": "issue 519",
+  "body": "Stopped working on Windows since #419. The crash is in the parser.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 520,
+  "title": "issue 520",
+  "body": "Passing null crashes since #420. The crash is in the parser.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
+ },
+ {
+  "number": 521,
+  "title": "issue 521",
+  "body": "No longer works since #421. The crash is in the parser.",
+  "labels": [
+   {
+    "name": "bug"
+   }
+  ],
+  "state": "CLOSED",
+  "stateReason": "COMPLETED",
+  "createdAt": "2026-04-01T00:00:00Z"
  }
 ]
