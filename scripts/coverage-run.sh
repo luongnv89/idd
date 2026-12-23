@@ -416,7 +416,7 @@ printf '%s' '{"option":{"name":"","files_to_modify":[]}}' | run "$SCRIPTS/gi-pla
 # gi-spinoff — discovered verdicts and every split step, each answered once and
 # refused once (exit 3 for a bad request, exit 4 for a listing that was not read).
 SPIN_LISTING='{"existing":{"fetched":true,"issues":[]}}'
-SPIN_FINDING='{"kind":"note","title":"Name the retry limit","type":"Improvement","description":"The retry limit has one name.","current":"The limit is a bare number.","proposed":"The limit is a named setting.","criteria":[{"text":"The limit is read from one named setting","confidence":"high"}],"priority":"P3","effort":"XS","observation":"3 is repeated in two modules","location":"src/a.py:4","file":true}'
+SPIN_FINDING='{"kind":"note","title":"Name the retry limit","type":"Improvement","description":"The retry limit has one name.","current":"The limit is a bare number.","proposed":"The limit is a named setting.","criteria":[{"text":"The limit is read from one named setting","confidence":"high"}],"priority":"P3","effort":"XS","observation":"3 is repeated in two modules","location":"src/a.py:4","impact":"broken-workflow","reproduction":"set the limit, ran a sync: it retried three times","file":true}'
 SPIN_PARENT='<!-- idd:normalized v1 -->\n## Type\nFeature\n\n## Description\nBig.\n\n## Acceptance Criteria\n- [ ] one\n- [ ] two\n\n## Metadata\n**Priority:** P2\n**Effort:** XL\n**Labels:** feature\n'
 SPIN_CHILDREN='[{"title":"Part one","description":"First half.","source_text":"Big.","criteria":[1],"effort":"M"},{"title":"Part two","description":"Second half.","source_text":"Big.","criteria":[2],"effort":"S"}]'
 SPIN_BOUND="$SPIN_PARENT"'\n## Children\n\n- [ ] #8 — Part one\n- [ ] #9 — Part two\n\nDepends on #8, #9\n'
@@ -424,9 +424,12 @@ printf '%s {"findings":[%s,%s]}' "$SPIN_LISTING" "$SPIN_FINDING" "$SPIN_FINDING"
 SPIN_EXISTING_ISSUE='{"existing":{"fetched":true,"issues":[{"number":5,"title":"name the retry limit","body":"> **Reporter Context**\n> 3 is repeated in two modules\n> Location: `src/a.py:4`\n\nDiscovered in #87","state":"closed"}]}}'
 printf '%s {"findings":[%s,{"kind":"note","title":"Rename x","file":false,"reason":"style only"}]}' "$SPIN_EXISTING_ISSUE" "$SPIN_FINDING" | \
   run "$SCRIPTS/gi-spinoff.py" discovered --source 87
+printf '%s {"findings":[{"kind":"note","title":"Rename x","observation":"x is vague","file":true},{"kind":"note","title":"Rename y","covered_by":5}]}' '{"existing":{"fetched":true,"issues":[{"number":5,"title":"Rename","body":"Part of #2","state":"open"}]}}' | \
+  run "$SCRIPTS/gi-spinoff.py" discovered --source 87
+printf '%s' "$SPIN_LISTING" | run "$SCRIPTS/gi-spinoff.py" open
 printf '%s {"findings":[{"kind":"note","title":"Rename x","file":false}]}' "$SPIN_LISTING" | run "$SCRIPTS/gi-spinoff.py" discovered --source 87
 printf '{"findings":[%s]}' "$SPIN_FINDING" | run "$SCRIPTS/gi-spinoff.py" discovered --source 87
-printf '%s {"findings":[{"kind":"note","title":"Name it","type":"Feature","description":"The limit in src/a.py:4 has a name.","criteria":["The limit has one name"],"priority":"P3","effort":"XS","observation":"3 is repeated","file":true}]}' "$SPIN_LISTING" | \
+printf '%s {"findings":[{"kind":"note","title":"Name it","type":"Feature","description":"The limit in src/a.py:4 has a name.","criteria":["The limit has one name"],"priority":"P3","effort":"XS","observation":"3 is repeated","impact":"data-loss","reproduction":"ran it","file":true}]}' "$SPIN_LISTING" | \
   run "$SCRIPTS/gi-spinoff.py" discovered --source 87
 printf '{"existing":{"fetched":false,"issues":[]}} {"findings":[]}' | run "$SCRIPTS/gi-spinoff.py" discovered --source 87
 printf '{"body":"%s","split_at":"XL","normalized_this_run":false}' "$SPIN_PARENT" | run "$SCRIPTS/gi-spinoff.py" split gate

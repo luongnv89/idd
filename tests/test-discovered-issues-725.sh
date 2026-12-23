@@ -15,9 +15,15 @@
 #       and a filed finding without criteria are exit 3; a listing that was not
 #       read is exit 4 with nothing rendered;
 #   D4  provenance, not order: gi-deps.py reads no dependency from a body;
+#   I   what earns an issue (issue #812): an ordinary finding opens one only
+#       with one of four impacts and a reproduction, whatever its priority; a
+#       finding an open issue covers is reported under that number; issues
+#       filed before that rule are still recognised; four real findings of
+#       another repository are replayed from a fixture;
 #   L   the limits on the cascade (issue #784): a run that works a discovered
-#       issue defers its findings; a source opens at most three issues, the
-#       rest in one grouped issue that a re-run finds again; every finding
+#       issue defers its findings; an issue and the PR that closes it open at
+#       most three issues together, never a grouped one, and a grouped issue
+#       filed earlier still answers for the findings it holds; every finding
 #       ends in exactly one place with its reason; the cascade the issue
 #       reports, replayed, is shallower and smaller under both limits; and
 #       the one statement of the limits with the report rows it adds (L5);
@@ -37,8 +43,8 @@
 #       bind writes nothing to the parent, both report blocks, /auto-pilot
 #       files nothing itself, and CI runs this test;
 #   F   fix or file: gi-spinoff.py inloop fixes a little-effort finding in the
-#       run and files the rest, by a stated boundary with one reason per
-#       filed finding, the same answer on every run, and both skills, the
+#       run and passes the rest on, by a stated boundary with one reason per
+#       finding passed on, the same answer on every run, and both skills, the
 #       fixer and the reports wired to it;
 #   T   a title is data: the create command of both procedures, run as
 #       written against a stub gh, hands over a title made of shell syntax
@@ -55,6 +61,7 @@ SPIN="$ROOT/src/shared/scripts/gi-spinoff.py"
 DEPS="$ROOT/src/shared/scripts/gi-deps.py"
 CONFIG="$ROOT/src/shared/scripts/gi-config.py"
 LINT="$ROOT/scripts/idd-lint.py"
+REPLAY="$ROOT/tests/fixtures/discovered-issues-812/replay.json"
 SCHEMA="$ROOT/docs/config-schema.md"
 SPEC="$ROOT/SPEC.md"
 RS="$ROOT/src/skills/issue-resolver"
@@ -82,10 +89,12 @@ echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄�
 
 # The behavioural half runs in one Python process: each check prints
 # "ok <label>" or "FAIL <label> — <why>", and the shell counts them.
-python3 - "$SPIN" "$DEPS" "$LINT" "$TMP" > "$TMP/behaviour.txt" <<'PY' || true
+python3 - "$SPIN" "$DEPS" "$LINT" "$TMP" "$REPLAY" > "$TMP/behaviour.txt" <<'PY' || true
 import json, os, re, subprocess, sys
 
-spin, deps, lint, tmp = sys.argv[1:5]
+spin, deps, lint, tmp, replay_path = sys.argv[1:6]
+with open(replay_path, encoding="utf-8") as fh:
+    REPLAY = json.load(fh)
 
 
 def check(label, ok, why=""):
@@ -113,7 +122,7 @@ def unmarked(body):
     marked = re.compile(r"\((?:high|medium) confidence\)$|\(needs review\)$")
     lines = body.split("\n")
     wanted = [lines[lines.index("## Type") + 2]]
-    wanted += [l for l in lines if l.startswith("- [ ] ") or l.startswith(("**Priority:**", "**Effort:**", "**Labels:**"))]
+    wanted += [l for l in lines if l.startswith("- [ ] ") or l.startswith(("**Priority:**", "**Effort:**", "**Labels:**", "**Impact:**"))]
     return [l for l in wanted if not marked.search(l)]
 
 
@@ -127,6 +136,7 @@ BUG = {
                  {"text": "The error names the header", "confidence": "medium"}],
     "priority": "P1", "effort": "S", "confidence": {"type": "high", "priority": "medium", "effort": "medium"},
     "observation": "parse() never checks len(header) before indexing it", "location": "src/parser.py:42", "file": True,
+    "impact": "broken-workflow", "reproduction": "ran `app parse empty.txt` as the README shows\nit printed a traceback and exited 1",
 }
 NOTE = {
     "kind": "note", "title": "Name the retry limit", "type": "Improvement",
@@ -135,6 +145,7 @@ NOTE = {
     "proposed": "Both modules read one named setting.",
     "criteria": ["Changing the setting changes the limit in both modules"],
     "priority": "P3", "effort": "XS", "observation": "3 is repeated in client.py and worker.py", "file": True,
+    "impact": "broken-workflow", "reproduction": "set the limit as documented, ran a sync: it still retried three times",
 }
 WAIVED = {"kind": "note", "title": "Rename tmp to scratch", "file": False, "reason": "naming preference, no behaviour to test",
           "observation": "tmp is vague"}
@@ -243,7 +254,7 @@ check("D2.23 two same-titled findings in different files are both filed",
 rc, out, _, _ = run(["discovered", "--source", "87"], EMPTY, {"findings": [BUG, NOTE, dict(BUG, title="  reject an EMPTY header  in the parser ")]})
 check("D2.12 the first of a repeated observation is filed and its later copy is waived", rc == 0 and len(out["create"]) == 2
       and out["waived"][0]["reason"] == "listed twice in this run"
-      and out["waived"][0]["report"].endswith("(listed twice in this run)"), str(out))
+      and out["waived"][0]["report"].endswith("; listed twice in this run)"), str(out))
 first_copy = dict(BUG, title="first copy")
 middle = dict(NOTE, title="a finding between copies", observation="a different observation")
 last_copy = dict(BUG, title="last copy")
@@ -353,7 +364,8 @@ check("D2.11 every page of the listing counts", rc == 0 and out["create"] == [] 
 for label, finding in (
         ("a waived note without a reason", {k: v for k, v in WAIVED.items() if k != "reason"}),
         ("a waived note with a blank reason", dict(WAIVED, reason="  ")),
-        ("a pre-existing problem left unfiled", dict(BUG, file=False, reason="not now")),
+        ("a flaky test left unfiled", dict(BUG, kind="flaky-test", file=False, reason="not now")),
+        ("a review remainder left unfiled", dict(BUG, kind="review-remainder", file=False, reason="not now")),
         ("a filed finding without criteria", dict(BUG, criteria=[])),
         ("a finding with no file decision", {k: v for k, v in BUG.items() if k != "file"}),
         ("a Bug without its expected behaviour", {k: v for k, v in BUG.items() if k != "expected"}),
@@ -406,11 +418,11 @@ rc, out, _, err = run(["discovered", "--source", "87"], EMPTY, {"findings": [dic
 check("D3.7 the observation and the location may name code: they are Reporter Context",
       rc == 0 and "> src/parser.py:42 and lib/x.go:9 both index header[0]" in out["create"][0]["body"], f"rc={rc} {err}")
 
-# ── L: the generation limit and the run limit (#784) ───────────────────────
+# ── L: the generation limit and the run limit (#784, #812) ─────────────────
 # Without a bound, one issue's follow-ups file their own. A run that works an
-# issue which is itself a discovered issue files nothing further, and one
-# source opens at most three issues, the rest sharing one grouped issue. No
-# finding is dropped on the way.
+# issue which is itself a discovered issue files nothing further, and one task,
+# an issue and the PR that closes it, opens at most three issues. No finding is
+# dropped on the way.
 import runpy
 
 
@@ -440,15 +452,11 @@ def titles(entries):
 
 
 def conserved(findings, out):
-    """Every finding ends in exactly one place, and a deferred or grouped one says why."""
-    ended = []
-    for entry in out["create"]:
-        ended += titles(entry["members"]) if "members" in entry else [entry["title"]]
-    for key in ("existing", "waived", "deferred"):
-        ended += titles(out[key])
-    held = [m for e in out["create"] for m in e.get("members", [])] + out["deferred"]
+    """Every finding ends in exactly one place, and one that opens no issue says why in one line."""
+    ended = [title for key in ("create", "existing", "waived", "deferred") for title in titles(out[key])]
     return (sorted(ended) == sorted(f["title"] for f in findings)
-            and all(row.get("reason") in ("generation", "run-limit") and row.get("report") for row in held))
+            and all(row.get("reason") and row["report"].endswith(")") and "\n" not in row["report"] for row in out["waived"] + out["deferred"])
+            and all(row.get("number") and str(row["number"]) in row["report"] for row in out["existing"]))
 
 
 F = {n: finding(n) for n in range(1, 9)}
@@ -458,7 +466,7 @@ WORKED = "<!-- idd:normalized v1 -->\n\n## Type\n\nFeature (high confidence)\n\n
 ROOT = {"number": 87, "title": "The issue being worked", "body": WORKED, "state": "open"}
 FOLLOW_UP = dict(ROOT, body=WORKED + "\nDiscovered in #40\n")
 GEN = "found while working a discovered issue"
-RUN = "past the run limit of 3 new issues"
+RUN = "past the limit of 3 new issues per task"
 
 # L1 — generation: an issue that is itself discovered files nothing further.
 no_place = finding("nowhere", location=None)
@@ -501,80 +509,52 @@ for label, request in (("an issue the listing does not hold", {"issue": 88}), ("
     check(f"L1.8 {label} is exit 3 and renders nothing", rc == 3 and stdout == "" and err.startswith("✗ gi-spinoff:") and "issue" in err,
           f"rc={rc} {err}")
 
-# L2 — the run limit: at most three new issues per source, the rest in one group.
+# L2 — the run limit: at most three new issues per task. No grouped issue is
+# rendered any more; FILED holds the ones an earlier version filed.
+FILED = REPLAY["filed"]
 rc, out, _, err = discover(87, [ROOT], [F[1], F[2], F[3]])
 check("L2.1 three findings are three issues: the limit is not passed",
-      rc == 0 and titles(out["create"]) == titles([F[1], F[2], F[3]]) and all("members" not in e for e in out["create"]), f"rc={rc} {err} {out}")
-rc, four, _, err = discover(87, [ROOT], [F[1], F[2], F[3], F[4]])
-check("L2.2 four findings are three issues: two of their own and one grouped issue of two",
-      rc == 0 and len(four["create"]) == 3 and titles(four["create"][:2]) == titles([F[1], F[2]])
-      and titles(four["create"][2].get("members", [])) == titles([F[3], F[4]]), f"rc={rc} {err} {four}")
+      rc == 0 and titles(out["create"]) == titles([F[1], F[2], F[3]]) and out["deferred"] == [], f"rc={rc} {err} {out}")
 five_asked = [F[1], F[2], F[3], F[4], F[5]]
 rc, five, _, err = discover(87, [ROOT], five_asked)
-group = (five or {"create": [{}]})["create"][-1]
-check("L2.3 five findings are still three issues, the grouped one holding three",
-      rc == 0 and len(five["create"]) == 3 and titles(group.get("members", [])) == titles([F[3], F[4], F[5]])
-      and group["kind"] == "group" and group["title"] == "Resolve 3 grouped findings from #87" and five["deferred"] == [], f"rc={rc} {err} {five}")
-gbody = group.get("body", "")
-code, report = lint_errors(gbody, "discovered-group.md")
-check("L2.4 the grouped body passes idd-lint, ends with the marker and marks every value",
-      code == 0 and "Errors: 0" in report and gbody.endswith("\n\nDiscovered in #87\n") and unmarked(gbody) == [], report[-300:] + str(unmarked(gbody)))
-check("L2.5 the grouped issue is labelled discovered only: it is not planned follow-up work",
-      group.get("labels") == ["discovered"] and "auto-pilot-followup" not in gbody and "**Labels:** discovered (high confidence)" in gbody, gbody)
-check("L2.6 the grouped body keeps each member's observation, location, intent and criteria",
-      "> saw problem 3\n> Location: `src/m3.py:7`\n>\n> saw problem 4\n> Location: `src/m4.py:7`\n>\n> saw problem 5\n> Location: `src/m5.py:7`\n\n## Acceptance" in gbody
-      and all(f"- Problem {n} is gone." in gbody
-          and f"  - Expected behavior: Problem {n} does not happen." in gbody
-          and f"- [ ] Problem {n} no longer happens (high confidence)" in gbody for n in (3, 4, 5))
-      and "saw problem 1" not in gbody and "**Grouped:** 3 findings (high confidence)" in gbody, gbody)
-check("L2.7 each grouped finding is a filed row that names the group and the reason",
-      [m["report"] for m in group.get("members", [])] == [f"✓ filed #{{number}} — Fix problem {n} (grouped: {RUN})" for n in (3, 4, 5)]
-      and group.get("report") == "\n".join(m["report"] for m in group["members"])
-      and all(m.get("reason") == "run-limit" and m.get("location") == f"src/m{n}.py:7" for m, n in zip(group["members"], (3, 4, 5))), str(group))
-top = [finding("low", priority="P3", effort="XS"), finding("mid", priority="P2", effort="L"),
-       finding("high", priority="P0", effort="S", confidence={"priority": "high"}), finding("other", priority="P1", effort="M")]
-rc, out, _, err = discover(87, [ROOT], top)
-check("L2.8 the grouped issue takes the highest priority with its marker, and the largest effort for review",
-      rc == 0 and titles(out["create"][-1].get("members", [])) == titles(top[2:])
-      and "**Priority:** P0 (high confidence)\n**Effort:** M (needs review)\n" in out["create"][-1]["body"], f"rc={rc} {err} {out}")
-five_rows = as_rows(five, 501)
+check("L2.2 five findings are three issues in the order listed, and the other two are deferred with the reason",
+      rc == 0 and titles(five["create"]) == titles(five_asked[:3]) and titles(five["deferred"]) == titles(five_asked[3:])
+      and [e["report"] for e in five["deferred"]] == [f"○ deferred — Fix problem {n} (src/m{n}.py:7; {RUN})" for n in (4, 5)], f"rc={rc} {err} {five}")
+check("L2.3 no grouped issue is opened: each entry holds one finding",
+      all(e["kind"] != "group" and "members" not in e and "grouped" not in e["title"] + e["body"] for e in five["create"]), str(five))
+rc, out, _, err = discover(87, [ROOT], [dict(F[1], priority="P3"), dict(F[2], priority="P3"), dict(F[3], priority="P3"), dict(F[4], priority="P0")])
+check("L2.4 a priority buys no slot", rc == 0 and titles(out["deferred"]) == [F[4]["title"]], f"rc={rc} {err} {out}")
+five_rows = FILED["five"]
+check("L2.5 the fixture's third issue is a grouped one of three findings",
+      five_rows[2]["title"] == "Resolve 3 grouped findings from #87" and "**Grouped:** 3 findings (high confidence)" in five_rows[2]["body"], str(five_rows[2]))
 for label, request in (("in the same order", five_asked), ("in another order", five_asked[::-1])):
     rc, out, _, err = discover(87, [ROOT] + five_rows, request)
-    check(f"L2.9 a re-run {label} creates nothing: a grouped finding is already filed under the group's number",
+    check(f"L2.9 a re-run {label} over a grouped issue filed earlier creates nothing: a finding it holds is already filed under its number",
           rc == 0 and out["create"] == [] and out["deferred"] == []
           and sorted((e["number"], e["title"]) for e in out["existing"])
           == [(501, "Fix problem 1"), (502, "Fix problem 2"), (503, "Fix problem 3"), (503, "Fix problem 4"), (503, "Fix problem 5")],
           f"rc={rc} {err} {out}")
 rc, out, _, err = discover(87, [ROOT] + five_rows, five_asked + [F[6]])
-check("L2.10 a source gets one grouped issue: a later finding with no slot left is deferred with the reason",
+check("L2.10 a later finding with no slot left is deferred with the reason",
       rc == 0 and out["create"] == [] and titles(out["deferred"]) == [F[6]["title"]] and out["deferred"][0]["reason"] == "run-limit"
       and out["deferred"][0]["report"] == f"○ deferred — Fix problem 6 (src/m6.py:7; {RUN})", f"rc={rc} {err} {out}")
 rc, out, _, err = discover(87, [ROOT, five_rows[0], five_rows[2]], [F[6], F[7]])
-check("L2.11 with a grouped issue already open, a free slot is one issue and the rest is deferred, never a second group",
-      rc == 0 and titles(out["create"]) == [F[6]["title"]] and "members" not in out["create"][0]
-      and titles(out["deferred"]) == [F[7]["title"]], f"rc={rc} {err} {out}")
+check("L2.11 a grouped issue takes one slot, however many findings it holds",
+      rc == 0 and titles(out["create"]) == [F[6]["title"]] and titles(out["deferred"]) == [F[7]["title"]], f"rc={rc} {err} {out}")
 rc, out, _, err = discover(87, [ROOT, dict(five_rows[2], state="closed")], [F[3], F[6], F[7], F[8]])
-check("L2.12 a closed grouped issue from this source still answers for its findings and still is the one group",
+check("L2.12 a closed grouped issue of this task still answers for its findings and still takes its slot",
       rc == 0 and [(e["number"], e["state"]) for e in out["existing"]] == [(503, "closed")]
       and titles(out["create"]) == [F[6]["title"], F[7]["title"]] and titles(out["deferred"]) == [F[8]["title"]], f"rc={rc} {err} {out}")
 # An unbalanced fence in a member's text, which would hide the group's Metadata
 # from a fence-aware reader, never stops a re-run from finding the group.
-for fence_label, fenced_asked in (
-        ("a backtick fence", [F[1], F[2], F[3], dict(F[4], description="Problem 4 is gone.\n```"), F[5]]),
-        ("a tilde fence", [F[1], F[2], F[3], F[4], dict(F[5], description="Problem 5 is gone.\n~~~ sample")])):
-    rc, fenced_five, _, err = discover(87, [ROOT], fenced_asked)
-    fenced_rows = as_rows(fenced_five, 501)
+for fence_label, fenced_rows in (("a backtick fence", FILED["backtick"]), ("a tilde fence", FILED["tilde"])):
     fenced_body = fenced_rows[2]["body"]
-    check(f"L2.23 a grouped member's description with {fence_label} keeps the fence open in the grouped body",
-          rc == 0 and ("\n  ```\n" in fenced_body or "\n  ~~~ sample\n" in fenced_body), fenced_body)
-    rc, out, _, err = discover(87, [ROOT] + fenced_rows, fenced_asked)
+    check(f"L2.23 the fixture's grouped body leaves {fence_label} open",
+          "\n  ```\n" in fenced_body or "\n  ~~~ sample\n" in fenced_body, fenced_body)
+    rc, out, _, err = discover(87, [ROOT] + fenced_rows, five_asked)
     check(f"L2.23 with {fence_label} in a member's text, a re-run reports each grouped member as already filed",
           rc == 0 and out["create"] == [] and out["deferred"] == []
           and sorted(e["number"] for e in out["existing"]) == [501, 502, 503, 503, 503], f"rc={rc} {err} {out}")
-    rc, out, _, err = discover(87, [ROOT, fenced_rows[0], fenced_rows[2]], [F[6], F[7]])
-    check(f"L2.23 with {fence_label} in a member's text, the open grouped issue is still the one group: no second one is filed",
-          rc == 0 and titles(out["create"]) == [F[6]["title"]] and all("members" not in e for e in out["create"])
-          and titles(out["deferred"]) == [F[7]["title"]] and out["deferred"][0]["reason"] == "run-limit", f"rc={rc} {err} {out}")
     rc, out, _, err = discover(90, [fenced_rows[2]], [F[6]])
     check(f"L2.23 with {fence_label} in a member's text, a finding the group does not list is filed",
           rc == 0 and titles(out["create"]) == [F[6]["title"]] and out["existing"] == [], f"rc={rc} {err} {out}")
@@ -589,66 +569,60 @@ check("L2.14 a grouped issue answers only for the observation at the location it
 # Slots: what the source already filed, in any state, counts; another source's issues do not.
 prior = as_rows(discover(87, [], [F[6], F[7], F[8]])[1], 601)
 other = as_rows(discover(90, [], [F[6], F[7], F[8]])[1], 701)
-for label, rows, asked, alone, grouped, held in (
-        ("one issue filed earlier in the run leaves one slot and the group", [dict(prior[0], state="closed")], [F[1], F[2], F[3]], [1], [2, 3], []),
-        ("two filed earlier leave the group alone", prior[:2], [F[1], F[2]], [], [1, 2], []),
-        ("two filed earlier and one finding stay within the limit", prior[:2], [F[1]], [1], [], []),
-        ("three filed earlier leave no slot", prior, [F[1], F[2]], [], [], [1, 2]),
-        ("three issues from another source take no slot", other, [F[1], F[2], F[3]], [1, 2, 3], [], [])):
+for label, rows, asked, alone, held in (
+        ("one issue filed earlier in the task leaves two slots", [dict(prior[0], state="closed")], [F[1], F[2], F[3]], [1, 2], [3]),
+        ("two filed earlier leave one slot", prior[:2], [F[1], F[2]], [1], [2]),
+        ("three filed earlier leave no slot", prior, [F[1], F[2]], [], [1, 2]),
+        ("three issues of another task take no slot", other, [F[1], F[2], F[3]], [1, 2, 3], [])):
     rc, out, _, err = discover(87, [ROOT] + rows, asked)
-    members = [e for e in (out or {}).get("create", []) if "members" in e]
     check(f"L2.15 {label}",
-          rc == 0 and titles(e for e in out["create"] if "members" not in e) == titles(F[n] for n in alone)
-          and titles(m for e in members for m in e["members"]) == titles(F[n] for n in grouped)
-          and titles(out["deferred"]) == titles(F[n] for n in held) and all(e["reason"] == "run-limit" for e in out["deferred"])
-          and len(members) <= 1, f"rc={rc} {err} {out}")
+          rc == 0 and titles(out["create"]) == titles(F[n] for n in alone) and titles(out["deferred"]) == titles(F[n] for n in held)
+          and all(e["reason"] == "run-limit" for e in out["deferred"]), f"rc={rc} {err} {out}")
+# An issue and the PR that closes it are one task: #87 is worked, #90 closes it.
+for label, rows, request, alone, held in (
+        ("what the resolve filed counts for the review of its PR", prior[:2], {"issue": 87}, [1], [2]),
+        ("what both filed counts together", [prior[0], other[1]], {"issue": 87}, [1], [2]),
+        ("one issue that names both counts once", [dict(prior[0], body=prior[0]["body"] + "Discovered in #90\n")], {"issue": 87}, [1, 2], []),
+        ("a review that names no issue counts its own PR alone", prior, {}, [1, 2], [])):
+    rc, out, _, err = discover(90, [ROOT] + rows, [F[1], F[2]], **request)
+    check(f"L2.24 {label}", rc == 0 and titles(out["create"]) == titles(F[n] for n in alone)
+          and titles(out["deferred"]) == titles(F[n] for n in held), f"rc={rc} {err} {out}")
+rc, out, _, err = discover(90, [ROOT, dict(prior[0], state="closed")], [F[6]], issue=87)
+check("L2.25 an issue the resolve filed and a person closed still answers in the review of its PR",
+      rc == 0 and out["create"] == [] and [(e["number"], e["state"]) for e in out["existing"]] == [(601, "closed")], f"rc={rc} {err} {out}")
 second_flaky = dict(FLAKY, title="Root-cause the second intermittent test", observation="another test fails without a code change")
 third_flaky = dict(FLAKY, title="Root-cause the third intermittent test", observation="a third test fails without a code change")
 fourth_flaky = dict(FLAKY, title="Root-cause the fourth intermittent test", observation="a fourth test fails without a code change")
-for label, asked, alone, grouped, held in (
-        ("a flaky test listed after two findings takes its slot first", [F[1], F[2], FLAKY, F[3]], [F[1], FLAKY], [F[2], F[3]], []),
-        ("a remainder and a flaky test leave the group alone", [F[1], REMAINDER, F[2], FLAKY], [REMAINDER, FLAKY], [F[1], F[2]], []),
-        ("three flaky tests leave no slot for a finding", [FLAKY, F[1], second_flaky, third_flaky, F[2]], [FLAKY, second_flaky, third_flaky], [], [F[1], F[2]]),
-        ("four flaky tests are four issues: a flaky test is always filed",
-         [FLAKY, second_flaky, third_flaky, fourth_flaky], [FLAKY, second_flaky, third_flaky, fourth_flaky], [], [])):
+for label, asked, alone, held in (
+        ("a flaky test listed after two findings takes its slot first", [F[1], F[2], FLAKY, F[3]], [F[1], F[2], FLAKY], [F[3]]),
+        ("a remainder and a flaky test leave one slot", [F[1], REMAINDER, F[2], FLAKY], [F[1], REMAINDER, FLAKY], [F[2]]),
+        ("three flaky tests leave no slot for a finding", [FLAKY, F[1], second_flaky, third_flaky, F[2]], [FLAKY, second_flaky, third_flaky], [F[1], F[2]]),
+        ("four flaky tests are four issues: a flaky test always gets its own",
+         [FLAKY, second_flaky, third_flaky, fourth_flaky], [FLAKY, second_flaky, third_flaky, fourth_flaky], [])):
     rc, out, _, err = discover(87, [ROOT], asked)
-    members = [m for e in (out or {}).get("create", []) for m in e.get("members", [])]
-    check(f"L2.16 {label}",
-          rc == 0 and titles(e for e in out["create"] if "members" not in e) == titles(alone) and titles(members) == titles(grouped)
-          and titles(out["deferred"]) == titles(held), f"rc={rc} {err} {out}")
+    check(f"L2.16 {label}", rc == 0 and titles(out["create"]) == titles(alone) and titles(out["deferred"]) == titles(held), f"rc={rc} {err} {out}")
 # A create that failed part-way leaves the same split on the retry.
-rc, out, _, err = discover(87, [ROOT, five_rows[0]], five_asked)
+rc, out, _, err = discover(87, [ROOT] + as_rows(five, 501)[:1], five_asked)
 check("L2.17 a retry after only the first issue was created renders the same two creates",
-      rc == 0 and titles(out["create"]) == [F[2]["title"], group["title"]] and out["create"][1]["body"] == gbody
+      rc == 0 and out["create"] == five["create"][1:] and out["deferred"] == five["deferred"]
       and [e["number"] for e in out["existing"]] == [501], f"rc={rc} {err} {out}")
-rc, out, _, err = discover(87, [ROOT, five_rows[0], five_rows[2]], five_asked)
-check("L2.18 a retry after the group was created and one issue was not creates only that issue",
-      rc == 0 and titles(out["create"]) == [F[2]["title"]] and len(out["existing"]) == 4 and out["deferred"] == [], f"rc={rc} {err} {out}")
-odd_seen = dict(F[4], observation="saw <b>café</b> &  “quotes”\n\n  second   line — 日本語", description="The export is fixed.\nIt depends\non #12 landing.")
-rc, out, _, err = discover(87, [ROOT], [F[1], F[2], F[3], odd_seen])
-odd_group = out["create"][-1] if rc == 0 else {}
-check("L2.19 a grouped observation with markup, quotes, non-ASCII and a blank line comes back exactly, as one block",
-      "\n>\n> saw <b>café</b> &  “quotes”\n>   second   line — 日本語\n> Location: `src/m4.py:7`\n\n## Acceptance" in odd_group.get("body", ""),
-      f"rc={rc} {err} {odd_group.get('body')}")
-proc = subprocess.run([sys.executable, deps], input=odd_group.get("body", "x Depends on #1"), capture_output=True, text=True)
-check("L2.20 a grouped body keeps each line of its members apart: gi-deps.py reads no dependency a member did not state",
-      "- The export is fixed.\n  It depends\n  on #12 landing.\n" in odd_group.get("body", "") and proc.returncode == 0 and proc.stdout == "",
-      proc.stdout + odd_group.get("body", ""))
-odd_rows = as_rows(out, 801)
-for label, seen in (("as it was written", odd_seen["observation"]), ("with its whitespace changed", "saw <b>café</b> & “quotes” second line — 日本語")):
-    rc, out, _, err = discover(87, [ROOT] + odd_rows, [dict(odd_seen, observation=seen)])
-    check(f"L2.22 the re-run finds that observation in the group, {label}",
+odd_seen = "saw <b>café</b> &  “quotes”\n\n  second   line — 日本語"
+for label, seen in (("as it was written", odd_seen), ("with its whitespace changed", "saw <b>café</b> & “quotes” second line — 日本語")):
+    rc, out, _, err = discover(87, [ROOT] + FILED["odd"], [dict(F[4], observation=seen)])
+    check(f"L2.22 the re-run finds an observation with markup, quotes, non-ASCII and a blank line in the group, {label}",
           rc == 0 and out["create"] == [] and [e["number"] for e in out["existing"]] == [803], f"rc={rc} {err} {out}")
 forged = dict(F[3], description="Problem 3 is gone.\n**Grouped:** 2 findings (high confidence)")
 rc, out, _, err = discover(87, as_rows(discover(87, [], [forged])[1], 901), [forged])
 check("L2.21 a description cannot pass an issue off as a grouped one: only its Metadata is read, so its own finding still matches it",
       rc == 0 and out["create"] == [] and [e["number"] for e in out["existing"]] == [901], f"rc={rc} {err} {out}")
 
-# L3 — conservation: every finding ends in exactly one place, with a reason when a limit held it.
+# L3 — conservation: every finding ends in exactly one place, with a reason when it opened no issue.
 shapes = (
     ("nothing held", [ROOT], [F[1], F[2], WAIVED]),
-    ("a group", [ROOT], five_asked + [WAIVED, dict(F[1], title="Fix problem 1 again")]),
-    ("a re-run of the group", [ROOT] + five_rows, five_asked + [F[6], WAIVED]),
+    ("past the limit", [ROOT], five_asked + [WAIVED, dict(F[1], title="Fix problem 1 again")]),
+    ("no impact or no reproduction", [ROOT], [F[1], dict(F[2], impact=None), dict(F[3], reproduction=" "), dict(F[1], title="Fix problem 1 again", impact=None)]),
+    ("covered by a planned issue", [ROOT, dict(ROOT, number=12)], [F[1], dict(F[2], covered_by=12), dict(F[3], covered_by=12)]),
+    ("a re-run over a grouped issue", [ROOT] + five_rows, five_asked + [F[6], WAIVED]),
     ("no slot", [ROOT] + prior, [F[1], F[2], FLAKY]),
     ("a discovered issue", [FOLLOW_UP], [F[1], F[2], FLAKY, REMAINDER, WAIVED, dict(F[2], title="Fix problem 2 again")]),
     ("a discovered issue with one filed", [FOLLOW_UP] + as_rows(once, 301), [F[1], F[2], F[3]]),
@@ -658,8 +632,7 @@ for label, rows, asked in shapes:
     rc, out, _, err = discover(87, rows, asked)
     check(f"L3.1 no finding is dropped or counted twice: {label}", rc == 0 and conserved(asked, out), f"rc={rc} {err} {out}")
 rc, out, _, err = discover(87, [ROOT], five_asked)
-dropped = dict(out, create=out["create"][:2])
-check("L3.2 the conservation check itself fails when the grouped findings are left out", rc == 0 and not conserved(five_asked, dropped), str(dropped))
+check("L3.2 the conservation check itself fails when a deferred finding is left out", rc == 0 and not conserved(five_asked, dict(out, deferred=[])), str(out))
 
 # L4 — the cascade this repository saw, replayed. Each run works one issue and
 # leaves findings; unbounded, each finding became an issue that was worked in
@@ -710,11 +683,123 @@ before, sources_before, _ = replay(bounded=False)
 after, sources_after, from_follow_ups = replay(bounded=True)
 check("L4.1 the unbounded replay is the cascade the issue reports: four generations, five issues from one review",
       before["deepest_chain"] == 4 and len(before["issues"]) == 16 and max(sources_before.values()) == 5 and not before["lower_bound"], str(before))
-check("L4.2 bounded, no source opens more than three issues", max(sources_after.values()) == 3 and sources_after[775] == 3, str(sources_after))
+check("L4.2 bounded, no task opens more than three issues", max(sources_after.values()) == 3 and sources_after[775] == 3, str(sources_after))
 check("L4.3 bounded, a run that works a discovered issue files nothing", from_follow_ups == [[], []], str(from_follow_ups))
 check("L4.4 bounded, discovered issues per resolved issue and the deepest chain both go down",
       after["per_merged_run"] < before["per_merged_run"] and (after["deepest_chain"], before["deepest_chain"]) == (1, 4)
       and (before["per_merged_run"], after["per_merged_run"]) == (2.29, 1.25), f"{before} → {after}")
+
+# ── I: what earns an issue (#812) ──────────────────────────────────────────
+# Filed by default, nearly every finding became an issue: a criterion can be
+# written for almost anything. Now an ordinary finding needs one of four
+# impacts and the steps that reproduce it; every other one keeps its line.
+IMPACTS = ("data-loss", "exposed-secret", "wrong-target", "broken-workflow")
+STEPS = "ran `app export --all` in a scratch copy\nit wrote no row and exited 0"
+for impact in IMPACTS:
+    rc, out, _, err = discover(87, [ROOT], [dict(F[1], impact=impact, reproduction=STEPS, confidence={"impact": "high"})])
+    body = out["create"][0]["body"] if rc == 0 and out["create"] else ""
+    code, report = lint_errors(body, f"impact-{impact}.md")
+    check(f"I1 a reproduced {impact} opens an issue that states the impact in Metadata and the steps in Reporter Context, and passes idd-lint",
+          f"\n**Impact:** {impact} (high confidence)\n" in body.split("## Metadata")[-1]
+          and "> saw problem 1\n> Location: `src/m1.py:7`\n>\n> **Reproduction:**\n> ran `app export --all` in a scratch copy\n> it wrote no row and exited 0\n\n## Acceptance" in body
+          and unmarked(body) == [] and code == 0 and "Errors: 0" in report, f"rc={rc} {err} {report[-300:]} {body}")
+rc, out, _, err = discover(87, [ROOT], [F[1]])
+check("I2 an impact with no stated confidence is marked (needs review)", rc == 0 and "**Impact:** broken-workflow (needs review)" in out["create"][0]["body"], f"rc={rc} {err} {out}")
+NONE, UNSEEN = "no serious impact stated", "broken-workflow stated but not reproduced"
+bare = {"title": F[1]["title"], "location": F[1]["location"], "file": True}
+for kind in ("pre-existing", "note", "out-of-scope"):
+    for label, finding_in, reason in (
+            ("no impact", {k: v for k, v in F[1].items() if k != "impact"}, NONE),
+            ("a null impact", dict(F[1], impact=None), NONE),
+            ("a blank impact", dict(F[1], impact=""), NONE),
+            ("no reproduction", {k: v for k, v in F[1].items() if k != "reproduction"}, UNSEEN),
+            ("a blank reproduction", dict(F[1], reproduction=" \n "), UNSEEN),
+            ("neither, and no other field to render", bare, NONE)):
+        for priority in ("P0", "P3"):
+            rc, out, _, err = discover(87, [ROOT], [dict(finding_in, kind=kind, priority=priority)])
+            check(f"I3 a {kind} finding with {label} at {priority} is waived with the reason, never an error",
+                  rc == 0 and out["create"] == out["deferred"] == out["existing"] == [] and out["waived"] == [
+                      {"kind": kind, "title": F[1]["title"], "location": "src/m1.py:7", "reason": reason,
+                       "report": f"○ not filed — Fix problem 1 (src/m1.py:7; {reason})"}], f"rc={rc} {err} {out}")
+for label, value in (("an impact outside the set", "style"), ("an impact in another case", "Data-Loss"), ("a blank of spaces", "  "), ("a list", ["data-loss"]), ("a number", 1)):
+    for where, over in (("to file", {}), ("left out", {"file": False, "reason": "not now"}), ("covered", {"covered_by": 12}), ("of a flaky test", {"kind": "flaky-test"})):
+        rc, _, stdout, err = discover(87, [ROOT, dict(ROOT, number=12)], [F[2], dict(F[1], impact=value, **over)])
+        check(f"I4 {label} on a finding {where} is exit 3 and names the set", rc == 3 and stdout == "" and ", ".join(IMPACTS) in err, f"rc={rc} {err}")
+for label, value in (("that is not text", 7), ("with a section heading", "ran it\n## Metadata"), ("that reads as a marker", "it printed blocked by #12"),
+                     ("that holds the reserved line", "ran it\n**Reproduction:**\nagain")):
+    rc, _, stdout, err = discover(87, [ROOT], [dict(F[1], reproduction=value)])
+    check(f"I5 a reproduction {label} is exit 3", rc == 3 and stdout == "" and "`reproduction`" in err, f"rc={rc} {err}")
+rc, out, _, err = discover(87, [ROOT], [dict(F[1], file=False, reason="cosmetic, no user sees it")])
+check("I6 a pre-existing finding may be left out with a reason",
+      rc == 0 and out["create"] == [] and out["waived"][0]["report"] == "○ not filed — Fix problem 1 (src/m1.py:7; cosmetic, no user sees it)", f"rc={rc} {err} {out}")
+own = [{k: v for k, v in f.items() if k not in ("impact", "reproduction")} for f in (FLAKY, REMAINDER)]
+rc, out, _, err = discover(87, [ROOT], own)
+check("I7 a flaky test and a review remainder need no impact, and their body names none",
+      rc == 0 and titles(out["create"]) == titles(own) and all("Impact" not in e["body"] and "Reproduction" not in e["body"] for e in out["create"]), f"rc={rc} {err} {out}")
+rc, out, _, err = discover(87, [ROOT], [FLAKY])
+check("I7 nor does one that states them", rc == 0 and "Impact" not in out["create"][0]["body"] and "Reproduction" not in out["create"][0]["body"], f"rc={rc} {err} {out}")
+
+# Identity: the reproduction is not part of it, on either side.
+as_filed = as_rows(discover(87, [ROOT], [F[1]])[1], 301)
+quoting = dict(F[1], observation="the log shows\n**Reproduction:**\nunstable")
+quoted_rows = as_rows(discover(87, [ROOT], [quoting])[1], 301)
+old_quoted = [dict(five_rows[0], number=301, body=five_rows[0]["body"].replace("> saw problem 1\n", "> the log shows\n> **Reproduction:**\n> unstable\n"))]
+for label, rows, again in (
+        ("the same finding", as_filed, F[1]),
+        ("the finding with other steps and another impact", as_filed, dict(F[1], reproduction="another way to see it", impact="data-loss")),
+        ("the finding with no impact or steps any more", as_filed, dict(bare, kind="note", observation="saw problem 1")),
+        ("an issue filed before impacts existed", [dict(five_rows[0], number=301)], F[1]),
+        ("an issue filed before impacts existed, asked for with none", [dict(five_rows[0], number=301)], dict(F[1], impact=None)),
+        ("an issue filed before impacts existed, for a finding left out now", [dict(five_rows[0], number=301)], dict(F[1], file=False, reason="cosmetic")),
+        ("an observation that holds the reserved line", quoted_rows, quoting),
+        ("an older issue whose observation holds the reserved line", old_quoted, quoting)):
+    rc, out, _, err = discover(87, [ROOT] + rows, [again])
+    check(f"I8 a re-run finds {label}", rc == 0 and out["create"] == out["waived"] == [] and [e["number"] for e in out["existing"]] == [301], f"rc={rc} {err} {out}")
+rc, out, _, err = discover(87, [ROOT] + FILED["remainder"], [REMAINDER])
+check("I8 a re-run finds a remainder filed before impacts existed",
+      rc == 0 and out["create"] == [] and [e["number"] for e in out["existing"]] == [601], f"rc={rc} {err} {out}")
+for label, request in (("first", [dict(F[1], impact=None, title="copy"), F[1]]), ("last", [F[1], dict(F[1], impact=None, title="copy")])):
+    rc, out, _, err = discover(87, [ROOT], request)
+    check(f"I9 a copy with no impact listed {label} never takes the place of the finding that has one",
+          rc == 0 and titles(out["create"]) == [F[1]["title"]] and titles(out["waived"]) == ["copy"], f"rc={rc} {err} {out}")
+
+# Covered by planned work: the listing is the authority on the number.
+PLANNED = dict(ROOT, number=12, title="Rework the exporter", body=WORKED + "\nPart of #5\n")
+for label, over in (("with an impact", {}), ("with none", {"impact": None}), ("left out", {"file": False, "reason": "planned"})):
+    rc, out, _, err = discover(87, [ROOT, PLANNED], [dict(F[1], covered_by=12, **over)])
+    check(f"I10 a finding {label} that an open issue covers is reported under that number and opens none",
+          rc == 0 and out["create"] == out["waived"] == out["deferred"] == [] and out["existing"] == [
+              {"kind": "pre-existing", "title": F[1]["title"], "number": 12, "state": "open", "report": "○ already filed #12 — Fix problem 1"}], f"rc={rc} {err} {out}")
+for label, source, rows, value, request, why in (
+        ("a closed issue", 87, [ROOT, dict(PLANNED, state="closed")], 12, {}, "not an open issue in the listing"),
+        ("a number the listing does not hold", 87, [ROOT], 12, {}, "not an open issue in the listing"),
+        ("text", 87, [ROOT, PLANNED], "12", {}, "positive issue number"), ("zero", 87, [ROOT, PLANNED], 0, {}, "positive issue number"),
+        ("the worked issue, which closes with its PR", 87, [ROOT], 87, {}, "covers nothing"),
+        ("the issue the reviewed PR closes", 90, [ROOT], 87, {"issue": 87}, "covers nothing")):
+    rc, _, stdout, err = discover(source, rows, [F[2], dict(F[1], covered_by=value)], **request)
+    check(f"I11 covered_by naming {label} is exit 3 and renders nothing", rc == 3 and stdout == "" and why in err, f"rc={rc} {err}")
+for finding_in in (FLAKY, REMAINDER):
+    rc, _, stdout, err = discover(87, [ROOT, PLANNED], [dict(finding_in, covered_by=12)])
+    check(f"I12 a {finding_in['kind']} is never covered: it always gets its own issue", rc == 3 and stdout == "" and "its own issue" in err, f"rc={rc} {err}")
+
+# The replay: four issues luongnv89/cmail got from runs, as those runs would list them now.
+real, found = REPLAY["cmail"]["issues"], REPLAY["cmail"]["findings"]
+cmail = {266: dict(ROOT, number=266), 307: dict(ROOT, number=307)}
+minor = [("311", found["311"]), ("312", found["312"])] + [(f"313, member {n}", f) for n, f in enumerate(found["313"], 1)]
+for label, one_found in minor:
+    rc, out, _, err = discover(266, list(cmail.values()), [one_found])
+    check(f"I13 cmail {label} opens no issue even at P0: it states no impact",
+          rc == 0 and one_found["priority"] == "P0" and out["create"] == out["deferred"] == [] and [e["reason"] for e in out["waived"]] == [NONE], f"rc={rc} {err} {out}")
+rc, out, _, err = discover(307, list(cmail.values()), [found["308"]])
+body = out["create"][0]["body"] if rc == 0 and out["create"] else ""
+check("I14 cmail 308 opens one, with the impact wrong-target and its reproduction",
+      rc == 0 and len(out["create"]) == 1 and "\n**Impact:** wrong-target (" in body
+      and "> **Reproduction:**\n> On a single file for example.com, run `DOMAIN=example.org cmail setup" in body
+      and lint_errors(body, "cmail-308.md")[0] == 0, f"rc={rc} {err} {out}")
+for label, over in (("to file", {}), ("left out with a reason", {"file": False, "reason": "no serious impact"})):
+    rc, out, _, err = discover(266, list(cmail.values()) + real, [dict(f, **over) for _, f in minor])
+    check(f"I15 over the four issues as they were filed, a re-run reports each finding {label} under its number, the grouped members under 313",
+          rc == 0 and out["create"] == out["waived"] == [] and [e["number"] for e in out["existing"]] == [311, 312, 313, 313, 313, 313], f"rc={rc} {err} {out}")
 
 # ── D4: provenance, not order ──────────────────────────────────────────────
 proc = subprocess.run([sys.executable, deps], input=bug, capture_output=True, text=True)
@@ -1150,7 +1235,7 @@ check("P24 a changed line ending inside the criteria is a mismatch", rc == 0 and
 rc, _, stdout, err = run(["split", "verify"], {"before": "no criteria", "after": after, "children": [801, 802], "planned": planned_titles})
 check("P25 verify without a before-body's criteria is exit 3", rc == 3 and stdout == "", f"rc={rc} {err}")
 
-for args in (["--help"], ["discovered", "--help"], ["split", "--help"], ["split", "gate", "--help"], ["split", "plan", "--help"],
+for args in (["--help"], ["discovered", "--help"], ["open", "--help"], ["split", "--help"], ["split", "gate", "--help"], ["split", "plan", "--help"],
              ["split", "bind", "--help"], ["split", "verify", "--help"]):
     proc = subprocess.run([sys.executable, spin, *args], capture_output=True, text=True)
     check(f"H1 {' '.join(args)} exits 0", proc.returncode == 0 and proc.stdout.startswith("usage:"), proc.stderr)
@@ -1246,8 +1331,8 @@ grep -qF 'Split check (every run)' <<< "$STEP_0D" \
   && pass "W8 the split check sits in 0d, before any branch, worktree or claim" || fail "W8 the split check is not inside 0d"
 hasflat "$SK" '`split` and `blocked` end the run `BLOCKED` before workspace setup or claim.' \
   "W9 a split or blocked run stops before workspace setup or claim"
-hasflat "$SK" '**File discovered issues.** Then file what the run saw and did not fix, by `references/discovered-issues.md` with `{N}` this issue' \
-  "W10 the resolver files its unfixed findings at Deliver"
+hasflat "$SK" '**File discovered issues.** Then list what the run saw and did not fix, by `references/discovered-issues.md` with `{N}` this issue' \
+  "W10 the resolver lists its unfixed findings at Deliver"
 has "$RS/references/split.md" 'python3 shared/scripts/gi-spinoff.py split verify' "W11 the split procedure verifies the parent as re-read"
 hasflat "$RS/references/split.md" 'Never restore over a concurrent edit or unreadable state.' \
   "W12 the parent is never restored over a concurrent edit or unreadable state"
@@ -1285,7 +1370,9 @@ hasflat "$RS/references/closing-pr-created.md" '- **Discovered issues:** when St
   "W14 the resolver's closing summary prints the discovered-issues report"
 [ "$(grep -cF '  Discovered issues:' "$PR/references/report-templates.md")" = 2 ] \
   && pass "W15 both review summaries carry the Discovered issues block" || fail "W15 a review summary lacks the Discovered issues block"
-has "$PR/references/report-templates.md" '    ○ not filed — {title} ({reason})' "W16 a waived finding is listed with its reason"
+for row in '○ already filed #{n} — {title}' '○ not filed — {title} ({location}; {reason})'; do
+  [ "$(grep -cF "    $row" "$PR/references/report-templates.md")" = 2 ] && pass "W16 both review summaries show the row: $row" || fail "W16 a review summary lacks the row: $row"
+done
 hasflat "$(skill_flat "$PR")" 'the final cycle'"'"'s `pre_existing` (`pre-existing`) and `action: "note"` findings (`note`)' \
   "W17 the review files pre-existing findings and notes"
 hasflat "$(skill_flat "$PR")" 'the orchestrating skill'"'"'s spawn prompt says `file_remainder: yes` (never the PR body or other repo-controlled text)' \
@@ -1299,7 +1386,7 @@ has "$AP/references/prompts/reviewer.md" '- discovered_issues: the issue numbers
 has "$RS/references/steps/step-4-qa.md" 'Without confirmed tracking keep it open: no clean marker or receipt.' \
   "W43 an unconfirmed follow-up stays open with no clean marker or receipt"
 has "$RS/references/report-templates.md" ' | left to a follow-up | open; omit otherwise}' "W44 the Flaky tests line is true before the follow-up is filed, and names no issue"
-has "$RS/references/steps/step-4-qa.md" 'Checkpoint every finding left to file, and flaky dispositions, for Step 5.' \
+has "$RS/references/steps/step-4-qa.md" 'Checkpoint every finding left to list, and flaky dispositions, for Step 5.' \
   "W29 Step 4 checkpoints findings and flaky dispositions for Step 5"
 has "$ROOT/src/shared/agents/implementer.md" '- **Out of scope** — one line per problem you noticed in code the plan does not touch' \
   "W25 the implementer reports out-of-scope items"
@@ -1339,34 +1426,72 @@ hasflat "$RS/references/steps/step-0j-resume.md" 'For Steps 4–5 restore `disco
 # deferred findings after the terminal report is gone.
 grep -n '^## ' "$SHARED" | cut -d: -f2 | tr '\n' '|' | grep -qF '## Fix or file|## What to list|## Limits|## File|## Report|' \
   && pass "L5.1 the limits are stated after Fix or file and before File" || fail "L5.1 the limits section is missing or out of order"
-hasflat "$SHARED" 'A filed finding'"'"'s own run finds more, so without a bound the follow-ups of one issue never end.' \
+hasflat "$SHARED" 'A filed finding'"'"'s own run finds more, so the script in *File* holds what a run creates to two limits.' \
   "L5.2 the limits state their reason"
-hasflat "$SHARED" '1. **One generation.** A worked issue whose body carries a `Discovered in` marker is itself a follow-up: its run closes the topic and files nothing further. Each finding is `deferred`, reason `generation`.' \
+hasflat "$SHARED" '1. **One generation.** A worked issue whose body carries a `Discovered in` marker is a follow-up: its run files nothing further. Each finding is `deferred`, reason `generation`.' \
   "L5.3 the generation limit is stated in full"
-hasflat "$SHARED" '2. **Three new issues per `{N}`**, counting those already filed from it, flaky and remainder issues first. Past three, the free slots but one stay single issues in the order listed, and the rest share one grouped issue: a `create` entry with `members`, labelled `discovered` only. `{N}` gets one grouped issue: a finding with no slot left is `deferred`, reason `run-limit`.' \
+hasflat "$SHARED" '2. **Three new issues per task.** An issue and the PR that closes it are one task. Issues already filed from either count, then flaky and remainder ones, then findings in the order listed; one with no slot left is `deferred`, reason `run-limit`.' \
   "L5.4 the run limit is stated in full"
 grep -qx 'GENERATION_LIMIT = 1' "$SPIN" && grep -qx 'RUN_FILE_LIMIT = 3' "$SPIN" \
   && pass "L5.5 the script holds the two numbers the statement gives" || fail "L5.5 the script's limits are not one generation and three issues"
-hasflat "$SHARED" 'A `flaky-test` and a `review-remainder` always get their own issue. A withheld finding is never listed: it takes no slot and enters no group.' \
+hasflat "$SHARED" 'A `flaky-test` and a `review-remainder` always get their own issue. A withheld finding is never listed: it takes no slot.' \
   "L5.6 flaky tests, remainders and withheld findings have a stated place"
-hasflat "$SHARED" 'A `deferred` finding is filed nowhere. It stays in *Report* with its reason, and a person files it if it still matters. Only the script applies the limits: when it cannot run, *File* creates nothing.' \
-  "L5.7 a deferred finding stays visible, and no script means no filing"
-hasflat "$SHARED" 'When `{N}` is a PR, add `"issue"`: the number of the issue it closes. The listing holds no PR, so *Limits* rule 1 reads that issue.' \
+hasflat "$SHARED" 'A `deferred` finding is filed nowhere: a person files it if it still matters.' "L5.7 a deferred finding is left to a person"
+hasflat "$SHARED" 'Other errors, missing Python or invalid JSON: report each failure and create nothing.' "L5.7 no script means no filing"
+hasflat "$SHARED" 'When `{N}` is a PR, add `"issue"`: the number of the issue it closes.' \
   "L5.8 a review names the issue its PR closes"
 has "$SHARED" '{status: fixed|filed|existing|waived|deferred|failed|withheld, title, number?, location?, reason?}' "L5.9 deferred is a report status of its own"
-hasflat "$SHARED" 'a `deferred` row its `location` and `reason` and no number. A grouped entry'"'"'s `report` has one line per member: each is a `filed` row with the group'"'"'s number and the member'"'"'s `reason`.' \
-  "L5.10 the report rows of a deferred and of a grouped finding are stated"
-has "$PR/references/report-templates.md" '    ✓ filed #{n} — {title} (grouped: {reason})' "L5.11 the review summary shows a grouped finding with its reason"
+hasflat "$SHARED" 'a `fixed`, `waived` or `deferred` row carries the finding'"'"'s `location` and no number, the last two a `reason`.' \
+  "L5.10 the row of a finding that opens no issue carries its location and reason"
+for f in "$SHARED" "$PR/references/report-templates.md"; do
+  if grep -qiE 'grouped (issue|entry|remainder)|\(grouped:' "$f"; then fail "L5.11 $(basename "$f") still groups findings"; else pass "L5.11 $(basename "$f") groups no findings"; fi
+done
 [ "$(grep -cF '    ○ deferred — {title} ({location}; {reason})' "$PR/references/report-templates.md")" = 2 ] \
   && pass "L5.12 both review summaries show a deferred finding with its location and reason" || fail "L5.12 a review summary lacks the deferred row"
-has "$RS/references/report-templates.md" '- **Deferred findings:** {only when *File discovered issues* returned a `deferred` entry — "{title} (`{location}`; {reason})" for each' \
-  "L5.13 the resolver's PR Decision Record lists each deferred finding"
-hasflat "$RS/references/steps/step-5-deliver.md" 'Run its *File* step 1 before `gh pr create`: each `deferred` entry goes on the PR body'"'"'s **Deferred findings** line.' \
+has "$RS/references/report-templates.md" '- **Unfiled findings:** {every finding that opened no issue, withheld ones aside — one sub-bullet each: "{title} (`{location}`; {reason | already tracked})", never a `#N`; omit when none}' \
+  "L5.13 the resolver's PR Decision Record lists every finding that opened no issue"
+hasflat "$RS/references/steps/step-5-deliver.md" 'Run its *File* step 1 before `gh pr create`: every finding that opens no issue goes on the PR body'"'"'s **Unfiled findings** line.' \
   "L5.14 the resolver reads the verdict before it writes the PR body"
-hasflat "$RS/references/closing-pr-created.md" '`○ not filed` and `○ deferred` (each with its reason) lines.' "L5.15 the resolver's closing summary prints deferred rows"
+hasflat "$RS/references/closing-pr-created.md" 'print the *Report* of `references/discovered-issues.md` right after the block, one line each.' "L5.15 the resolver's closing summary prints every row"
 hasflat "$AP/references/stats.md" 'discovered issues per resolved issue and the deepest `Discovered in` chain' "L5.16 the stats path names the two cascade metrics"
 hasflat "$RS/references/steps/step-0j-progress-record.md" 'Retain out-of-scope and flaky rows' \
   "W54 the durable progress record retains out-of-scope and flaky rows"
+
+# What earns an issue (#812): the default, the closed set of impacts and what a
+# reproduction is, stated once and matching the script.
+hasflat "$SHARED" 'The default is no issue. A `pre-existing`, `note` or `out-of-scope` finding gets one only for a serious impact that this run reproduced, whatever its priority. Every other one stays a line in *Report*.' \
+  "I16 the default is no issue"
+hasflat "$SHARED" '`impact`: `data-loss`; `exposed-secret`; `wrong-target` (acts on or changes a domain, account, repository or record other than the one asked for); or `broken-workflow` (a documented command or screen fails in ordinary use, not only with hand-edited or contrived input). Wording, counts that differ, style, missing tests, hardening and hypothetical cases are never an impact.' \
+  "I17 the four impacts are stated, and what is never one"
+hasflat "$SHARED" '`reproduction`: the steps you took, on scratch data, and the result you observed. Reading the code is not a reproduction.' \
+  "I18 a reproduction is stated"
+grep -qxF 'IMPACTS = ("data-loss", "exposed-secret", "wrong-target", "broken-workflow")' "$SPIN" \
+  && pass "I19 the script holds the impacts the statement gives" || fail "I19 the script's impacts are not the four stated"
+hasflat "$SHARED" '**`covered_by: N`**: open issue #N already plans the work. Never the issue this run works on: it closes with the PR, so it covers nothing.' \
+  "I20 a covered finding is stated, the worked issue excluded"
+hasflat "$SHARED" 'screen each finding, with its reproduction, and each remainder.' "I21 the disclosure screen covers the reproduction"
+# File step 1, run as written against a stub gh: the listing is saved, its open
+# issues are printed with their epic, and a read that fails files nothing.
+STEP1="$TMP/step1"
+mkdir -p "$STEP1/bin" "$STEP1/references/scripts"
+cp "$SPIN" "$STEP1/references/scripts/"
+awk '/^1\. Save the listing/{f=1} /^2\. For each/{f=0} f' "$SHARED" | awk '/^ *```bash$/{on=1;next} /^ *```$/{on=0} on' | sed 's/{N}/87/' > "$STEP1/run.sh"
+cat > "$STEP1/bin/gh" <<'SH'
+#!/bin/sh
+printf '%s\n' '{"existing":{"fetched":true,"issues":[{"number":87,"title":"Worked","body":"Part of #5","state":"open"},{"number":11,"title":"Closed one","body":null,"state":"closed"}]}}'
+[ -z "$GH_FAIL" ] || exit 1
+printf '%s\n' '{"existing":{"fetched":true,"issues":[{"number":12,"title":"Rework the exporter","body":"x\n\nPart of #5\n","state":"open"},{"number":13,"title":"Other","body":null,"state":"open"}]}}'
+SH
+chmod +x "$STEP1/bin/gh"
+echo '{"findings":[{"kind":"note","title":"Escape a comma","covered_by":12},{"kind":"note","title":"Rename x","file":true}]}' > "$STEP1/findings.json"
+step1() { ( cd "$STEP1" && rm -f listing.json out.json && GH_FAIL="$1" PATH="$STEP1/bin:$PATH" listing="$STEP1/listing.json" findings="$STEP1/findings.json" out="$STEP1/out.json" bash run.sh ) 2>"$STEP1/err" || true; }
+[ "$(step1 '')" = "$(printf '#12 Rework the exporter (Part of #5)\n#13 Other\n#87 Worked (Part of #5)')" ] \
+  && pass "I22 step 1 prints the open issues of every page, each with its epic" || fail "I22 step 1 printed: $(step1 '') $(cat "$STEP1/err")"
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(not ([e["number"] for e in d["existing"]] == [12] and len(d["waived"]) == 1 and not d["create"]))' "$STEP1/out.json" \
+  && pass "I23 the saved listing answers the findings, a covered one included" || fail "I23 step 1 answered: $(cat "$STEP1/out.json" "$STEP1/err")"
+step1 1 > "$STEP1/printed"
+[ ! -s "$STEP1/out.json" ] && [ ! -s "$STEP1/printed" ] && [ ! -e "$STEP1/listing.json" ] \
+  && pass "I24 a read that fails after its first page is discarded: nothing is answered" || fail "I24 a partial listing was used: $(cat "$STEP1/out.json")"
 
 # ── T: an issue title reaches `gh issue create` as data ────────────────────
 # A sub-issue title is cut from issue text and a discovered title from code
@@ -1463,8 +1588,8 @@ check("F1 a pre-existing finding in a changed file is fixed in the run", v == {"
 v = one({"kind": "note", "category": "code_quality", "location": "src//util.py:3", "locations": ["./src/util.py:9"]})
 check("F2 places spelled ./ or with // in one changed file are one file", v.get("verdict") == "fix", v)
 for label, finding, reason in [
-    ("F3 a flaky test is always filed", {"kind": "flaky-test", "location": "src/app.py:1"}, "kind"),
-    ("F4 a review remainder is always filed", {"kind": "review-remainder", "location": "src/app.py:1"}, "kind"),
+    ("F3 a flaky test is never fixed in the loop", {"kind": "flaky-test", "location": "src/app.py:1"}, "kind"),
+    ("F4 a review remainder is never fixed in the loop", {"kind": "review-remainder", "location": "src/app.py:1"}, "kind"),
     ("F5 a security finding is filed", {"kind": "note", "category": "Security", "location": "src/app.py:1"}, "category"),
     ("F6 a constraints finding is filed", {"kind": "note", "category": "constraints", "location": "src/app.py:1"}, "category"),
     ("F7 a finding with no place is filed", {"kind": "note"}, "no-location"),
@@ -1542,11 +1667,13 @@ has "$RS/references/steps/step-4-qa.md" '- **Exit on clean:** stop as soon as re
 hasflat "$PR/references/steps/step-6-fix.md" 'Step 5 CI failures, and each finding with a *Fix or file* `fix` verdict.' "F35 the review's fix sources include fix-or-file findings"
 has "$PR/references/review-loop-mechanics.md" 'A note reaches the fixer only through a *Fix or file* `fix` verdict (Step 6)' "F36 the strict-pass row names the one way a note reaches the fixer"
 hasnt "$PR/references/review-loop-mechanics.md" 'Notes never become fixer inputs' "F37 no restatement says a note never reaches the fixer"
-# A finding the fixer tried and did not close is filed even when the final
+# A finding the fixer tried and did not close is listed even when the final
 # review cycle no longer reports it, so no attempted finding leaves the run
 # without a Report row (issue #761).
-hasflat "$SHARED" 'A `tried` finding is filed even when the final review cycle does not report it again' \
-  "F38 a tried finding is filed when the final cycle no longer reports it"
+hasflat "$SHARED" 'Every other attempted finding is `tried` from then on and goes on to *What to list* even when the final review cycle does not report it again' \
+  "F38 a tried finding is listed when the final cycle no longer reports it"
+hasflat "$SHARED" 'when all of these hold; else its verdict is `file` and it goes on to *What to list*.' \
+  "F38 a file verdict sends a finding to What to list, never straight to an issue"
 hasflat "$SHARED" 'Every attempted finding so ends the run as a row in *Report*' "F39 every attempted finding ends the run as a Report row"
 hasflat "$RS/references/steps/step-4-qa.md" 'Carry each `tried` finding to Deliver as `in_loop_tried`' "F40 the resolver carries each tried finding to Deliver"
 hasflat "$(skill_flat "$RS")" 'and Step 4'"'"'s `in_loop_tried` findings' "F41 the resolver files the tried findings Step 4 carried"

@@ -116,9 +116,8 @@ report-level finding, non-blocking, outside the soft-pass and strict note count:
   Discovered issues:
     ✓ fixed in this run — {title} ({location})
     ✓ filed #{n} — {title}
-    ✓ filed #{n} — {title} (grouped: {reason})
     ○ already filed #{n} — {title}
-    ○ not filed — {title} ({reason})
+    ○ not filed — {title} ({location}; {reason})
     ○ deferred — {title} ({location}; {reason})
   ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
   Evidence:          settings origin/{base} @ {base_sha7}; tests {count} passed @ {sha7}; CI {ci_status}; {class} change ({paths})
@@ -138,9 +137,8 @@ cycle's `pre_existing` is non-empty (`references/review-loop-mechanics.md`,
 *Pre-existing findings*). It is never part of Remaining or the strict blockers.
 
 Print the `Discovered issues:` block only when Step 7 listed a finding
-(`references/discovered-issues.md`, *Report*). Every finding it listed appears
-there once: fixed in this run, filed (alone or grouped), already filed, or not
-filed or deferred with its reason.
+(`references/discovered-issues.md`, *Report*): one line for every finding it
+listed, with its number or its reason.
 
 When Step 4 was skipped under `qa_handoff = trusted`, its `Result: PARTIAL` is
 carried here rather than dropped — the `Tests:` line reports the skip and the
@@ -173,6 +171,8 @@ commit it is inherited from, never `✓ pass`:
     ● [{category}] {description} ({file}:{line})
   Discovered issues:
     ✓ filed #{n} — {title}
+    ○ already filed #{n} — {title}
+    ○ not filed — {title} ({location}; {reason})
     ○ deferred — {title} ({location}; {reason})
 
   Remaining (grouped by axis):

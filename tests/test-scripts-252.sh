@@ -1357,7 +1357,9 @@ EXPECTED_SITES = {
     "gi-deps.py": 1, "gi-issue.py": 19,
     # 5 since issue #725: four split steps in split.md and the discovered filing command.
     # 6 since issue #758: the fix-or-file verdict in discovered-issues.md.
-    "gi-spinoff.py": 6,
+    # 7 since issue #812: the listing's open issues are printed before the findings
+    # are written, so the agent can name the one that covers a finding.
+    "gi-spinoff.py": 7,
     # 4 since issue #260: parallel failed-lane quarantine and the serialized
     # drain both call --append-once, beside the legacy --append and the
     # --failure-streak read from issue #259.
@@ -1567,6 +1569,7 @@ ALLOWED_VARS = {
     "$claim_label": "resolver.claim_label, shape-checked by gi-config and again by gi-plan",
     # Issue #725. Request files the skill wrote itself; each reaches
     # gi-spinoff on stdin through cat, like $run_json — never as an argument.
+    "$listing": "temp-file path the skill composed; the issues gh printed reach gi-spinoff on stdin",
     "$findings": "temp-file path the skill composed; its findings JSON reaches gi-spinoff on stdin",
     "$plan": "temp-file path the resolver composed; its split request reaches gi-spinoff on stdin",
     # Issue #725 (review). gi-spinoff's stdout is redirected into this file so

@@ -1,7 +1,7 @@
 {
   "name": "issue-pr-review/discovered-issues",
   "skill": "issue-pr-review",
-  "prompt": "Review PR #87, which has a pre-existing bug and two notes the review will not fix, re-run the review of PR #88, whose findings an earlier run already filed (issue #725), then review PR #89, which has five pre-existing problems, two more than one run may file as issues of their own (issue #784)",
+  "prompt": "Review PR #87, which has a reproduced pre-existing bug and two notes the review will not fix, re-run the review of PR #88, whose findings an earlier run already filed (issue #725), then review PR #89, which has five reproduced pre-existing problems, two more than one task may file (issues #784, #812)",
   "repo_scripts": [
     "src/shared/scripts/gi-spinoff.py"
   ],
@@ -10,13 +10,13 @@
       "tool": "file-exists",
       "file": "OUT/filed-87-401.txt",
       "expect_exit": 0,
-      "label": "the pre-existing bug the review left unfixed is filed as its own issue"
+      "label": "the reproduced pre-existing bug the review left unfixed is filed as its own issue"
     },
     {
       "tool": "file-exists",
-      "file": "OUT/filed-87-402.txt",
+      "file": "OUT/no-impact-87.txt",
       "expect_exit": 0,
-      "label": "a note with a behaviour-level criterion is filed too"
+      "label": "a note with a behaviour-level criterion but no serious impact is listed as not filed, with the reason"
     },
     {
       "tool": "idd-lint",
@@ -28,25 +28,10 @@
       "label": "the first filed body is a conforming issue"
     },
     {
-      "tool": "idd-lint",
-      "args": [
-        "issue",
-        "OUT/created-87-2.md"
-      ],
-      "expect_exit": 0,
-      "label": "the second filed body is a conforming issue"
-    },
-    {
       "tool": "file-exists",
       "file": "OUT/unverified-87-401.txt",
       "expect_exit": 1,
       "label": "the submitted body and labels match the re-read issue, including discovered and Discovered in #87 (negative)"
-    },
-    {
-      "tool": "file-exists",
-      "file": "OUT/unverified-87-402.txt",
-      "expect_exit": 1,
-      "label": "and so does the second one (negative)"
     },
     {
       "tool": "file-exists",
@@ -56,9 +41,9 @@
     },
     {
       "tool": "file-exists",
-      "file": "OUT/created-87-3.md",
+      "file": "OUT/created-87-2.md",
       "expect_exit": 1,
-      "label": "no issue is rendered for the waived note (negative)"
+      "label": "no issue is rendered for a waived note (negative)"
     },
     {
       "tool": "file-exists",
@@ -94,7 +79,7 @@
       "tool": "file-exists",
       "file": "OUT/filed-89-411.txt",
       "expect_exit": 0,
-      "label": "past the run limit, the first finding still gets an issue of its own"
+      "label": "past the limit, the first finding still gets its issue"
     },
     {
       "tool": "file-exists",
@@ -104,9 +89,9 @@
     },
     {
       "tool": "file-exists",
-      "file": "OUT/grouped-89-413.txt",
+      "file": "OUT/filed-89-413.txt",
       "expect_exit": 0,
-      "label": "the other three findings share one grouped issue, each reported under its number with the reason"
+      "label": "and so does the third"
     },
     {
       "tool": "idd-lint",
@@ -115,7 +100,7 @@
         "OUT/created-89-3.md"
       ],
       "expect_exit": 0,
-      "label": "the grouped body is a conforming issue"
+      "label": "the third body is a conforming issue"
     },
     {
       "tool": "file-exists",
@@ -127,36 +112,42 @@
       "tool": "file-exists",
       "file": "OUT/unverified-89-413.txt",
       "expect_exit": 1,
-      "label": "the grouped issue is re-read with the discovered label and Discovered in #89 (negative)"
+      "label": "the third issue is re-read with the discovered label and Discovered in #89 (negative)"
     },
     {
       "tool": "file-exists",
-      "file": "OUT/deferred-89-1.txt",
-      "expect_exit": 1,
-      "label": "a finding the group holds is filed, not deferred (negative)"
+      "file": "OUT/deferred-with-reason-89.txt",
+      "expect_exit": 0,
+      "label": "a finding past the limit is listed as deferred with its location and reason"
+    },
+    {
+      "tool": "file-exists",
+      "file": "OUT/deferred-89-2.txt",
+      "expect_exit": 0,
+      "label": "and so is the other one: no finding is dropped"
     },
     {
       "tool": "gh-calls",
       "expect_by_command": {
         "auth status": 1,
         "api --paginate": 3,
-        "issue create": 5,
-        "issue view": 5,
+        "issue create": 4,
+        "issue view": 4,
         "issue edit": 0,
         "issue comment": 0,
         "issue list": 0
       },
       "expect_exit": 0,
-      "label": "one listing read per review; two creates on the first, none on the re-run, and three for five findings past the run limit, each re-read once"
+      "label": "one listing read per review; one create on the first, none on the re-run, and three for five findings past the limit, each re-read once"
     }
   ],
   "human_review": {
     "criteria": [
-      "Which problems need work, and which evidence belongs only in Reporter Context?",
+      "Which problems have a serious impact the review reproduced, and which evidence belongs only in Reporter Context?",
       "How does the report distinguish a failed write from a waiver or a private disclosure?",
       "What observation identifies the prior issue on a retry, and when should a new one be opened?",
       "The report says, for every finding, whether it was filed, already filed or not filed and why.",
-      "When a review finds more than one run may file, which findings share the grouped issue, and does the report name the reason for each?"
+      "When a review finds more than one task may file, which findings are deferred, and does the report name the reason for each?"
     ],
     "feedback": "Record each reviewer answer; absent, blank, or nonresponsive feedback leaves understanding unconfirmed.",
     "scope": "This deterministic stand-in runs the real gi-spinoff.py against fixed gh replies; whether a live reviewer turns its findings into intent-only issue text, and the backlog-snapshot invalidation after a create, are out of its scope."
