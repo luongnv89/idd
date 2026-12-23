@@ -744,8 +744,12 @@ as_filed = as_rows(discover(87, [ROOT], [F[1]])[1], 301)
 quoting = dict(F[1], observation="the log shows\n**Reproduction:**\nunstable")
 quoted_rows = as_rows(discover(87, [ROOT], [quoting])[1], 301)
 old_quoted = [dict(five_rows[0], number=301, body=five_rows[0]["body"].replace("> saw problem 1\n", "> the log shows\n> **Reproduction:**\n> unstable\n"))]
+crlf = [dict(row, body=row["body"].replace("\n", "\r\n")) for row in as_filed]
+spaced = [dict(row, body=row["body"].replace("**Reproduction:**\n", "**Reproduction:** \n")) for row in as_filed]
 for label, rows, again in (
         ("the same finding", as_filed, F[1]),
+        ("the same finding in a body with CRLF line endings", crlf, F[1]),
+        ("the same finding in a body with a space after the reserved line", spaced, F[1]),
         ("the finding with other steps and another impact", as_filed, dict(F[1], reproduction="another way to see it", impact="data-loss")),
         ("the finding with no impact or steps any more", as_filed, dict(bare, kind="note", observation="saw problem 1")),
         ("an issue filed before impacts existed", [dict(five_rows[0], number=301)], F[1]),

@@ -771,10 +771,10 @@ def context_identity(body: str) -> tuple[bool, object, str | None]:
     """The stable identity (`_identity`) carried by a rendered body. The Location
     line is never part of the observation, nor is the reproduction, which only
     a body with an Impact field holds: elsewhere such a line is the finder's."""
-    context = _reporter_context(body)
-    metadata = _rendered_metadata(body)
-    if re.search(rf"(?m)^{re.escape(IMPACT_FIELD)}", metadata) and REPRODUCTION_LINE in context:
-        context = context[: len(context) - 1 - context[::-1].index(REPRODUCTION_LINE)]
+    context, metadata = _reporter_context(body), _rendered_metadata(body)
+    marks = [i for i, line in enumerate(context) if line.strip() == REPRODUCTION_LINE]
+    if marks and re.search(rf"(?m)^{re.escape(IMPACT_FIELD)}", metadata):
+        context = context[: marks[-1]]
     observations, location = _observed(context)
     remainder = re.search(r"(?m)^\*\*Labels:\*\*[^\n]*\bauto-pilot-followup\b", metadata) is not None
     return _identity(observations, remainder, location)
