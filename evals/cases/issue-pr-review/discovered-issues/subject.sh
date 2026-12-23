@@ -3,14 +3,15 @@
 # and did not fix, under the PATH-shimmed gh and through the REAL
 # gi-spinoff.py, as references/discovered-issues.md specifies.
 #
-#   PR #87, first review: a pre-existing bug and a note are filed, each as its
-#     own issue ending in "Discovered in #87" and labelled discovered; a second
-#     note is listed as not filed, with its reason.
+#   PR #87, first review: a pre-existing bug that breaks a documented command,
+#     reproduced, is filed as its own issue ending in "Discovered in #87" and
+#     labelled discovered; a note with no serious impact and a naming
+#     preference are listed as not filed, each with its reason.
 #   PR #88, a re-run: the listing already holds the two issues an earlier run
 #     filed for it (one observation under a reworded title, one without a
 #     location), so nothing is created.
-#   PR #89, past the run limit: five pre-existing findings open three issues,
-#     two of their own and one grouped issue that holds the other three.
+#   PR #89, past the limit: five reproduced findings open three issues, and
+#     the other two are listed as deferred, each with its reason.
 #
 # Each request names the issue its PR closes (#78, #79, #80), as the filing
 # procedure asks of a review.
@@ -62,6 +63,8 @@ FINDINGS = json.loads(r'''{
    },
    "observation": "parse() indexes header[0] without checking its length",
    "location": "src/parser.py:42",
+   "impact": "broken-workflow",
+   "reproduction": "sent the README's example request with X-Tag left empty\nthe server answered 200 and stored the row",
    "file": true
   },
   {
@@ -156,6 +159,8 @@ FINDINGS = json.loads(r'''{
    },
    "observation": "page() never checks size for a negative value",
    "location": "src/pager.py:12",
+   "impact": "broken-workflow",
+   "reproduction": "opened the documented list page with size=-1\nit showed an empty page and no error",
    "file": true
   },
   {
@@ -179,6 +184,8 @@ FINDINGS = json.loads(r'''{
    },
    "observation": "load() returns from the except branch before close()",
    "location": "src/loader.py:30",
+   "impact": "broken-workflow",
+   "reproduction": "ran the documented import on 300 files, one of them malformed\nit stopped with 'too many open files'",
    "file": true
   },
   {
@@ -201,6 +208,8 @@ FINDINGS = json.loads(r'''{
    },
    "observation": "get_export() indexes the store without a membership check",
    "location": "src/export.py:55",
+   "impact": "broken-workflow",
+   "reproduction": "asked for a deleted export as the README shows\nthe server answered 500",
    "file": true
   },
   {
@@ -224,6 +233,8 @@ FINDINGS = json.loads(r'''{
    },
    "observation": "write_row() joins the values with a comma and quotes none",
    "location": "src/export.py:71",
+   "impact": "data-loss",
+   "reproduction": "exported a report whose title holds a comma and read it back\nthe last column was gone",
    "file": true
   },
   {
@@ -243,6 +254,8 @@ FINDINGS = json.loads(r'''{
    "effort": "XS",
    "observation": "backoff() doubles delay on every attempt with no cap",
    "location": "src/upload.py:18",
+   "impact": "broken-workflow",
+   "reproduction": "ran the documented upload with the network off for an hour\nit did not retry for 68 minutes after the network came back",
    "file": true
   }
  ]
@@ -291,20 +304,14 @@ def file_findings(pr):
             break
         touch(f"filed-{pr}-{number}.txt", entry["title"])
         captured.append({"number": number, "body": sent, "title": args[args.index("--title") + 1], "state": seen["state"]})
-        # A grouped issue reports one line per finding it holds, each under its number.
-        rows = ["  " + line.replace("{number}", str(number), 1) for line in entry["report"].split("\n")]
-        report += rows
-        if "members" in entry and len(rows) == len(entry["members"]) and all(
-                row == f"  ✓ filed #{number} — {member['title']} (grouped: past the run limit of 3 new issues)"
-                for row, member in zip(rows, entry["members"])):
-            touch(f"grouped-{pr}-{number}.txt", "\n".join(member["title"] for member in entry["members"]))
+        report.append("  " + entry["report"].replace("{number}", str(number), 1))
     if captured:
         replay = json.dumps({"existing": {"fetched": True, "issues": captured}})
         proc = subprocess.run([sys.executable, spinoff, "discovered", "--source", str(pr)],
                               input=listing.stdout + replay + request, capture_output=True, text=True, check=True)
         retry = json.loads(proc.stdout)
         answered = list(dict.fromkeys(item["number"] for item in retry["existing"]))
-        if retry["create"] or retry["deferred"] or answered != [item["number"] for item in captured]:
+        if retry["create"] or retry["deferred"] != verdict["deferred"] or answered != [item["number"] for item in captured]:
             sys.exit("retry did not recognize the submitted issues")
     for entry in verdict["existing"]:
         touch(f"already-filed-{pr}-{entry['number']}.txt", entry["title"])
@@ -318,8 +325,11 @@ def file_findings(pr):
     if not verdict["create"]:
         touch(f"no-create-{pr}.txt")
     touch(f"report-{pr}.txt", "\n".join(report))
-    if "  ○ not filed — Rename tmp to scratch (naming preference, no behaviour to test)" in report:
-        touch(f"waived-with-reason-{pr}.txt")
+    for name, line in (("waived-with-reason", "○ not filed — Rename tmp to scratch (naming preference, no behaviour to test)"),
+                       ("no-impact", "○ not filed — Name the retry limit (no serious impact stated)"),
+                       ("deferred-with-reason", "○ deferred — Bound the upload retry delay (src/upload.py:18; past the limit of 3 new issues per task)")):
+        if "  " + line in report:
+            touch(f"{name}-{pr}.txt")
 
 
 file_findings(87)

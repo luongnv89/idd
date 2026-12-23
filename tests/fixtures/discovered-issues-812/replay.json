@@ -1,0 +1,260 @@
+{
+ "about": "filed: issues that gi-spinoff.py rendered before a finding needed an impact, grouped ones included. cmail: four issues of luongnv89/cmail as filed, and the findings they came from, as a run would list them now.",
+ "filed": {
+  "five": [
+   {
+    "number": 501,
+    "title": "Fix problem 1",
+    "body": "<!-- idd:normalized v1 -->\n\n## Type\n\nBug (high confidence)\n\n## Description\n\nProblem 1 is gone.\n\n**Current behavior:** Problem 1 happens.\n\n**Expected behavior:** Problem 1 does not happen.\n\n> **Reporter Context**\n> saw problem 1\n> Location: `src/m1.py:7`\n\n## Acceptance Criteria\n\n- [ ] Problem 1 no longer happens (high confidence)\n\n## Metadata\n\n**Priority:** P1 (medium confidence)\n**Effort:** S (medium confidence)\n**Labels:** discovered (high confidence)\n\nDiscovered in #87\n",
+    "state": "open"
+   },
+   {
+    "number": 502,
+    "title": "Fix problem 2",
+    "body": "<!-- idd:normalized v1 -->\n\n## Type\n\nBug (high confidence)\n\n## Description\n\nProblem 2 is gone.\n\n**Current behavior:** Problem 2 happens.\n\n**Expected behavior:** Problem 2 does not happen.\n\n> **Reporter Context**\n> saw problem 2\n> Location: `src/m2.py:7`\n\n## Acceptance Criteria\n\n- [ ] Problem 2 no longer happens (high confidence)\n\n## Metadata\n\n**Priority:** P1 (medium confidence)\n**Effort:** S (medium confidence)\n**Labels:** discovered (high confidence)\n\nDiscovered in #87\n",
+    "state": "open"
+   },
+   {
+    "number": 503,
+    "title": "Resolve 3 grouped findings from #87",
+    "body": "<!-- idd:normalized v1 -->\n\n## Type\n\nImprovement (needs review)\n\n## Description\n\nOne run found these 3 problems past the run limit of 3 new issues, so they share this issue.\n\n- Problem 3 is gone.\n  - Current behavior: Problem 3 happens.\n  - Expected behavior: Problem 3 does not happen.\n- Problem 4 is gone.\n  - Current behavior: Problem 4 happens.\n  - Expected behavior: Problem 4 does not happen.\n- Problem 5 is gone.\n  - Current behavior: Problem 5 happens.\n  - Expected behavior: Problem 5 does not happen.\n\n**Current state:** The 3 problems listed above are open.\n\n**Proposed change:** Each one is resolved, so every acceptance criterion below holds.\n\n> **Reporter Context**\n> saw problem 3\n> Location: `src/m3.py:7`\n>\n> saw problem 4\n> Location: `src/m4.py:7`\n>\n> saw problem 5\n> Location: `src/m5.py:7`\n\n## Acceptance Criteria\n\n- [ ] Problem 3 no longer happens (high confidence)\n- [ ] Problem 4 no longer happens (high confidence)\n- [ ] Problem 5 no longer happens (high confidence)\n\n## Metadata\n\n**Priority:** P1 (medium confidence)\n**Effort:** S (needs review)\n**Labels:** discovered (high confidence)\n**Grouped:** 3 findings (high confidence)\n\nDiscovered in #87\n",
+    "state": "open"
+   }
+  ],
+  "backtick": [
+   {
+    "number": 501,
+    "title": "Fix problem 1",
+    "body": "<!-- idd:normalized v1 -->\n\n## Type\n\nBug (high confidence)\n\n## Description\n\nProblem 1 is gone.\n\n**Current behavior:** Problem 1 happens.\n\n**Expected behavior:** Problem 1 does not happen.\n\n> **Reporter Context**\n> saw problem 1\n> Location: `src/m1.py:7`\n\n## Acceptance Criteria\n\n- [ ] Problem 1 no longer happens (high confidence)\n\n## Metadata\n\n**Priority:** P1 (medium confidence)\n**Effort:** S (medium confidence)\n**Labels:** discovered (high confidence)\n\nDiscovered in #87\n",
+    "state": "open"
+   },
+   {
+    "number": 502,
+    "title": "Fix problem 2",
+    "body": "<!-- idd:normalized v1 -->\n\n## Type\n\nBug (high confidence)\n\n## Description\n\nProblem 2 is gone.\n\n**Current behavior:** Problem 2 happens.\n\n**Expected behavior:** Problem 2 does not happen.\n\n> **Reporter Context**\n> saw problem 2\n> Location: `src/m2.py:7`\n\n## Acceptance Criteria\n\n- [ ] Problem 2 no longer happens (high confidence)\n\n## Metadata\n\n**Priority:** P1 (medium confidence)\n**Effort:** S (medium confidence)\n**Labels:** discovered (high confidence)\n\nDiscovered in #87\n",
+    "state": "open"
+   },
+   {
+    "number": 503,
+    "title": "Resolve 3 grouped findings from #87",
+    "body": "<!-- idd:normalized v1 -->\n\n## Type\n\nImprovement (needs review)\n\n## Description\n\nOne run found these 3 problems past the run limit of 3 new issues, so they share this issue.\n\n- Problem 3 is gone.\n  - Current behavior: Problem 3 happens.\n  - Expected behavior: Problem 3 does not happen.\n- Problem 4 is gone.\n  ```\n  - Current behavior: Problem 4 happens.\n  - Expected behavior: Problem 4 does not happen.\n- Problem 5 is gone.\n  - Current behavior: Problem 5 happens.\n  - Expected behavior: Problem 5 does not happen.\n\n**Current state:** The 3 problems listed above are open.\n\n**Proposed change:** Each one is resolved, so every acceptance criterion below holds.\n\n> **Reporter Context**\n> saw problem 3\n> Location: `src/m3.py:7`\n>\n> saw problem 4\n> Location: `src/m4.py:7`\n>\n> saw problem 5\n> Location: `src/m5.py:7`\n\n## Acceptance Criteria\n\n- [ ] Problem 3 no longer happens (high confidence)\n- [ ] Problem 4 no longer happens (high confidence)\n- [ ] Problem 5 no longer happens (high confidence)\n\n## Metadata\n\n**Priority:** P1 (medium confidence)\n**Effort:** S (needs review)\n**Labels:** discovered (high confidence)\n**Grouped:** 3 findings (high confidence)\n\nDiscovered in #87\n",
+    "state": "open"
+   }
+  ],
+  "tilde": [
+   {
+    "number": 501,
+    "title": "Fix problem 1",
+    "body": "<!-- idd:normalized v1 -->\n\n## Type\n\nBug (high confidence)\n\n## Description\n\nProblem 1 is gone.\n\n**Current behavior:** Problem 1 happens.\n\n**Expected behavior:** Problem 1 does not happen.\n\n> **Reporter Context**\n> saw problem 1\n> Location: `src/m1.py:7`\n\n## Acceptance Criteria\n\n- [ ] Problem 1 no longer happens (high confidence)\n\n## Metadata\n\n**Priority:** P1 (medium confidence)\n**Effort:** S (medium confidence)\n**Labels:** discovered (high confidence)\n\nDiscovered in #87\n",
+    "state": "open"
+   },
+   {
+    "number": 502,
+    "title": "Fix problem 2",
+    "body": "<!-- idd:normalized v1 -->\n\n## Type\n\nBug (high confidence)\n\n## Description\n\nProblem 2 is gone.\n\n**Current behavior:** Problem 2 happens.\n\n**Expected behavior:** Problem 2 does not happen.\n\n> **Reporter Context**\n> saw problem 2\n> Location: `src/m2.py:7`\n\n## Acceptance Criteria\n\n- [ ] Problem 2 no longer happens (high confidence)\n\n## Metadata\n\n**Priority:** P1 (medium confidence)\n**Effort:** S (medium confidence)\n**Labels:** discovered (high confidence)\n\nDiscovered in #87\n",
+    "state": "open"
+   },
+   {
+    "number": 503,
+    "title": "Resolve 3 grouped findings from #87",
+    "body": "<!-- idd:normalized v1 -->\n\n## Type\n\nImprovement (needs review)\n\n## Description\n\nOne run found these 3 problems past the run limit of 3 new issues, so they share this issue.\n\n- Problem 3 is gone.\n  - Current behavior: Problem 3 happens.\n  - Expected behavior: Problem 3 does not happen.\n- Problem 4 is gone.\n  - Current behavior: Problem 4 happens.\n  - Expected behavior: Problem 4 does not happen.\n- Problem 5 is gone.\n  ~~~ sample\n  - Current behavior: Problem 5 happens.\n  - Expected behavior: Problem 5 does not happen.\n\n**Current state:** The 3 problems listed above are open.\n\n**Proposed change:** Each one is resolved, so every acceptance criterion below holds.\n\n> **Reporter Context**\n> saw problem 3\n> Location: `src/m3.py:7`\n>\n> saw problem 4\n> Location: `src/m4.py:7`\n>\n> saw problem 5\n> Location: `src/m5.py:7`\n\n## Acceptance Criteria\n\n- [ ] Problem 3 no longer happens (high confidence)\n- [ ] Problem 4 no longer happens (high confidence)\n- [ ] Problem 5 no longer happens (high confidence)\n\n## Metadata\n\n**Priority:** P1 (medium confidence)\n**Effort:** S (needs review)\n**Labels:** discovered (high confidence)\n**Grouped:** 3 findings (high confidence)\n\nDiscovered in #87\n",
+    "state": "open"
+   }
+  ],
+  "odd": [
+   {
+    "number": 801,
+    "title": "Fix problem 1",
+    "body": "<!-- idd:normalized v1 -->\n\n## Type\n\nBug (high confidence)\n\n## Description\n\nProblem 1 is gone.\n\n**Current behavior:** Problem 1 happens.\n\n**Expected behavior:** Problem 1 does not happen.\n\n> **Reporter Context**\n> saw problem 1\n> Location: `src/m1.py:7`\n\n## Acceptance Criteria\n\n- [ ] Problem 1 no longer happens (high confidence)\n\n## Metadata\n\n**Priority:** P1 (medium confidence)\n**Effort:** S (medium confidence)\n**Labels:** discovered (high confidence)\n\nDiscovered in #87\n",
+    "state": "open"
+   },
+   {
+    "number": 802,
+    "title": "Fix problem 2",
+    "body": "<!-- idd:normalized v1 -->\n\n## Type\n\nBug (high confidence)\n\n## Description\n\nProblem 2 is gone.\n\n**Current behavior:** Problem 2 happens.\n\n**Expected behavior:** Problem 2 does not happen.\n\n> **Reporter Context**\n> saw problem 2\n> Location: `src/m2.py:7`\n\n## Acceptance Criteria\n\n- [ ] Problem 2 no longer happens (high confidence)\n\n## Metadata\n\n**Priority:** P1 (medium confidence)\n**Effort:** S (medium confidence)\n**Labels:** discovered (high confidence)\n\nDiscovered in #87\n",
+    "state": "open"
+   },
+   {
+    "number": 803,
+    "title": "Resolve 2 grouped findings from #87",
+    "body": "<!-- idd:normalized v1 -->\n\n## Type\n\nImprovement (needs review)\n\n## Description\n\nOne run found these 2 problems past the run limit of 3 new issues, so they share this issue.\n\n- Problem 3 is gone.\n  - Current behavior: Problem 3 happens.\n  - Expected behavior: Problem 3 does not happen.\n- The export is fixed.\n  It depends\n  on #12 landing.\n  - Current behavior: Problem 4 happens.\n  - Expected behavior: Problem 4 does not happen.\n\n**Current state:** The 2 problems listed above are open.\n\n**Proposed change:** Each one is resolved, so every acceptance criterion below holds.\n\n> **Reporter Context**\n> saw problem 3\n> Location: `src/m3.py:7`\n>\n> saw <b>café</b> &  “quotes”\n>   second   line — 日本語\n> Location: `src/m4.py:7`\n\n## Acceptance Criteria\n\n- [ ] Problem 3 no longer happens (high confidence)\n- [ ] Problem 4 no longer happens (high confidence)\n\n## Metadata\n\n**Priority:** P1 (medium confidence)\n**Effort:** S (needs review)\n**Labels:** discovered (high confidence)\n**Grouped:** 2 findings (high confidence)\n\nDiscovered in #87\n",
+    "state": "open"
+   }
+  ],
+  "remainder": [
+   {
+    "number": 601,
+    "title": "Follow-up: unresolved review issues from #42",
+    "body": "<!-- idd:normalized v1 -->\n\n## Type\n\nBug (high confidence)\n\n## Description\n\nProblem rest is gone.\n\n**Current behavior:** Problem rest happens.\n\n**Expected behavior:** Problem rest does not happen.\n\n> **Reporter Context**\n> point one\n> point two\n> Location: `src/mrest.py:7`\n\n## Acceptance Criteria\n\n- [ ] Problem rest no longer happens (high confidence)\n\n## Metadata\n\n**Priority:** P1 (medium confidence)\n**Effort:** S (medium confidence)\n**Labels:** discovered, auto-pilot-followup (high confidence)\n\nDiscovered in #87\n",
+    "state": "open"
+   }
+  ]
+ },
+ "cmail": {
+  "issues": [
+   {
+    "number": 308,
+    "title": "Keep setup answers for an exported domain out of another domain's file",
+    "body": "<!-- idd:normalized v1 -->\n\n## Type\n\nBug (high confidence)\n\n## Description\n\nWhen `DOMAIN` is exported and names a different domain than the configuration file, setup must not replace the saved inbox and addresses of the file's domain.\n\n**Current behavior:** With an exported `DOMAIN` that is not the file's, setup saves the inbox and addresses given for the exported domain over the settings of the file's own domain.\n\n**Expected behavior:** Setup never changes the inbox or addresses of a domain other than the one it works on, or it stops before it changes anything and says why.\n\n> **Reporter Context**\n> On a single file for example.com, `DOMAIN=example.org cmail setup --destination EMAIL --addresses hello,sales` saves example.org's DEST_EMAIL and ADDRESSES over those of example.com. Reproduced offline on eb2890e; the code that saves these values is the same on main. The config.set calls for the given values in Setup::run_in do not check which domain the file is for. The zone ID case is #303; #270 plans to hold setup answers until the domain is known, but also says that setup without domains.json saves as in v0.8.0, so where these answers go needs a decision.\n> Location: `src/setup.rs:122`\n\n## Acceptance Criteria\n\n- [ ] After setup with an exported `DOMAIN` that differs from the file's, the inbox and addresses saved for the file's domain are unchanged (medium confidence)\n- [ ] The user is told that the given answers were not saved, or why setup stopped (medium confidence)\n- [ ] Setup is unchanged when the exported `DOMAIN` matches the file's (high confidence)\n\n## Metadata\n\n**Priority:** P2 (medium confidence)\n**Effort:** S (medium confidence)\n**Labels:** discovered (high confidence)\n\nDiscovered in #307\n",
+    "state": "open"
+   },
+   {
+    "number": 311,
+    "title": "Escape control characters in the name that domains default prints",
+    "body": "<!-- idd:normalized v1 -->\n\n## Type\n\nBug (high confidence)\n\n## Description\n\ncmail domains default shows a name from domains.json without escaping it.\n\n**Current behavior:** A default or only domain whose hand-edited name in domains.json holds a control character reaches the terminal raw through cmail domains default. cmail domains list escapes the same name.\n\n**Expected behavior:** cmail domains default never sends a control character from domains.json to the terminal.\n\n> **Reporter Context**\n> cmail domains default without a name prints the domains.json key as it is; Store::default_domain and Store::implied_domain do not check domain_valid, and Ui::print does not escape\n> Location: `src/commands/domains.rs:93`\n\n## Acceptance Criteria\n\n- [ ] When the default or only name in domains.json holds a newline or an escape character, cmail domains default prints no raw control character (high confidence)\n- [ ] A valid default domain is printed exactly as before (high confidence)\n\n## Metadata\n\n**Priority:** P3 (medium confidence)\n**Effort:** XS (high confidence)\n**Labels:** discovered (high confidence)\n\nDiscovered in #266\n",
+    "state": "open"
+   },
+   {
+    "number": 312,
+    "title": "Cover the Inboxes screen with domains.json in a test",
+    "body": "<!-- idd:normalized v1 -->\n\n## Type\n\nImprovement (high confidence)\n\n## Description\n\nThe Inboxes screen loads domains from domains.json, but no test covers it.\n\n**Current state:** Only the Domains screen of the desktop app has a test with domains in domains.json. A regression that stops the Inboxes screen from loading them would pass every test.\n\n**Proposed change:** Test that the Inboxes screen loads several domains from domains.json, one of them with a named token.\n\n> **Reporter Context**\n> zone() in the Inboxes screen reads each domain through entry.config(), but no test there uses domains.json; the Domains screen has one\n> Location: `desktop/src/inboxes.rs:112`\n\n## Acceptance Criteria\n\n- [ ] A test loads the Inboxes screen with two domains in domains.json, one with a named token, and both appear under their account with none skipped (high confidence)\n- [ ] The test fails when the screen cannot read domains from domains.json (high confidence)\n\n## Metadata\n\n**Priority:** P3 (medium confidence)\n**Effort:** XS (high confidence)\n**Labels:** discovered (high confidence)\n\nDiscovered in #266\n",
+    "state": "open"
+   },
+   {
+    "number": 313,
+    "title": "Resolve 4 grouped findings from #266",
+    "body": "<!-- idd:normalized v1 -->\n\n## Type\n\nImprovement (needs review)\n\n## Description\n\nOne run found these 4 problems past the run limit of 3 new issues, so they share this issue.\n\n- The box of cmail domains list shows two different totals.\n  - Current state: With domains.json and a file in domains/ that is not used, the box of cmail domains list can say \"4/5 ready\" above \"4 domains\".\n  - Proposed change: Count the same domains in both places.\n- The desktop app gives advice that cannot help for a domain in domains.json without a token.\n  - Current state: The Inboxes screen says that DOMAIN and CLOUDFLARE_API_TOKEN are required in the .env, although DOMAIN is ignored there with domains.json.\n  - Proposed change: Name only the token that is missing.\n- The text above the Domains table does not describe the table when domains.json is used.\n  - Current state: The text above the table speaks of configuration files, also when all domains are in one domains.json.\n  - Proposed change: Use words that are true with and without domains.json.\n- The app and the CLI give different totals for the same configuration.\n  - Current state: With domains.json and an unused file, the Domains screen counts one domain more than cmail domains list.\n  - Proposed change: Give the same number of domains in both programs.\n\n**Current state:** The 4 problems listed above are open.\n\n**Proposed change:** Each one is resolved, so every acceptance criterion below holds.\n\n> **Reporter Context**\n> In the styled list with domains.json, the tally counts entries whose state is unused and the footer leaves them out\n> Location: `src/commands/domains.rs:190`\n>\n> FileWords::input words Input::DomainAndToken with DOMAIN for a record too\n> Location: `desktop/src/runner.rs:482`\n>\n> The label says \"Each configuration file that cmail domains list shows\"\n> Location: `desktop/src/domains.rs:235`\n>\n> Overview::summary counts rows whose setup is unused\n> Location: `desktop/src/domains.rs:132`\n\n## Acceptance Criteria\n\n- [ ] With domains.json and an unused file, the tally and the footer of cmail domains list give the same number of domains (high confidence)\n- [ ] Without domains.json the box is unchanged (high confidence)\n- [ ] For a domain in domains.json without a usable token, the Inboxes screen names the missing token and not DOMAIN (high confidence)\n- [ ] The text above the Domains table is true with and without domains.json (high confidence)\n- [ ] With domains.json and an unused file, the Domains screen and cmail domains list give the same number of domains (high confidence)\n\n## Metadata\n\n**Priority:** P3 (medium confidence)\n**Effort:** XS (needs review)\n**Labels:** discovered (high confidence)\n**Grouped:** 4 findings (high confidence)\n\nDiscovered in #266\n",
+    "state": "open"
+   }
+  ],
+  "findings": {
+   "308": {
+    "kind": "pre-existing",
+    "title": "Keep setup answers for an exported domain out of another domain's file",
+    "type": "Bug",
+    "description": "When `DOMAIN` is exported and names a different domain than the configuration file, setup must not replace the saved inbox and addresses of the file's domain.",
+    "current": "With an exported `DOMAIN` that is not the file's, setup saves the inbox and addresses given for the exported domain over the settings of the file's own domain.",
+    "expected": "Setup never changes the inbox or addresses of a domain other than the one it works on, or it stops before it changes anything and says why.",
+    "criteria": [
+     {
+      "text": "After setup with an exported `DOMAIN` that differs from the file's, the inbox and addresses saved for the file's domain are unchanged",
+      "confidence": "high"
+     }
+    ],
+    "priority": "P2",
+    "effort": "S",
+    "impact": "wrong-target",
+    "observation": "The config.set calls for the given values in Setup::run_in do not check which domain the file is for.",
+    "reproduction": "On a single file for example.com, run `DOMAIN=example.org cmail setup --destination EMAIL --addresses hello,sales`.\nIt saves example.org's DEST_EMAIL and ADDRESSES over those of example.com. Reproduced offline on eb2890e.",
+    "location": "src/setup.rs:122",
+    "file": true
+   },
+   "311": {
+    "kind": "pre-existing",
+    "title": "Escape control characters in the name that domains default prints",
+    "type": "Bug",
+    "description": "cmail domains default shows a name from domains.json without escaping it.",
+    "current": "A default or only domain whose hand-edited name in domains.json holds a control character reaches the terminal raw through cmail domains default. cmail domains list escapes the same name.",
+    "expected": "cmail domains default never sends a control character from domains.json to the terminal.",
+    "criteria": [
+     {
+      "text": "A valid default domain is printed exactly as before",
+      "confidence": "high"
+     }
+    ],
+    "priority": "P0",
+    "effort": "XS",
+    "observation": "cmail domains default without a name prints the domains.json key as it is; Store::default_domain and Store::implied_domain do not check domain_valid, and Ui::print does not escape",
+    "location": "src/commands/domains.rs:93",
+    "file": true
+   },
+   "312": {
+    "kind": "note",
+    "title": "Cover the Inboxes screen with domains.json in a test",
+    "type": "Improvement",
+    "description": "The Inboxes screen loads domains from domains.json, but no test covers it.",
+    "current": "Only the Domains screen of the desktop app has a test with domains in domains.json. A regression that stops the Inboxes screen from loading them would pass every test.",
+    "proposed": "Test that the Inboxes screen loads several domains from domains.json, one of them with a named token.",
+    "criteria": [
+     {
+      "text": "The test fails when the screen cannot read domains from domains.json",
+      "confidence": "high"
+     }
+    ],
+    "priority": "P0",
+    "effort": "XS",
+    "observation": "zone() in the Inboxes screen reads each domain through entry.config(), but no test there uses domains.json; the Domains screen has one",
+    "location": "desktop/src/inboxes.rs:112",
+    "file": true
+   },
+   "313": [
+    {
+     "kind": "note",
+     "title": "Count the same domains in the tally and the footer",
+     "type": "Improvement",
+     "description": "The box of cmail domains list shows two different totals.",
+     "current": "With domains.json and a file in domains/ that is not used, the box of cmail domains list can say \"4/5 ready\" above \"4 domains\".",
+     "proposed": "Count the same domains in both places.",
+     "criteria": [
+      {
+       "text": "Without domains.json the box is unchanged",
+       "confidence": "high"
+      }
+     ],
+     "priority": "P0",
+     "effort": "XS",
+     "observation": "In the styled list with domains.json, the tally counts entries whose state is unused and the footer leaves them out",
+     "location": "src/commands/domains.rs:190",
+     "file": true
+    },
+    {
+     "kind": "note",
+     "title": "Name only the token that is missing",
+     "type": "Improvement",
+     "description": "The desktop app gives advice that cannot help for a domain in domains.json without a token.",
+     "current": "The Inboxes screen says that DOMAIN and CLOUDFLARE_API_TOKEN are required in the .env, although DOMAIN is ignored there with domains.json.",
+     "proposed": "Name only the token that is missing.",
+     "criteria": [
+      {
+       "text": "For a domain in domains.json without a usable token, the Inboxes screen names the missing token and not DOMAIN",
+       "confidence": "high"
+      }
+     ],
+     "priority": "P0",
+     "effort": "XS",
+     "observation": "FileWords::input words Input::DomainAndToken with DOMAIN for a record too",
+     "location": "desktop/src/runner.rs:482",
+     "file": true
+    },
+    {
+     "kind": "note",
+     "title": "Describe the Domains table with and without domains.json",
+     "type": "Improvement",
+     "description": "The text above the Domains table does not describe the table when domains.json is used.",
+     "current": "The text above the table speaks of configuration files, also when all domains are in one domains.json.",
+     "proposed": "Use words that are true with and without domains.json.",
+     "criteria": [
+      {
+       "text": "The text above the Domains table is true with and without domains.json",
+       "confidence": "high"
+      }
+     ],
+     "priority": "P0",
+     "effort": "XS",
+     "observation": "The label says \"Each configuration file that cmail domains list shows\"",
+     "location": "desktop/src/domains.rs:235",
+     "file": true
+    },
+    {
+     "kind": "note",
+     "title": "Give the same number of domains in the app and the CLI",
+     "type": "Improvement",
+     "description": "The app and the CLI give different totals for the same configuration.",
+     "current": "With domains.json and an unused file, the Domains screen counts one domain more than cmail domains list.",
+     "proposed": "Give the same number of domains in both programs.",
+     "criteria": [
+      {
+       "text": "With domains.json and an unused file, the Domains screen and cmail domains list give the same number of domains",
+       "confidence": "high"
+      }
+     ],
+     "priority": "P0",
+     "effort": "XS",
+     "observation": "Overview::summary counts rows whose setup is unused",
+     "location": "desktop/src/domains.rs:132",
+     "file": true
+    }
+   ]
+  }
+ }
+}

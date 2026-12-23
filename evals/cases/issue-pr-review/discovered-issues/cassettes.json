@@ -43,31 +43,7 @@
         "--json",
         "number,labels,body,state"
       ],
-      "stdout": "{\"number\": 401, \"labels\": [{\"name\": \"discovered\"}], \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nBug (high confidence)\\n\\n## Description\\n\\nThe parser accepts a request with an empty header.\\n\\n**Current behavior:** A request with an empty header is parsed as valid.\\n\\n**Expected behavior:** A request with an empty header is refused with an error.\\n\\n> **Reporter Context**\\n> parse() indexes header[0] without checking its length\\n> Location: `src/parser.py:42`\\n\\n## Acceptance Criteria\\n\\n- [ ] A request with an empty header is refused with an error (high confidence)\\n\\n## Metadata\\n\\n**Priority:** P1 (medium confidence)\\n**Effort:** S (medium confidence)\\n**Labels:** discovered (high confidence)\\n\\nDiscovered in #87\\n\", \"state\": \"OPEN\"}\n",
-      "stderr": "",
-      "exit": 0
-    },
-    {
-      "match": "prefix",
-      "argv": [
-        "issue",
-        "create",
-        "--title",
-        "Name the retry limit"
-      ],
-      "stdout": "https://github.com/eval/harness/issues/402\n",
-      "stderr": "",
-      "exit": 0
-    },
-    {
-      "argv": [
-        "issue",
-        "view",
-        "402",
-        "--json",
-        "number,labels,body,state"
-      ],
-      "stdout": "{\"number\": 402, \"labels\": [{\"name\": \"discovered\"}], \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nImprovement (medium confidence)\\n\\n## Description\\n\\nThe retry limit is one named setting.\\n\\n**Current state:** The retry limit is a bare number in two modules.\\n\\n**Proposed change:** Both modules read one named setting.\\n\\n> **Reporter Context**\\n> 3 is repeated in client.py and worker.py\\n\\n## Acceptance Criteria\\n\\n- [ ] Changing the setting changes the limit in both modules (medium confidence)\\n\\n## Metadata\\n\\n**Priority:** P3 (needs review)\\n**Effort:** XS (needs review)\\n**Labels:** discovered (high confidence)\\n\\nDiscovered in #87\\n\", \"state\": \"OPEN\"}\n",
+      "stdout": "{\"number\": 401, \"labels\": [{\"name\": \"discovered\"}], \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nBug (high confidence)\\n\\n## Description\\n\\nThe parser accepts a request with an empty header.\\n\\n**Current behavior:** A request with an empty header is parsed as valid.\\n\\n**Expected behavior:** A request with an empty header is refused with an error.\\n\\n> **Reporter Context**\\n> parse() indexes header[0] without checking its length\\n> Location: `src/parser.py:42`\\n>\\n> **Reproduction:**\\n> sent the README's example request with X-Tag left empty\\n> the server answered 200 and stored the row\\n\\n## Acceptance Criteria\\n\\n- [ ] A request with an empty header is refused with an error (high confidence)\\n\\n## Metadata\\n\\n**Priority:** P1 (medium confidence)\\n**Effort:** S (medium confidence)\\n**Labels:** discovered (high confidence)\\n**Impact:** broken-workflow (needs review)\\n\\nDiscovered in #87\\n\", \"state\": \"OPEN\"}\n",
       "stderr": "",
       "exit": 0
     },
@@ -91,7 +67,7 @@
         "--json",
         "number,labels,body,state"
       ],
-      "stdout": "{\"number\": 411, \"labels\": [{\"name\": \"discovered\"}], \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nBug (high confidence)\\n\\n## Description\\n\\nThe pager accepts a negative page size.\\n\\n**Current behavior:** A negative page size returns an empty page.\\n\\n**Expected behavior:** A negative page size is refused with an error.\\n\\n> **Reporter Context**\\n> page() never checks size for a negative value\\n> Location: `src/pager.py:12`\\n\\n## Acceptance Criteria\\n\\n- [ ] A negative page size is refused with an error (high confidence)\\n\\n## Metadata\\n\\n**Priority:** P2 (needs review)\\n**Effort:** S (needs review)\\n**Labels:** discovered (high confidence)\\n\\nDiscovered in #89\\n\", \"state\": \"OPEN\"}\n",
+      "stdout": "{\"number\": 411, \"labels\": [{\"name\": \"discovered\"}], \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nBug (high confidence)\\n\\n## Description\\n\\nThe pager accepts a negative page size.\\n\\n**Current behavior:** A negative page size returns an empty page.\\n\\n**Expected behavior:** A negative page size is refused with an error.\\n\\n> **Reporter Context**\\n> page() never checks size for a negative value\\n> Location: `src/pager.py:12`\\n>\\n> **Reproduction:**\\n> opened the documented list page with size=-1\\n> it showed an empty page and no error\\n\\n## Acceptance Criteria\\n\\n- [ ] A negative page size is refused with an error (high confidence)\\n\\n## Metadata\\n\\n**Priority:** P2 (needs review)\\n**Effort:** S (needs review)\\n**Labels:** discovered (high confidence)\\n**Impact:** broken-workflow (needs review)\\n\\nDiscovered in #89\\n\", \"state\": \"OPEN\"}\n",
       "stderr": "",
       "exit": 0
     },
@@ -115,7 +91,7 @@
         "--json",
         "number,labels,body,state"
       ],
-      "stdout": "{\"number\": 412, \"labels\": [{\"name\": \"discovered\"}], \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nBug (high confidence)\\n\\n## Description\\n\\nThe loader leaves a file open when parsing fails.\\n\\n**Current behavior:** A parse error leaves the file open.\\n\\n**Expected behavior:** The file is closed after a parse error.\\n\\n> **Reporter Context**\\n> load() returns from the except branch before close()\\n> Location: `src/loader.py:30`\\n\\n## Acceptance Criteria\\n\\n- [ ] No file stays open after a parse error (high confidence)\\n\\n## Metadata\\n\\n**Priority:** P1 (medium confidence)\\n**Effort:** S (needs review)\\n**Labels:** discovered (high confidence)\\n\\nDiscovered in #89\\n\", \"state\": \"OPEN\"}\n",
+      "stdout": "{\"number\": 412, \"labels\": [{\"name\": \"discovered\"}], \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nBug (high confidence)\\n\\n## Description\\n\\nThe loader leaves a file open when parsing fails.\\n\\n**Current behavior:** A parse error leaves the file open.\\n\\n**Expected behavior:** The file is closed after a parse error.\\n\\n> **Reporter Context**\\n> load() returns from the except branch before close()\\n> Location: `src/loader.py:30`\\n>\\n> **Reproduction:**\\n> ran the documented import on 300 files, one of them malformed\\n> it stopped with 'too many open files'\\n\\n## Acceptance Criteria\\n\\n- [ ] No file stays open after a parse error (high confidence)\\n\\n## Metadata\\n\\n**Priority:** P1 (medium confidence)\\n**Effort:** S (needs review)\\n**Labels:** discovered (high confidence)\\n**Impact:** broken-workflow (needs review)\\n\\nDiscovered in #89\\n\", \"state\": \"OPEN\"}\n",
       "stderr": "",
       "exit": 0
     },
@@ -125,7 +101,7 @@
         "issue",
         "create",
         "--title",
-        "Resolve 3 grouped findings from #89"
+        "Answer 404 for an unknown export"
       ],
       "stdout": "https://github.com/eval/harness/issues/413\n",
       "stderr": "",
@@ -139,7 +115,7 @@
         "--json",
         "number,labels,body,state"
       ],
-      "stdout": "{\"number\": 413, \"labels\": [{\"name\": \"discovered\"}], \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nImprovement (needs review)\\n\\n## Description\\n\\nOne run found these 3 problems past the run limit of 3 new issues, so they share this issue.\\n\\n- An unknown export id is answered as a server error.\\n  - Current behavior: An unknown export id answers 500.\\n  - Expected behavior: An unknown export id answers 404.\\n- An exported value that holds the delimiter breaks its row.\\n  - Current behavior: A value holding a comma is written unquoted.\\n  - Expected behavior: A value holding a comma is written quoted.\\n- The delay between upload retries has an upper bound.\\n  - Current state: The retry delay doubles without limit.\\n  - Proposed change: The retry delay stops growing at a stated maximum.\\n\\n**Current state:** The 3 problems listed above are open.\\n\\n**Proposed change:** Each one is resolved, so every acceptance criterion below holds.\\n\\n> **Reporter Context**\\n> get_export() indexes the store without a membership check\\n> Location: `src/export.py:55`\\n>\\n> write_row() joins the values with a comma and quotes none\\n> Location: `src/export.py:71`\\n>\\n> backoff() doubles delay on every attempt with no cap\\n> Location: `src/upload.py:18`\\n\\n## Acceptance Criteria\\n\\n- [ ] An unknown export id answers 404 (high confidence)\\n- [ ] A value holding a comma round-trips through an export (medium confidence)\\n- [ ] No retry waits longer than the stated maximum (medium confidence)\\n\\n## Metadata\\n\\n**Priority:** P1 (high confidence)\\n**Effort:** M (needs review)\\n**Labels:** discovered (high confidence)\\n**Grouped:** 3 findings (high confidence)\\n\\nDiscovered in #89\\n\", \"state\": \"OPEN\"}\n",
+      "stdout": "{\"number\": 413, \"labels\": [{\"name\": \"discovered\"}], \"body\": \"<!-- idd:normalized v1 -->\\n\\n## Type\\n\\nBug (high confidence)\\n\\n## Description\\n\\nAn unknown export id is answered as a server error.\\n\\n**Current behavior:** An unknown export id answers 500.\\n\\n**Expected behavior:** An unknown export id answers 404.\\n\\n> **Reporter Context**\\n> get_export() indexes the store without a membership check\\n> Location: `src/export.py:55`\\n>\\n> **Reproduction:**\\n> asked for a deleted export as the README shows\\n> the server answered 500\\n\\n## Acceptance Criteria\\n\\n- [ ] An unknown export id answers 404 (high confidence)\\n\\n## Metadata\\n\\n**Priority:** P2 (needs review)\\n**Effort:** XS (needs review)\\n**Labels:** discovered (high confidence)\\n**Impact:** broken-workflow (needs review)\\n\\nDiscovered in #89\\n\", \"state\": \"OPEN\"}\n",
       "stderr": "",
       "exit": 0
     }

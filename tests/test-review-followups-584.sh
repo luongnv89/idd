@@ -15,7 +15,7 @@
 #   T6  issue-analysis hands its synthesizer the numbered criteria;
 #   T7  the built skills carry the changes, and the CI step exists;
 #   T8  a real problem on untouched lines is reported as pre-existing, capped,
-#       listed and filed by the reviewer as a discovered issue, and never
+#       listed by the reviewer, filed only by the shared rule, and never
 #       blocks or takes a fix cycle, nor is filed twice (issues #666, #725).
 #
 # Usage: bash tests/test-review-followups-584.sh
@@ -167,14 +167,14 @@ strict="$(awk '/^### Summary — Strict-pass blockers/{on=1;next} on&&/^##/{exit
 remaining="$(awk '/^  Remaining \(grouped by axis\):/{on=1;next} on&&/^  ┄/{exit} on' "$RT")"
 [ -n "$remaining" ] && ! grep -qiF 'pre-existing' <<<"$remaining" \
   && pass "T8.17: Remaining never lists pre-existing findings" || fail "T8.17: Remaining is missing or lists pre-existing findings"
-hasflat "$RT" 'It is never part of Remaining or the strict blockers. Print the `Discovered issues:` block only when Step 7 listed a finding (`references/discovered-issues.md`, *Report*). Every finding it listed appears there once: fixed in this run, filed (alone or grouped), already filed, or not filed or deferred with its reason.' \
-  "T8.18: a review reports pre_existing outside Remaining and lists what it filed for it"
+hasflat "$RT" 'It is never part of Remaining or the strict blockers. Print the `Discovered issues:` block only when Step 7 listed a finding (`references/discovered-issues.md`, *Report*): one line for every finding it listed, with its number or its reason.' \
+  "T8.18: a review reports pre_existing outside Remaining and gives every finding its line"
 lacks "$RT" 'writes nothing to GitHub for it' "T8.18: the review no longer claims to write nothing for a pre-existing finding"
 has "$AP/prompts/reviewer.md" "- pre_existing: the final review cycle's pre-existing findings, one" "T8.19: the auto-pilot reviewer reports pre_existing"
 hasflat "$AP/phases/phase-3-4-review.md" '`pre_existing` feeds only the critical-issue ask: it never changes the verdict, the merge decision or the critical-label path. The reviewer files its own findings (`discovered_issues`); this skill creates no issue for a review.' \
   "T8.20: Step 3.2 extracts pre_existing, it never changes the verdict or merge, and auto-pilot files nothing for it"
-hasflat "$SRC/issue-pr-review/SKILL.source.md" 'file what the review saw and did not fix, by `references/discovered-issues.md` with `{N}` this PR: the final cycle'"'"'s `pre_existing` (`pre-existing`)' \
-  "T8.21: the review files each pre-existing finding as a discovered issue"
+hasflat "$SRC/issue-pr-review/SKILL.source.md" 'list what the review saw and did not fix, by `references/discovered-issues.md` with `{N}` this PR: the final cycle'"'"'s `pre_existing` (`pre-existing`)' \
+  "T8.21: the review lists each pre-existing finding by the filing procedure"
 lacks "$AP/phases/phase-3-4-review.md" '{pre_existing_section}' "T8.22: auto-pilot's follow-up carries no pre-existing section of its own"
 hasflat "$AP/phases/phase-3-4-review.md" 'Omit the `Discovered issues:` line when `discovered_issues` is `[]`.' \
   "T8.23: a PASS lists the issues the reviewer filed and creates none"
