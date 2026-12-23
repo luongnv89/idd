@@ -645,7 +645,7 @@ asm install https://github.com/luongnv89/idd" aria-label="Copy the install comma
         <div class="panel-inner">
           <p class="group">/issue-pr-review · review until clean</p>
           <h2 class="title">Review, test and check CI until the PR is clean</h2>
-          <p class="blurb">Script checks run first, then an independent reviewer judges each acceptance criterion while the tests and CI run, with fix cycles until nothing blocking is left. A small problem in a file the PR already changes is fixed in the same run instead of becoming a follow-up issue. It merges only when you set review.auto_merge: true; by default it stops at ready to merge.</p>
+          <p class="blurb">Script checks run first, then an independent reviewer judges each acceptance criterion while the tests and CI run, with fix cycles until nothing blocking is left. A small problem in a file the PR already changes is fixed in the same run. Other side problems are listed, and only a flaky test or a serious problem the run reproduced becomes an issue. It merges only when you set review.auto_merge: true; by default it stops at ready to merge.</p>
           <section class="box cmd" aria-label="Run command">
             <div class="box-head"><span class="label">Run</span><button class="copy-btn" type="button" data-copy="/issue-pr-review 87" aria-label="Copy the run command">copy</button></div>
             <pre class="copy-src"><span class="line"><span class="ps" aria-hidden="true">$ </span>/issue-pr-review 87</span></pre>

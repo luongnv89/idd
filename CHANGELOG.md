@@ -9,8 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## v0.35.0 — 2026-12-23
+
 ### Features
 - **issue-resolver, issue-pr-review, shared scripts:** file a discovered issue only for a reproduced, serious impact (#812). **Behaviour change:** a run no longer files an issue for each problem it saw and did not fix; the default is to list it with its reason. `gi-spinoff.py discovered` creates an issue for a `pre-existing`, `note` or `out-of-scope` finding only when the request names one of four impacts (`data-loss`, `exposed-secret`, `wrong-target`, `broken-workflow`) and gives a non-empty `reproduction`; without either it answers `waived` with the reason, whatever priority the finding states. An unknown impact is exit 3. The impact is a Metadata field of the new issue (`**Impact:**`) and the reproduction ends its Reporter Context; neither is part of a finding's identity, so issues filed earlier still match, also for a finding listed as not to file. A finding may carry `covered_by: N`: the script answers `existing` with that number when N is an open issue of the listing, and exit 3 when it is not or when N is the worked issue, which closes with the pull request. A new `open` mode prints the open issues of the listing the run already reads, each with its epic. The limit of three new issues now counts an issue and the pull request that closes it together, and a finding past it is `deferred`: no grouped issue is opened any more, while those filed earlier still answer for the findings they hold. A pre-existing finding may be left out with a reason. Flaky tests, review remainders, the disclosure screen and the one-generation limit are unchanged. The resolver's PR body lists every finding that opened no issue (*Unfiled findings*, which replaces *Deferred findings*), and both review summaries show the not-filed and already-filed rows, with the location. `tests/test-discovered-issues-725.sh` (I, L) pins each rule and replays four real findings of `luongnv89/cmail` from a fixture: 311, 312 and the members of 313 open no issue even at P0, and 308 opens one; the eval's third review now files three issues and defers two. No budget or surface count is raised.
+
+Contributions by @luongnv89.
+
+**Full Changelog**: https://github.com/luongnv89/idd/compare/v0.34.0...v0.35.0
 
 ## v0.34.0 — 2026-12-21
 
