@@ -287,9 +287,12 @@ jobs:
         run: bash tests/test-bundled-doc-slimming-249.sh
 
       # Issue #558: the growth cap compares each bundle with its size at the
-      # last release tag, and the checkout above carries no tags.
+      # last release tag, and the checkout above carries no tags — except on a
+      # release-tag push, where it writes that tag as a lightweight one. The `+`
+      # lets the annotated tag replace it; unforced, git rejects the fetch and
+      # every later step is skipped (issue #814).
       - name: Fetch release tags for the bundle growth cap
-        run: git fetch --depth=1 origin 'refs/tags/v*:refs/tags/v*'
+        run: git fetch --depth=1 origin '+refs/tags/v*:refs/tags/v*'
 
       # Issue #466: every skills/<name>/ bundle stays within its ratcheted
       # budget in scripts/skill-budgets.json — growth and unratcheted shrinks fail.

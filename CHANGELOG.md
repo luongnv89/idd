@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixes
+- **ci:** run every check on a release-tag push (#814). On a tag push the checkout step of `dist-check.yml` writes the pushed tag as a lightweight one, so the `drift` job's `git fetch --depth=1 origin 'refs/tags/v*:refs/tags/v*'` was rejected (`would clobber existing tag`) and every later step was skipped: the tag runs of v0.28.0 to v0.35.0 were all red. The refspec is now forced (`+refs/tags/v*:refs/tags/v*`), so the annotated tag replaces it; runs on branches and pull requests fetch the same tags as before, and a run where no release tag resolves still fails. `tests/test-skill-bundle-budget-466.sh` runs the workflow's own command in replayed tag-push and branch checkouts, and checks that the unforced form is still rejected there. `tests/test-stats-573.sh` (T4) failed on any changed line of the workflow; it now fails when the workflow no longer runs a test it ran at the merge base.
+
 ## v0.35.0 — 2026-12-23
 
 ### Features

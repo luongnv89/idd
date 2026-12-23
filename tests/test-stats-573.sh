@@ -16,7 +16,8 @@
 #   F   a Bug issue whose only mention of the PR is its `Discovered in` marker
 #       is not a follow-up of that PR; a mention outside the marker still is
 #       (issue #787).
-#   T4  .github/workflows/dist-check.yml only gains lines.
+#   T4  .github/workflows/dist-check.yml still runs every test it ran at the
+#       merge base.
 #   P   prose pins: the --stats row, the precheck line, stats.md's guarantees.
 #
 # Hermetic: throwaway git repos and a stub `gh` on PATH. No network, no token,
@@ -530,18 +531,26 @@ else
   fail "exits: empty=$EMPTY_RC nogit=$NOGIT_RC badref=$BADREF_RC help=$HELP_RC"
 fi
 
-# ── T4: the workflow only gains lines ──
+# ── T4: the workflow loses no test ──
 WF=.github/workflows/dist-check.yml
+# wf_tests — the tests/*.sh a workflow on stdin runs, comment lines aside.
+wf_tests() { grep -vE '^[[:space:]]*#' | grep -oE 'bash tests/[A-Za-z0-9._-]+\.sh' | sort -u; }
 BASE=""
 if git -C "$REPO_ROOT" rev-parse --verify --quiet origin/main >/dev/null; then
   BASE="$(git -C "$REPO_ROOT" merge-base HEAD origin/main 2>/dev/null || true)"
 fi
 if [ -z "$BASE" ]; then
-  pass "T4: base ref unavailable (shallow checkout) — removed-line check skipped"
-elif git -C "$REPO_ROOT" diff "$BASE" -- "$WF" | grep -E '^-' | grep -vqE '^--- '; then
-  fail "T4: $WF lost lines against $BASE"
+  pass "T4: base ref unavailable (shallow checkout) — lost-test check skipped"
+elif ! git -C "$REPO_ROOT" show "$BASE:$WF" | wf_tests > "$TMP/wf-base" || [ ! -s "$TMP/wf-base" ]; then
+  fail "T4: no test found in $WF at $BASE"
 else
-  pass "T4: $WF has no removed lines against the merge base"
+  wf_tests < "$REPO_ROOT/$WF" > "$TMP/wf-now" || true
+  lost="$(comm -23 "$TMP/wf-base" "$TMP/wf-now" | tr '\n' ' ')"
+  if [ -z "$lost" ]; then
+    pass "T4: $WF still runs every test it ran at the merge base"
+  else
+    fail "T4: $WF no longer runs: $lost(merge base $BASE)"
+  fi
 fi
 if grep -qF "run: bash tests/test-stats-573.sh" "$REPO_ROOT/$WF"; then
   pass "T4: dist-check.yml runs this test as a named step"

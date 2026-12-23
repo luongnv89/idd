@@ -782,7 +782,7 @@ case "$verdict" in
     fi
     ;;
   fail)
-    fail "no release tag with a scripts/skill-budgets.json resolved, and IDD_REQUIRE_RELEASE_TAG=1 — fetch the tags: git fetch --depth=1 origin 'refs/tags/v*:refs/tags/v*'"
+    fail "no release tag with a scripts/skill-budgets.json resolved, and IDD_REQUIRE_RELEASE_TAG=1 — fetch the tags: git fetch --depth=1 origin '+refs/tags/v*:refs/tags/v*'"
     ;;
   *)
     echo "  ⚠ growth cap not checked — no release tag in this checkout (set IDD_REQUIRE_RELEASE_TAG=1 to make this a failure)"
@@ -791,7 +791,8 @@ esac
 
 # ── CI wiring: the tags are fetched and the skip is a failure there ───────
 # Checked on comment-stripped text, so a commented-out line does not count.
-if python3 - "$REPO_ROOT/.github/workflows/dist-check.yml" <<'EOF' 2>/dev/null
+# Prints the fetch command it found, for the replay below, before judging it.
+if fetch_cmd="$(python3 - "$REPO_ROOT/.github/workflows/dist-check.yml" <<'EOF' 2>/dev/null
 import re, sys
 text = open(sys.argv[1], encoding="utf-8").read()
 lines = [re.sub(r"(^|\s)#.*$", "", l) for l in text.splitlines()]
@@ -804,13 +805,86 @@ assert len(idx) == 1
 step = steps[idx[0]]
 assert "bash tests/test-skill-bundle-budget-466.sh" in step
 assert re.search(r'(?m)^\s+env:\n\s+IDD_REQUIRE_RELEASE_TAG:\s*"1"\s*$', step)
-fetch = "git fetch --depth=1 origin 'refs/tags/v*:refs/tags/v*'"
-assert any(fetch in s for s in steps[:idx[0]])
+found = re.findall(r"(?m)^\s+run: (git fetch .*refs/tags/v.*)$", "".join(steps[:idx[0]]))
+print("\n".join(found))
+assert found == ["git fetch --depth=1 origin '+refs/tags/v*:refs/tags/v*'"]
 EOF
-then
+)"; then
   pass "dist-check.yml's drift job fetches the release tags and sets IDD_REQUIRE_RELEASE_TAG on this step"
 else
-  fail "dist-check.yml's drift job must fetch refs/tags/v* before test-skill-bundle-budget-466 and set IDD_REQUIRE_RELEASE_TAG: \"1\" on it"
+  fail "dist-check.yml's drift job must force-fetch +refs/tags/v* before test-skill-bundle-budget-466 and set IDD_REQUIRE_RELEASE_TAG: \"1\" on it"
+fi
+
+# ── Issue #814: that fetch works on a release-tag push ────────────────────
+# On a tag push actions/checkout writes the pushed tag at the commit, so it is
+# lightweight, while origin holds an annotated one. Git refuses to replace a
+# tag unless the fetch is forced. The replay runs the workflow's own command.
+g() { git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c tag.gpgsign=false "$@"; }
+
+# replay_origin <dir> — an origin repo whose main holds a budgets file.
+replay_origin() {
+  git init -q "$1"
+  git -C "$1" symbolic-ref HEAD refs/heads/main
+  mkdir -p "$1/scripts"
+  cp "$BUDGETS" "$1/scripts/skill-budgets.json"
+  g -C "$1" add scripts/skill-budgets.json
+  g -C "$1" commit -q -m "release"
+}
+
+# replay_checkout <dir> <origin> <ref> — what actions/checkout does for <ref>:
+# a depth-1 fetch of the commit into <ref> without tags, then a checkout.
+replay_checkout() {
+  git init -q "$1"
+  git -C "$1" remote add origin "file://$2"
+  git -C "$1" fetch -q --no-tags --depth=1 origin "+$(git -C "$2" rev-parse "${3##*/}^{commit}"):$3"
+  git -C "$1" -c advice.detachedHead=false checkout -q --force "$3"
+}
+
+# replay_fetch <dir> <command> — run the command there; output in $OUT, status in $RC.
+replay_fetch() {
+  set +e
+  OUT="$(cd "$1" && LC_ALL=C bash -c "$2" 2>&1)"
+  RC=$?
+  set -e
+}
+
+replay_origin "$TMP/r-origin"
+g -C "$TMP/r-origin" tag -a v1.2.2 -m v1.2.2
+g -C "$TMP/r-origin" commit -q --allow-empty -m "next release"
+g -C "$TMP/r-origin" tag -a v1.2.3 -m v1.2.3
+
+# The unforced command must be rejected here, or the replay proves nothing.
+replay_checkout "$TMP/r-unforced" "$TMP/r-origin" refs/tags/v1.2.3
+replay_fetch "$TMP/r-unforced" "git fetch --depth=1 origin 'refs/tags/v*:refs/tags/v*'"
+if [ "$(git -C "$TMP/r-unforced" cat-file -t refs/tags/v1.2.3)" = "commit" ] && [ "$RC" -ne 0 ] && \
+   [[ "$OUT" == *"would clobber existing tag"* ]]; then
+  pass "an unforced tag fetch is rejected on a replayed tag-push checkout"
+else
+  fail "the tag-push replay no longer reproduces the rejected fetch (exit $RC): $OUT"
+fi
+
+for ref in refs/tags/v1.2.3 refs/tags/v1.2.2 refs/remotes/origin/main; do
+  dir="$TMP/r-${ref##*/}"
+  replay_checkout "$dir" "$TMP/r-origin" "$ref"
+  head_before="$(git -C "$dir" rev-parse HEAD)"
+  replay_fetch "$dir" "${fetch_cmd:-false}"
+  got="$(IDD_REQUIRE_RELEASE_TAG=1 baseline_verdict "$dir" "$TMP/replay.json")"
+  if [ "$RC" -eq 0 ] && [ "$got" = "ok v1.2.3" ] && \
+     [ "$(git -C "$dir" tag --list | tr '\n' ' ')" = "v1.2.2 v1.2.3 " ] && \
+     [ "$(git -C "$dir" rev-parse HEAD)" = "$head_before" ]; then
+    pass "dist-check.yml's tag fetch resolves every release tag on a checkout of $ref"
+  else
+    fail "dist-check.yml's tag fetch on a checkout of $ref: exit $RC, verdict '$got': $OUT"
+  fi
+done
+
+replay_origin "$TMP/r-bare-origin"
+replay_checkout "$TMP/r-bare" "$TMP/r-bare-origin" refs/remotes/origin/main
+replay_fetch "$TMP/r-bare" "${fetch_cmd:-false}"
+if [ "$(IDD_REQUIRE_RELEASE_TAG=1 baseline_verdict "$TMP/r-bare" "$TMP/replay.json")" = "fail" ]; then
+  pass "after the tag fetch, an origin with no release tag still fails the growth cap"
+else
+  fail "an origin with no release tag did not fail the growth cap after the tag fetch"
 fi
 
 echo ""
