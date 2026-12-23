@@ -948,7 +948,7 @@ anchor_check_flat "$RS" rs-0j-resume-table 'A recorded .file., .reason. or .stat
   "p772d no recorded field of a row stands in for the recheck (AC1)"
 grep -qE '^## File$' "$RS/references/discovered-issues.md" \
   && grep -qF '{status: fixed|filed|existing|waived|deferred|failed|withheld, title, number?, location?, reason?}' "$RS/references/discovered-issues.md" \
-  && grep -qF 'word, reason = "waived", "not filed"' "$REPO_ROOT/src/shared/scripts/gi-spinoff.py"
+  && grep -qF 'a `waived` row without one as `○ not filed — {title} ({location}; {reason})`' "$RS/references/discovered-issues.md"
 check "p772e the File request, the waived report row and the not-filed line the resume rule names exist in the resolver bundle (AC1)" "$?"
 
 # ─── p771: a finding with a long observation stays in the resolver record ────

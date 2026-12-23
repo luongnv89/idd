@@ -12,11 +12,11 @@ A finding that takes little effort is fixed in this run when all of these hold; 
 4. That file is in `git diff --name-only "origin/${base}"...HEAD`.
 5. It has not had its one fix attempt in this run.
 6. A review cycle remains after the fix to check it.
-7. Fewer than three fix attempts are spent in this run, taken in the order the reviewer reported the findings.
+7. Fewer than three fix attempts are spent in this run, taken in the reviewer's order.
 
-Write `{"changed": [paths from rule 4], "cycle_left": <rule 6>, "attempted": <attempts spent>, "findings": [{"kind", "category", "location", "locations", "tried"}]}` (`location` as `path:line`; `locations` as the reviewer returned them) to a temp file with the Write tool and run `python3 references/scripts/gi-spinoff.py inloop` with it on stdin, from the repo root. It returns one verdict per finding, `fix` or `file` with the rule that failed as `reason`. Exit 3: correct and retry. No `python3`, another exit or unparsable output: apply the seven rules by hand, in order.
+Write `{"changed": [paths from rule 4], "cycle_left": <rule 6>, "attempted": <attempts spent>, "findings": [{"kind", "category", "location", "locations", "tried"}]}` (`location` as `path:line`; `locations` as the reviewer returned them) to a temp file with the Write tool and run `python3 references/scripts/gi-spinoff.py inloop` with it on stdin. Each verdict is `fix`, or `file` with the rule that failed as `reason`. Exit 3: correct and retry. No `python3`, another exit or unparsable output: apply the seven rules by hand, in order.
 
-Send each `fix` finding to the fixer with the cycle's fix request, marked `in_loop: true`; a cycle that is otherwise clean still sends that request. A finding the fixer lists under `fixed` that no review since has reported again is closed: return it as a `fixed` row (*Report*). Every other attempted finding is `tried` from then on and goes on to *What to list* even when the final review cycle does not report it again: carry its `kind`, `location`, `observation` and description there, listed once. Every attempted finding so ends the run as a row in *Report*. In-loop findings never enter the premise ledger or the stagnation comparison.
+Send each `fix` finding to the fixer with the cycle's fix request, marked `in_loop: true`; an otherwise clean cycle still sends it. A finding the fixer lists under `fixed` that no review since has reported again is closed: return it as a `fixed` row (*Report*). Every other attempted finding is `tried` from then on and goes on to *What to list* even when the final review cycle does not report it again: carry its `kind`, `location`, `observation` and description there, listed once. Every attempted finding so ends the run as a row in *Report*. In-loop findings never enter the premise ledger or the stagnation comparison.
 
 ## What to list
 
@@ -69,4 +69,4 @@ Script paths resolve against the skill's directory; run from the repo root.
 
 ## Report
 
-Print `Discovered issues:` only for findings, one line each. Return `discoveries` rows `{status: fixed|filed|existing|waived|deferred|failed|withheld, title, number?, location?, reason?}`; a `fixed`, `waived` or `deferred` row carries the finding's `location` and no number, the last two a `reason`. Print each `fixed` row as `✓ fixed in this run — {title} ({location})`, and each `report` with its verified number or reason. Use numbers here only, never in a PR body or a commit message (triage treats them as fixed).
+Print `Discovered issues:` only for findings, one line each. Return `discoveries` rows `{status: fixed|filed|existing|waived|deferred|failed|withheld, title, number?, location?, reason?}`; a `fixed`, `waived` or `deferred` row carries the finding's `location` and no number, the last two a `reason`. Print each `fixed` row as `✓ fixed in this run — {title} ({location})`, each `report` with its verified number or reason, and a `waived` row without one as `○ not filed — {title} ({location}; {reason})`. Use numbers here only, never in a PR body or a commit message (triage treats them as fixed).
