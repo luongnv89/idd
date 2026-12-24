@@ -3,7 +3,7 @@ name: issue-pr-review
 description: "Review a PR end-to-end with CI checks, fix cycles, and optional auto-merge. Use for PR review, cleanup, or readiness checks. Don't use for creating PRs, raw issue analysis, or non-PR code review."
 license: MIT
 metadata:
-  version: 2.17.0
+  version: 2.17.1
   author: "Luong NGUYEN <luongnv89@gmail.com>"
   effort: high
   compatibility: "Requires git and GitHub CLI (gh) with authentication. Self-contained — uses shared agents from shared/agents/."
