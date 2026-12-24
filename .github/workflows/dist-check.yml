@@ -578,3 +578,6 @@ jobs:
 
       - name: test-agent-text-rules
         run: bash tests/test-agent-text-rules.sh
+
+      - name: test-claude-variant
+        run: bash tests/test-claude-variant.sh

@@ -148,6 +148,7 @@ Verify these bundled files are present, each path resolved against the skill's d
 - `references/agents/issue-relationship-scanner.md`
 - `references/detection.md`
 - `references/order-and-priority.md`
+- `references/order-fallback.md` — degraded script only
 - `references/output-and-persist.md`
 - `references/run-stats.md`
 - `references/resume-cut-off.md`, `references/stage-file.md`

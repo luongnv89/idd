@@ -43,7 +43,7 @@ Detect mode: if the argument is a number → Normalize. Multiple distinct items 
 
 **Auto mode.** `--auto` composes with all modes. Follow `docs/auto-mode.md` for detection, logging, and safety stops. Each gate below defines its safe default. Never block for confirmation; still abort on safety failures, including a failed backup or missing `origin`.
 
-**Epic binding (Batch only):** `--parent <N>` binds every child to epic #N with the marker `Part of #N`; non-interactive runs bind only this flag. Full flow: `references/modes.md` (Batch Create → Epic binding).
+**Epic binding (Batch only):** `--parent <N>` binds every child to epic #N with the marker `Part of #N`; non-interactive runs bind only this flag. Full flow: `references/batch-mode.md` (*Step 4.5*).
 
 **Image/screenshot input**: read the image with the Read tool and treat what it shows, plus any accompanying text, as the input description; also upload and embed it (**Image Upload** below).
 
@@ -113,7 +113,7 @@ Each is named again at the step that reads it:
 
 - `references/agents/duplicate-detector.md`, `templates/model-data.json`,
   `templates/bug.md`, `templates/feature.md`, `templates/improvement.md`
-- `references/modes.md`, `references/model-suggestion.md`,
+- `references/normalize-mode.md`, `references/batch-mode.md`, `references/model-suggestion.md`,
   `references/image-upload.md`, `references/confidence-scoring.md`,
   `references/clarify-intent.md`, `references/dup-score-fallback.md`,
   `references/medium-judgement.md`, `references/duplicate-check.md`,
@@ -254,7 +254,7 @@ If duplicates were found and the run proceeded anyway:
 
 ## Modes: Normalize & Batch Create
 
-**Normalize** fetches an issue, classifies it, fills in missing sections, and updates the body. **Batch Create** parses a multi-item input, previews the items, and creates one issue per item with per-item success/failure tracking. Both step specs, error paths, and terminal reports are in `references/modes.md` — **read it now** in either mode. Worked example runs: `references/examples.md`.
+**Normalize** fetches an issue, classifies it, fills in missing sections, and updates the body. **Batch Create** parses a multi-item input, previews the items, and creates one issue per item with per-item success/failure tracking. Step specs, error paths, and terminal reports: for Normalize **read `references/normalize-mode.md` now**; for Batch **read `references/batch-mode.md` now**. Worked example runs: `references/examples.md`.
 
 ---
 
@@ -280,7 +280,7 @@ Only when `projects.sync_enabled` is `true` (default `false`: skip silently), sy
 
 For every terminal outcome, **read references/examples.md (Review contract) now** and apply its result, evidence, uncertainty, and decision contract. Keep concise text; use per-item tables for batches.
 
-A successful create prints Step 6's `◆ Issue Created` block; Normalize and Batch print their own (`references/modes.md`, Steps 12 and 6), batch adding a line per issue and Step 6's `Create:` totals row.
+A successful create prints Step 6's `◆ Issue Created` block; Normalize and Batch print their own (`references/normalize-mode.md` Step 12, `references/batch-mode.md` Step 6), batch adding a line per issue and Step 6's `Create:` totals row.
 
 **Then the run-stats footer.** Close with the *Run Stats Footer* — `references/run-stats.md` — `elapsed`, `tokens` only where the host reported a count (otherwise left out), `agents`, run cost only, `n/a` for anything undetermined. It is the last thing printed at **every** terminal outcome in every mode, a run that created nothing included: a cancelled confirmation, an invalid config, a failed `gh issue create`. One footer per batch, never one per issue.
 
@@ -288,5 +288,5 @@ A successful create prints Step 6's `◆ Issue Created` block; Normalize and Bat
 
 - **Screenshot-only input** — the image is described in text, drafted, attached.
 - **Ambiguous batch input** — unclear boundaries get a parsed preview first.
-- **GitHub API rate limit** — a secondary limit is retried, then the item is skipped; primary exhaustion stops with the *Rate limited* error (`references/modes.md`, Batch Create Step 5).
+- **GitHub API rate limit** — a secondary limit is retried, then the item is skipped; primary exhaustion stops with the *Rate limited* error (`references/batch-mode.md`, Step 5).
 - **Empty body** — created with only a title, `(needs review)` in Metadata.

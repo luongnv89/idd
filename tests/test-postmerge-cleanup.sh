@@ -437,7 +437,7 @@ for skill in issue-pr-review auto-pilot; do
   check "P4: $skill's precheck list names the script" "$?"
 done
 PR_SRC="$REPO_ROOT/src/skills/issue-pr-review"
-grep -q 'shared/scripts/gi-postmerge.py --pr {N}' "$PR_SRC/references/report-templates.md"
+grep -q 'shared/scripts/gi-postmerge.py --pr {N}' "$PR_SRC/references/auto-merge.md"
 check "P4: issue-pr-review runs the cleanup after its auto-merge" "$?"
 grep -q 'already merged' "$PR_SRC/SKILL.source.md" && grep -q 'gi-postmerge' "$PR_SRC/SKILL.source.md"
 check "P4: issue-pr-review cleans up a PR that is already merged" "$?"
@@ -447,11 +447,11 @@ check "P4: auto-pilot Step 5.3 runs the cleanup on both the sequential and paral
 grep -q 'state --jq .state' "$AP_MERGE"
 check "P4: auto-pilot reconciles a non-zero merge exit against the PR state" "$?"
 [ "$(grep -c 'shared/scripts/gi-postmerge.py --pr {pr_number} --delete-remote' "$AP_MERGE")" -ge 2 ] \
-  && grep -q 'shared/scripts/gi-postmerge.py --pr {N} --delete-remote' "$PR_SRC/references/report-templates.md"
+  && grep -q 'shared/scripts/gi-postmerge.py --pr {N} --delete-remote' "$PR_SRC/references/auto-merge.md"
 check "P4: a reconciled merge runs the cleanup with --delete-remote (both skills, both auto-pilot paths)" "$?"
-grep -q 'Delete these {n} untracked/ignored files and remove worktree {path}? \[y/N\]' "$PR_SRC/references/report-templates.md" \
-  && grep -q -- '--remove-worktree "$wt=$digest"' "$PR_SRC/references/report-templates.md" \
-  && grep -q 'nested git repo {repo} and its history' "$PR_SRC/references/report-templates.md"
+grep -q 'Delete these {n} untracked/ignored files and remove worktree {path}? \[y/N\]' "$PR_SRC/references/auto-merge.md" \
+  && grep -q -- '--remove-worktree "$wt=$digest"' "$PR_SRC/references/auto-merge.md" \
+  && grep -q 'nested git repo {repo} and its history' "$PR_SRC/references/auto-merge.md"
 check "P4: issue-pr-review asks before deleting untracked files (default No), bound to the shown digest" "$?"
 ! grep -q -- '--remove-worktree "' "$AP_MERGE" && grep -q 'pass `--remove-worktree`' "$AP_MERGE"
 check "P4: auto-pilot never passes --remove-worktree" "$?"
@@ -461,7 +461,7 @@ grep -q 'st="$(git -C "$wt_dir" status --porcelain --untracked-files=all --ignor
   && grep -q "f && /^locked/" "$AP_MERGE" && ! grep -q -- 'worktree remove .*--force' "$AP_MERGE"
 check "P4: auto-pilot's lane block removes a worktree only with no lock, no operation in progress and an empty --untracked-files=all --ignored probe, never forced" "$?"
 grep -q 'gi-postmerge\|/issue-pr-review {pr_number}' \
-  "$REPO_ROOT/src/skills/issue-resolver/references/steps/step-0-preflight.md"
+  "$REPO_ROOT/src/skills/issue-resolver/references/steps/step-0e-workspace.md"
 check "P4: the resolver's kept-worktree note points at the post-merge cleanup" "$?"
 
 echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"

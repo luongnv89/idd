@@ -155,7 +155,7 @@ if [ -z "$windowed" ]; then
 else
   fail "R2: windowed gh issue list lookup: ${windowed//$ROOT\//}"
 fi
-for f in references/epic-identity.md references/issue-creator-bridge.md references/phase-contracts.md references/workflow.md; do
+for f in references/epic-identity.md references/issue-creator-bridge.md references/workflow.md; do
   has "$ROOT/src/skills/plan-to-issues/$f" 'gh api --paginate "?repos/[^"]*/issues\?state=all' \
     "R2: $f pages through every issue"
 done

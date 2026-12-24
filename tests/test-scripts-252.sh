@@ -1325,9 +1325,9 @@ SCRIPT_NAME = re.compile(r"gi-[a-z0-9-]+\.py")
 # of two sites was deleted. A count that moves is a contract change and has
 # to be an explicit edit here.
 EXPECTED_SITES = {
-    # 3 since issue #260: /auto-pilot parallel worktree prep also derives the
-    # lane branch via gi-branch.py (beside the two issue-resolver sites).
-    "gi-branch.py": 3, "gi-ci-wait.py": 4,
+    # /issue-resolver Step 0e derives the branch once, in step-0-preflight.md;
+    # /auto-pilot parallel worktree prep derives the lane branch (issue #260).
+    "gi-branch.py": 2, "gi-ci-wait.py": 4,
     # 7 since issue #502: /plan-to-issues loads config through gi-config.
     # 9 since issue #659: /issue-pr-review's config block reads the default
     # branch (`--ref "$base_oid"`) and its config-change comparison runs
@@ -1369,7 +1369,7 @@ EXPECTED_SITES = {
     # 6 each since issue #571: pr-review's revert path scans the staged revert
     # and appends its `revert_opened` row (revert-path.md).
     # 7 since issue #755: pr-review's Auto-Merge appends its break_glass_merged
-    # row after a break-glass merge succeeds (report-templates.md).
+    # row after a break-glass merge succeeds (auto-merge.md).
     "gi-model-cache.py": 2, "gi-runlog.py": 7, "gi-secscan.py": 6,
     "gi-stack-detect.py": 1, "gi-triage-graph.py": 2,
     # 2 since issue #468: /issue-triage Step 1 reads the shared open-issue
@@ -1382,8 +1382,8 @@ EXPECTED_SITES = {
     # the last discovered issue is created, and the resolver's split.md after
     # a split's sub-issues are created and bound.
     "gi-backlog.py": 6,
-    # 3 since issue #502: /plan-to-issues Phase 5 renders the epic plan map.
-    "gi-plan-map.py": 3,
+    # /plan-to-issues Phase 5 (workflow.md) and the sync re-render (epic-dashboard.md).
+    "gi-plan-map.py": 2,
     # 3 since issue #515: the resolver writes the revision receipt at Deliver;
     # /issue-pr-review verifies it in its QA handoff gate (SKILL.md) and its
     # mechanics (*Verifying the receipt*).
@@ -1861,7 +1861,8 @@ fi
 # Every flow that writes an issue must invalidate the cache, or a later read —
 # possibly from another skill, since the cache is repo-wide — is served the
 # pre-write body.
-for f in "$REPO_ROOT/src/skills/issue-creator/references/modes.md" \
+for f in "$REPO_ROOT/src/skills/issue-creator/references/normalize-mode.md" \
+         "$REPO_ROOT/src/skills/issue-creator/references/batch-mode.md" \
          "$REPO_ROOT/src/skills/issue-resolver/references/steps/step-0-preflight.md"; do
   edits="$(grep -c "gh issue edit" "$f" || true)"
   invalidates="$(grep -c -- "--invalidate" "$f" || true)"

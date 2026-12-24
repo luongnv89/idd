@@ -253,7 +253,7 @@ out="$(cd "$S" && python3 "$STATE" --lock 2>/dev/null)"; rc=$?
 check "Q6: a live legacy lock refuses acquisition and nothing is moved (exit $rc)" "$?"
 kill "$LIVE" 2>/dev/null; wait "$LIVE" 2>/dev/null; LIVE=""
 
-for f in src/skills/issue-resolver/references/steps/step-3-implement.md \
+for f in src/skills/issue-resolver/references/steps/step-3-borrow-skills.md \
          src/skills/issue-resolver/references/error-messages.md \
          src/skills/auto-pilot/references/phases/phase-0-lock-resume.md; do
   grep -qF '.idd-borrowed' "$REPO_ROOT/$f" && grep -qF '.gitissue-borrowed' "$REPO_ROOT/$f"
@@ -381,14 +381,13 @@ legacy_writers="$(cd "$REPO_ROOT" && git grep -nF '<!-- gitissue:' -- src | grep
 [ -z "$legacy_writers" ]; check "Q3: no source line emits a gitissue: marker on its own${legacy_writers:+ — $legacy_writers}" "$?"
 
 # Readers name both namespaces.
-grep -F 'Look for `<!-- idd:normalized v1 -->`' "$REPO_ROOT/src/skills/issue-creator/references/modes.md" | grep -qF 'gitissue:normalized'
+grep -F 'Look for `<!-- idd:normalized v1 -->`' "$REPO_ROOT/src/skills/issue-creator/references/normalize-mode.md" | grep -qF 'gitissue:normalized'
 check "Q3: issue-creator's already-normalized detection accepts the legacy marker" "$?"
 grep -F '**Trigger:** Issue body contains `<!-- idd:normalized v1 -->`' "$REPO_ROOT/src/skills/issue-creator/references/error-messages.md" | grep -qF 'gitissue:normalized'
 check "Q3: issue-creator's already-normalized message triggers on the legacy marker" "$?"
 grep -F 'the body lacks a `<!-- idd:normalized v1 -->` marker' "$REPO_ROOT/src/skills/issue-resolver/references/steps/step-0-preflight.md" | grep -qF 'gitissue:normalized'
 check "Q3: the resolver's auto_normalize check counts a legacy marker as normalized" "$?"
 for f in src/skills/plan-to-issues/references/workflow.md \
-         src/skills/plan-to-issues/references/phase-contracts.md \
          src/skills/plan-to-issues/references/epic-dashboard.md; do
   grep -F '<!-- idd:normalized v1 -->' "$REPO_ROOT/$f" | grep -qF 'legacy `gitissue:`'
   check "Q3: $f preserves either normalized marker byte-for-byte" "$?"
@@ -479,7 +478,7 @@ PROSE = {
     "src/skills/issue-analysis/references/plan-comment.md",
     "src/skills/issue-creator/SKILL.source.md",
     "src/skills/issue-creator/references/error-messages.md",
-    "src/skills/issue-creator/references/modes.md",
+    "src/skills/issue-creator/references/normalize-mode.md",
     "src/skills/issue-pr-review/SKILL.source.md",
     "src/skills/issue-pr-review/references/prepass-tests-ci-mechanics.md",
     "src/skills/issue-pr-review/references/review-loop-mechanics.md",
@@ -491,13 +490,13 @@ PROSE = {
     "src/skills/issue-resolver/references/error-messages.md",
     "src/skills/issue-resolver/references/report-templates.md",
     "src/skills/issue-resolver/references/steps/step-0-preflight.md",
+    "src/skills/issue-resolver/references/steps/step-3-borrow-skills.md",
     "src/skills/issue-resolver/references/steps/step-3-implement.md",
     "src/skills/issue-resolver/references/steps/step-4-qa.md",
     "src/skills/issue-resolver/references/steps/step-5-deliver.md",
     "src/skills/issue-triage/SKILL.source.md",
     "src/skills/plan-to-issues/SKILL.source.md",
     "src/skills/plan-to-issues/references/epic-dashboard.md",
-    "src/skills/plan-to-issues/references/phase-contracts.md",
     "src/skills/plan-to-issues/references/workflow.md",
 }
 SAME_LINE = re.compile(r"legacy|\.idd|idd:|init-idd|/idd\b|gitissue\|idd", re.I)

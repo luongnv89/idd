@@ -13,7 +13,7 @@
         "measured": 32391
       },
       "budget": 479739,
-      "measured": 479703,
+      "measured": 479633,
       "skill_md": {
         "budget": 19880,
         "measured": 19035
@@ -50,38 +50,39 @@
     },
     "issue-creator": {
       "always_read": {
-        "budget": 46517,
+        "budget": 46366,
         "files": [
+          "references/batch-mode.md",
           "references/clarify-intent.md",
           "references/confidence-scoring.md",
           "references/examples.md",
           "references/image-upload.md",
-          "references/modes.md"
+          "references/normalize-mode.md"
         ],
-        "measured": 45493
+        "measured": 45342
       },
-      "budget": 195337,
-      "measured": 194313,
+      "budget": 195283,
+      "measured": 194259,
       "skill_md": {
         "budget": 20958,
-        "measured": 19934
+        "measured": 20026
       }
     },
     "issue-pr-review": {
       "always_read": {
-        "budget": 82102,
+        "budget": 74287,
         "files": [
           "references/progress-record-mechanics.md",
           "references/report-templates.md",
           "references/review-loop-mechanics.md"
         ],
-        "measured": 81280
+        "measured": 73263
       },
       "budget": 365356,
-      "measured": 365343,
+      "measured": 365176,
       "skill_md": {
         "budget": 18360,
-        "measured": 18334
+        "measured": 18312
       }
     },
     "issue-resolver": {
@@ -95,26 +96,26 @@
         "measured": 11941
       },
       "budget": 503743,
-      "measured": 503713,
+      "measured": 502742,
       "skill_md": {
         "budget": 17227,
-        "measured": 16203
+        "measured": 16282
       }
     },
     "issue-triage": {
       "always_read": {
-        "budget": 30416,
+        "budget": 26264,
         "files": [
           "references/detection.md",
           "references/output-and-persist.md"
         ],
-        "measured": 30416
+        "measured": 25240
       },
       "budget": 159471,
-      "measured": 158597,
+      "measured": 158676,
       "skill_md": {
         "budget": 19883,
-        "measured": 18859
+        "measured": 18917
       }
     },
     "plan-to-issues": {
@@ -125,11 +126,11 @@
         ],
         "measured": 5381
       },
-      "budget": 182942,
-      "measured": 181918,
+      "budget": 173906,
+      "measured": 172882,
       "skill_md": {
-        "budget": 18075,
-        "measured": 17051
+        "budget": 18041,
+        "measured": 17017
       }
     }
   }

@@ -117,8 +117,8 @@ advances a real run.
 **Leftover borrowed skills.** After a successful `--read` of a state object —
 **on every gate outcome, and before any `--init`** — if `borrowed_skills`
 lists any `origin: borrowed` entries, run the resolver's
-teardown (`/issue-resolver`'s `references/steps/step-3-implement.md` →
-*Step 3 — Propose relevant skills* → *Teardown*): uninstall only those names from `~/.claude/skills/`,
+teardown (`/issue-resolver`'s `references/steps/step-3-borrow-skills.md` →
+*Teardown*): uninstall only those names from `~/.claude/skills/`,
 then write the record back with `--update` exactly as that section
 specifies — the payload rule lives there and is deliberately not restated
 here, so a failed uninstall keeps its retry. **That one `--update` follows the

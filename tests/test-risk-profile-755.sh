@@ -1067,8 +1067,8 @@ has "$BG" 'secrets, access-policy, security-config or verification-config path' 
 has "$BG" 'in the read the floor classified on' "B1: break-glass reuses the floor's fresh label read (N3)"
 has "$BG" '**Only a person adds the label**: this skill and `/auto-pilot` never add it' "B1: only a person adds the label (N4)"
 lacks "$BG" 'gi-runlog.py' "B1: break-glass.md writes no run-log row at floor time (S4)"
-RT="$PR/references/report-templates.md"
-merge_part="$(awk '/^## Auto-Merge/{on=1} on' "$RT" | awk '/A non-zero exit is not proof/{on=1} on && /Post-merge cleanup/{exit} on')"
+RT="$PR/references/auto-merge.md"
+merge_part="$(awk '/A non-zero exit is not proof/{on=1} on && /Post-merge cleanup/{exit} on' "$RT")"
 printf '%s' "$merge_part" | grep -qF '"outcome":"break_glass_merged"' \
   && printf '%s' "$merge_part" | grep -qF 'After a merge (exit 0, or `MERGED` above) whose' \
   && printf '%s' "$merge_part" | grep -qF 'never on `BLOCKED` or a failed merge' \

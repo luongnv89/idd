@@ -436,11 +436,11 @@ for f in "$SRC_SKILL" "$DIST_SKILL"; do
   fi
 done
 
-# Site 4 — report-templates.md's auto-merge paragraph. "The same configured
+# Site 4 — auto-merge.md's auto-merge paragraph. "The same configured
 # pass condition as the loop exit" is exactly the sentence the carve-out
 # falsifies, so it must state the exclusion itself, not defer to it.
 for r in "$SRC_REF" "$DIST_REF"; do
-  rt="$r/report-templates.md"
+  rt="$r/auto-merge.md"
   label="${rt#"$REPO_ROOT"/}"
   if [ ! -f "$rt" ]; then
     fail "T10.I6: $label not found"

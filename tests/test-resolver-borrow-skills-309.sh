@@ -187,7 +187,7 @@ expect_no_grep "T5: auto-pilot does not restate an unconditional write-back" \
 
 # T9/T10/T11: rules anchored to their own section, not to loose vocabulary.
 BORROW_SEC="$(section_file "$STEPS" '^### Step 3 — Propose relevant skills' '^### ' borrow)"
-ACCEPT_SEC="$(section_file "$STEPS" '^#### Accept, record, install' '^#### ' accept)"
+ACCEPT_SEC="$(section_file "$STEPS" '^## Accept, record, install' '^## ' accept)"
 
 # T9: a parallel lane never owns the global skills dir (finding A)
 expect_grep "T9: borrow section carves out the parallel lane" \
@@ -197,7 +197,7 @@ expect_grep "T9: lane borrowing is disabled regardless of the config key" \
 expect_grep "T9: the per-checkout vs global scope mismatch is named" \
   'global.*but the borrow record is \*\*per-checkout\*\*' "$BORROW_SEC"
 expect_grep "T9: the concurrent-run hazard is documented, not hidden" \
-  'Residual hazard' "$BORROW_SEC"
+  'Residual hazard' "$STEPS"
 
 # T10: corrupt state never stops the resolve (finding B)
 expect_grep "T10: the record step handles a corrupt read at exit 0" \

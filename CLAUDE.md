@@ -106,6 +106,8 @@ src/
 │       ├── SKILL.source.md
 │       └── references/
 │
+├── variants/claude/changes.json  # Claude-only edits + guidance read; scripts/claude-variant.py applies them
+│
 ├── plugin/
 │   ├── plugin.json         # Claude Code plugin manifest source (issue #492);
 │                           #   build emits skills/.claude-plugin/plugin.json

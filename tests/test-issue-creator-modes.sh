@@ -4,7 +4,7 @@
 #
 # This is a documentation/contract test in the same style as
 # tests/test-runs-jsonl.sh: it greps the authored src/ sources
-# (SKILL.source.md + references/modes.md) and asserts the documented behavior
+# (SKILL.source.md + references/{normalize,batch}-mode.md) and asserts the documented behavior
 # of the Normalize, Batch, and dry-run surfaces is present and consistent. It
 # does NOT call the GitHub API or run the skill (no network).
 #
@@ -69,7 +69,11 @@ echo "◆ /issue-creator mode surfaces Tests (issue #200)"
 echo "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
 
 SKILL="$REPO_ROOT/src/skills/issue-creator/SKILL.source.md"
-MODES="$REPO_ROOT/src/skills/issue-creator/references/modes.md"
+MODES_DIR="$REPO_ROOT/src/skills/issue-creator/references"
+# Normalize and Batch each have their own file, so a run reads only its mode.
+MODES="$(mktemp)"
+trap 'rm -f "$MODES"' EXIT
+cat "$MODES_DIR/normalize-mode.md" "$MODES_DIR/batch-mode.md" >"$MODES"
 
 # --- T1: both sources exist -------------------------------------------------
 if [ -f "$SKILL" ]; then
@@ -77,10 +81,10 @@ if [ -f "$SKILL" ]; then
 else
   fail "T1: issue-creator SKILL.source.md missing"
 fi
-if [ -f "$MODES" ]; then
-  pass "T1: references/modes.md exists"
+if [ -f "$MODES_DIR/normalize-mode.md" ] && [ -f "$MODES_DIR/batch-mode.md" ]; then
+  pass "T1: normalize-mode.md and batch-mode.md exist"
 else
-  fail "T1: references/modes.md missing"
+  fail "T1: normalize-mode.md or batch-mode.md missing"
 fi
 
 # --- T2: the three modes are declared ---------------------------------------
@@ -96,7 +100,7 @@ has "$SKILL" "/issue-creator <N>"             "T3: invocation table has bare-N n
 has "$SKILL" "/issue-creator <N> --dry-run"   "T3: invocation table has --dry-run preview"
 has "$SKILL" "argument is a number → Normalize" "T3: mode detection routes a number to Normalize"
 
-# --- T4: Normalize mode documented behavior (modes.md) ----------------------
+# --- T4: Normalize mode documented behavior ----------------------
 # Idempotency marker, security-label skip, backup-before-edit safety, and the
 # normalized marker are the stable documented contract of Normalize mode.
 has "$MODES" "idd:normalized v1"          "T4: normalize checks/writes the normalized marker"
@@ -109,13 +113,13 @@ has "$MODES" "Reporter Context"                "T4: normalize preserves original
 # --dry-run (or the [Y/n/dry-run] prompt selection) previews and stops without
 # applying any change. This is the documented no-mutation guarantee.
 has "$SKILL" "--dry-run"                        "T5: SKILL documents the --dry-run flag"
-has "$MODES" "Dry Run Check"                    "T5: modes.md has a Dry Run Check step"
+has "$MODES" "Dry Run Check"                    "T5: normalize-mode.md has a Dry Run Check step"
 has "$MODES" "Dry run complete. No changes applied." "T5: dry-run stops with no changes applied"
 
-# --- T6: Batch mode pipeline (modes.md) -------------------------------------
+# --- T6: Batch mode pipeline -------------------------------------
 # Detect items → preview → duplicate check → approval → create sequentially,
 # with per-item success/failure tracking. Stable documented pipeline.
-has "$MODES" "Batch Create"                     "T6: modes.md documents Batch Create mode"
+has "$MODES" "Batch Create"                     "T6: batch-mode.md documents Batch Create mode"
 has "$MODES" "Detect Items"                     "T6: batch detects distinct items"
 has "$MODES" "Preview Table"                    "T6: batch previews parsed items before creating"
 has "$MODES" "Duplicate Check"                  "T6: batch runs a duplicate check"
@@ -126,7 +130,7 @@ has "$MODES" "Partial failure"                  "T6: batch tracks per-item parti
 # Confirm the epic-binding surface EXISTS without pinning illustrative numbers.
 has "$SKILL" "--parent <N>"                     "T7: SKILL documents the --parent epic flag"
 has "$MODES" "Part of #{parent}"                "T7: batch appends the Part of #{parent} child marker"
-has "$MODES" "Epic Binding"                     "T7: modes.md has the optional Epic Binding step"
+has "$MODES" "Epic Binding"                     "T7: batch-mode.md has the optional Epic Binding step"
 # Additive guarantee: a batch without --parent behaves as before.
 has "$MODES" "without a parent"                 "T7: epic step is skipped when no parent is bound"
 
@@ -173,7 +177,7 @@ has_near "$SKILL" "Create issue? [Y/n]" \
   "⚠ Auto mode: create confirmation skipped" 25 \
   "T9.3: create-preview carve-out auto-approves and logs a ⚠"
 
-# T9.4 — gate 3: batch approval (modes.md Step 4).
+# T9.4 — gate 3: batch approval (batch-mode.md Step 4).
 # Window must stop short of Step 4.5, whose epic-offer guard also says
 # "⚠ Auto mode: …". At 30 this assertion stayed GREEN when the batch carve-out
 # was deleted — the epic offer slid into the window and satisfied it, so the
@@ -186,7 +190,7 @@ has "$MODES" "issues auto-approved for creation" \
 has "$MODES" "Never take \`[e]dit\` or \`[c]ancel\` in auto mode" \
   "T9.4: batch auto path rules out [e]dit / [c]ancel"
 
-# T9.5 — gate 4: normalize apply (modes.md Step 6) — the auto-pilot deadlock.
+# T9.5 — gate 4: normalize apply (normalize-mode.md Step 6) — the auto-pilot deadlock.
 has_near "$MODES" "Apply normalization? [Y/n/dry-run]" "Auto mode" 25 \
   "T9.5: normalize apply gate has an auto-mode carve-out"
 has_near "$MODES" "Apply normalization? [Y/n/dry-run]" "never \`dry-run\`" 25 \

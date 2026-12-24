@@ -171,7 +171,6 @@ the `✗ Missing bundled dependency` block from `references/error-messages.md` a
 - `references/preflight.md`
 - `references/security-boundary.md`
 - `references/workflow.md`
-- `references/phase-contracts.md`
 - `references/plan-parsing.md`
 - `references/plan-parser.md`
 - `references/labels.md`

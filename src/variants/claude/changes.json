@@ -1,0 +1,45 @@
+{
+  "guidance": {
+    "read_on": "2026-12-24",
+    "pages": [
+      "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6",
+      "https://platform.claude.com/docs/en/build-with-claude/effort"
+    ]
+  },
+  "changes": [
+    {
+      "id": "resolver-parallel-tests",
+      "file": "issue-resolver/references/steps/step-4-qa.md",
+      "old": "2. **Run tests** — unit, integration, e2e (if present), build/compile. Record <!-- a:rs-qa-run-tests -->",
+      "new": "2. **Run tests** — unit, integration, e2e (if present), build/compile. When the\n   suite is slow, split it into parts that don't depend on each other and run them\n   at the same time in one tool call. Still run every test, and never pair parts\n   that write the same files, port or database. `tests_command` is that whole\n   command, the count is the sum over the parts, and one red part makes the run\n   red. Record <!-- a:rs-qa-run-tests -->",
+      "why": "For repos whose suite is slow. Not measured on an IDD run. The guide's text for slow commands splits a suite without dropping a test; the shared-state and red-part rules keep tests_state truthful.",
+      "source": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#slow-commands"
+    },
+    {
+      "id": "review-parallel-tests",
+      "file": "issue-pr-review/references/steps/step-4-tests.md",
+      "old": "- **Otherwise:** run the build, then every test type present,",
+      "new": "- **Otherwise:** run the build, then every test type present (when the suite is slow, split it into parts that don't depend on each other and run them at the same time in one tool call: still every test, never pairing parts that write the same files, port or database, and one red part fails the step),",
+      "why": "Same reason as resolver-parallel-tests, for the reviewer's own test run.",
+      "source": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6#slow-commands"
+    }
+  ],
+  "not_applied": [
+    {
+      "pattern": "Reduce unnecessary check-ins",
+      "why": "It asks the model to treat other agents' warnings as things to check, and can make it follow some instructions less. In IDD another agent's output can be a rule (a challenge blocker, a foreign claim), so trustworthiness wins."
+    },
+    {
+      "pattern": "Keep research focused",
+      "why": "The guide does not recommend it for coding."
+    },
+    {
+      "pattern": "Ask for progress updates",
+      "why": "It adds output tokens, and every step already prints a tracker line."
+    },
+    {
+      "pattern": "Calibrate effort",
+      "why": "The guide starts at medium and asks for tests at several levels. docs/agent-model-effort.md goes up to max for XL work. No IDD run has been measured at both, so the levels stay until one is."
+    }
+  ]
+}

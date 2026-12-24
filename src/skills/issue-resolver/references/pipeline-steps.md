@@ -92,7 +92,8 @@ SKILL.md or another reference resolves here:
 
 | Step | File | Read when |
 |------|------|-----------|
-| Configuration load · 0e — Workspace | `references/steps/step-0-preflight.md` | Every run, at Step 0 |
+| Configuration load · 0a–0g | `references/steps/step-0-preflight.md` | Every run, at Step 0 |
+| 0e — Workspace, in full | `references/steps/step-0e-workspace.md` | Interactive worktree accepted, or `IDD_CALLER_WORKTREE=1` |
 | 0h — Analysis reuse gate | `references/steps/step-0h-analysis-reuse.md` | Step 0h, unless `resolve.adaptive_effort: false` |
 | 0i — Caller payload gate | `references/steps/step-0i-caller-payload.md` | Step 0i, when a caller payload is present |
 | 0j — Progress record | `references/steps/step-0j-progress-record.md` | Every run, after the precheck: it reads the record and owns every write |
@@ -100,6 +101,7 @@ SKILL.md or another reference resolves here:
 | 1 — Research | `references/steps/step-1-research.md` | Before spawning the researcher |
 | 2 — Plan | `references/steps/step-2-plan.md` | Before spawning the synthesizer |
 | 3 — Implement | `references/steps/step-3-implement.md` | Before spawning the implementer |
+| 3 — Borrow, record, teardown | `references/steps/step-3-borrow-skills.md` | `resolve.borrow_skills: true`, or a leftover borrow |
 | 4 — QA | `references/steps/step-4-qa.md` | Before the first review cycle |
 | 5 — Deliver | `references/steps/step-5-deliver.md` | Before creating the PR |
 

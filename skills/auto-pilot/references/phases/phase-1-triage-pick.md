@@ -157,7 +157,7 @@ so warn and carry on with it in memory. Script file absent is a broken install:
 stop with the `✗ Missing bundled dependency` block. No `python3`, exit 2, or
 unparsable stdout: warn `⚠ gi-triage-graph unavailable — computing the order
 inline` and apply the prose rules in the issue-triage skill's
-`references/detection.md` (*Steps 3-7 — the prose procedure*). Delete the scan
+`references/order-fallback.md`. Delete the scan
 file afterwards.
 
 One `✓` line closes the scan, per `references/docs/terminal-style.md`. It carries the open
