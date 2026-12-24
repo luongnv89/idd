@@ -82,7 +82,7 @@ Here are the items from our sprint planning:
    Create 3 issues? [A]ll / [e]dit / [c]ancel
    ```
 5. On "All" → create each, with per-item progress → the `◆ Batch Create — 3/3 issues`
-   report (`references/modes.md`, Batch Create Step 6), then the review contract and run-stats footer
+   report (`references/batch-mode.md`, Step 6), then the review contract and run-stats footer
 
 ---
 

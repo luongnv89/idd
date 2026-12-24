@@ -30,7 +30,7 @@ order stays topological. A label is a name or gh's `{"name": …}` object.
 
 An edge with `from`/`to` is already directed. An edge with `a`/`b` (or a
 two-element array) is undirected and is directed here by the three heuristics
-`references/detection.md` states, in its order: earlier `createdAt` first, then
+`references/order-fallback.md` states, in its order: earlier `createdAt` first, then
 the higher **blocking** count, then bug before feature before improvement. Two
 issues that tie on all three are reported in `co_dependent` and get no edge —
 there is deliberately no fourth tie-break on the issue number, because an order
@@ -382,7 +382,7 @@ def _degree_of(degrees: dict[object, int], number: object) -> int:
 def blocking_degree(edges: list[dict], number: int) -> int:
     """How many edges could make `number` a **blocker** of something else.
 
-    `references/detection.md` states the rule as "more *blocking* relationships
+    `references/order-fallback.md` states the rule as "more *blocking* relationships
     take precedence". An edge that already points *at* this issue makes it
     blocked, not blocking, so counting the `to` end inverted the rule: an issue
     blocked by three others outranked a peer that blocked nobody and was
@@ -631,7 +631,7 @@ def assign_priority(issue: dict, blocks: list[int], stale_days: int, now: dt.dat
     """P1/P2/P3 from the documented heuristics.
 
     Audited in issue #278 against every row of the table in
-    `references/detection.md`; all thirteen agree, including the escalating
+    `references/order-fallback.md`; all thirteen agree, including the escalating
     labels, the 2x-stale-threshold bug rule, and the untyped fallthrough.
 
     One row of that table contradicts itself and is resolved here rather than
@@ -640,7 +640,7 @@ def assign_priority(issue: dict, blocks: list[int], stale_days: int, now: dt.dat
     returns **P2** — staleness is a property of the report, not of the bug, and
     a bug nobody has touched in three months is not thereby less of a bug.
     Changing it is a decision about the documented table, not about this
-    function; move `detection.md` first if you disagree.
+    function; move `order-fallback.md` first if you disagree.
     """
     labels = {label.strip().lower() for label in issue["labels"]}
     kind = issue["type"]
@@ -661,7 +661,7 @@ def assign_priority(issue: dict, blocks: list[int], stale_days: int, now: dt.dat
 
 
 def assign_quadrant(issue: dict, blocks: list[int], stale_days: int, now: dt.datetime) -> str:
-    """Q1-Q4 on the important/urgent matrix, per `references/detection.md`.
+    """Q1-Q4 on the important/urgent matrix, per `references/order-fallback.md`.
 
     Q1 important and urgent, Q2 important only, Q3 urgent only, Q4 neither.
     A `priority:low` label turns off the type and age signals; labels and

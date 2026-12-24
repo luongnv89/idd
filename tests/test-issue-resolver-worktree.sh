@@ -79,7 +79,7 @@ check_contains "$SRC_SKILL" 'Accepting keeps your current working tree untouched
 # ───────────────────────────────────────────────────────────
 check_contains "$SRC_SKILL" 'Auto mode .*IDD_AUTO_MODE=1.*skip this offer entirely|Auto mode .*--auto.*skip this offer entirely' \
   "T2.1: source skill says auto mode skips offer"
-check_contains "$SRC_STEPS" 'Interactive mode only.*auto mode .*skipped|Interactive mode only.*IDD_AUTO_MODE=1.*skipped' \
+check_contains "$SRC_STEPS" 'Read this only for an accepted worktree offer or `IDD_CALLER_WORKTREE=1`; every other run is in-place' \
   "T2.2: pipeline details say worktree step is skipped in auto mode"
 check_contains "$SRC_STEPS" 'worktree prompt never appears in auto mode' \
   "T2.3: no-prompt auto-mode contract is explicit"

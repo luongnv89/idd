@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # issue-triage stand-in: fetch the open backlog and the merged PRs under the
 # PATH-shimmed gh, then compute the execution order exactly as
-# references/detection.md (Steps 3-7) specifies — direct the dependency edges
+# references/order-fallback.md (Steps 3-7) specifies — direct the dependency edges
 # from `Depends on #N` body markers, topologically level the graph, sort each
 # level by type then age then number, push maybe-fixed issues to the bottom,
 # bucket P1/P2/P3, and flag staleness.

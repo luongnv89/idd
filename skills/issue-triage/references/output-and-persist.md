@@ -89,7 +89,7 @@ Table rules (per `references/docs/terminal-style.md`):
 - Max width: 80 characters (truncate issue titles with `...` if needed)
 - Use `—` for empty cells (not blank)
 - Issues ordered by suggested execution order (from Step 4)
-- `Quad` is the issue's `quadrant` (`Q1`–`Q4`, `references/detection.md` Step 7b)
+- `Quad` is the issue's `quadrant` (`Q1`–`Q4`, `references/order-fallback.md` Step 7b)
 
 ### Important/Urgent Matrix
 

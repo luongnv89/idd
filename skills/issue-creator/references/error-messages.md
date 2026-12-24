@@ -131,7 +131,7 @@ All errors follow the rich error format: what went wrong + `To fix:` command (+ 
   Reason:  rate limited
   To fix:  /issue-creator {title}
 ```
-**Trigger:** A batch item is still rate limited after all four attempts (`references/modes.md` → Step 5, *Rate limiting*). The item is skipped and batch continues with remaining items.
+**Trigger:** A batch item is still rate limited after all four attempts (`references/batch-mode.md` → Step 5, *Rate limiting*). The item is skipped and batch continues with remaining items.
 
 ### No items detected
 ```

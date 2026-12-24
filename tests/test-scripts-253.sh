@@ -247,7 +247,7 @@ else
   fail "AC2: triage.* config is ignored"
 fi
 
-# #704: the important/urgent quadrant follows detection.md Step 7b — every
+# #704: the important/urgent quadrant follows order-fallback.md Step 7b — every
 # quadrant, the label rules, the priority:low override, and blocking still
 # counting under priority:low. P1/P2/P3 is computed independently of it.
 QUAD="$TMP/quad.json"
@@ -1237,7 +1237,7 @@ expect_grep "AC1: malformed or failed judgement remains a warning" \
 expect_grep "AC1: the body sends a non-empty medium band to the judgement reference" \
   'apply `references/medium-judgement.md`' "$SKILLS/issue-creator/references/duplicate-check.md"
 expect_grep "AC1: batch malformed or failed judgement remains a warning" \
-  'failed agent/chunk or a missing, duplicate, malformed, incomplete, unknown-decision, or wrong-identity verdict' "$SKILLS/issue-creator/references/modes.md"
+  'failed agent/chunk or a missing, duplicate, malformed, incomplete, unknown-decision, or wrong-identity verdict' "$SKILLS/issue-creator/references/batch-mode.md"
 
 # Executable consumer contract: only one complete, identity-matched rejection may
 # remove a medium warning. Ambiguous/truncated evidence and every malformed,
@@ -1335,11 +1335,11 @@ expect_grep "AC4: issue-creator's config step calls gi-model-cache" \
 
 # AC5: every replaced procedure survives as a documented fallback.
 expect_grep "AC5: issue-triage keeps the ordering rules as a runnable procedure" \
-  "Steps 3-7 — the prose procedure" "$SKILLS/issue-triage/references/detection.md"
+  "Steps 3-7 — the prose procedure" "$SKILLS/issue-triage/references/order-fallback.md"
 expect_grep "AC5: the prose procedure still carries the priority buckets" \
-  "P1 (Critical)" "$SKILLS/issue-triage/references/detection.md"
+  "P1 (Critical)" "$SKILLS/issue-triage/references/order-fallback.md"
 expect_grep "#704: the prose procedure carries the important/urgent quadrant rules" \
-  "Step 7b — Important/Urgent Quadrant" "$SKILLS/issue-triage/references/detection.md"
+  "Step 7b — Important/Urgent Quadrant" "$SKILLS/issue-triage/references/order-fallback.md"
 expect_grep "AC5: init-idd keeps the language detection table" \
   "## Language Detection" "$SKILLS/init-idd/references/detection-tables.md"
 expect_grep "AC5: init-idd keeps the test-runner detection table" \

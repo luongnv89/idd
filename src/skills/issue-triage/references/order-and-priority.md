@@ -36,9 +36,9 @@ afterwards. Classify **every** outcome:
 | exit 3 | invalid input — an issue without a number, a wrongly typed `labels`, an edge naming an unknown issue, an unparsable or out-of-range timestamp, an out-of-range `triage.*` value | **stop**; print the validation error from `references/error-messages.md`. Never degrade past exit 3 |
 | script file absent | broken install, not a runtime problem | stop with the `✗ Missing bundled dependency` block in SKILL.md |
 | exit 4 | payload computed, `--out` unwritable | it is still on stdout — warn per `references/error-messages.md` (*triage.json write failure*) and continue to Step 8 |
-| no `python3`, exit 2, unparsable stdout | environment problem | print `⚠ gi-triage-graph unavailable — computing the order inline`, run the prose procedure in `references/detection.md` (*Steps 3-7 — the prose procedure*), then persist per `references/output-and-persist.md` |
+| no `python3`, exit 2, unparsable stdout | environment problem | print `⚠ gi-triage-graph unavailable — computing the order inline`, run the prose procedure in `references/order-fallback.md`, then persist per `references/output-and-persist.md` |
 
-That prose procedure is the authoritative statement of the script's rules.
+That file is the authoritative statement of the script's rules; read it only on that row.
 
 If `triage.auto_priority` is false every `priority` and `quadrant` comes back
 `null`: omit the Pri and Quad columns and the matrix block, and skip priority

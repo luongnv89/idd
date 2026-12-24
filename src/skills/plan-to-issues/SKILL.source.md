@@ -3,7 +3,7 @@ name: "plan-to-issues"
 description: "Convert any phased plan file, or a conversation about what to build, into labelled GitHub issues under one tracking epic mapping each issue to its source task. No plan file required. Don't use for writing plans, resolving issues, or triage."
 license: MIT
 metadata:
-  version: 2.5.1
+  version: 2.5.2
   author: "Luong NGUYEN <luongnv89@gmail.com>"
   effort: high
   compatibility: "Requires git and GitHub CLI (gh) with authentication (`gh auth status`), plus the sibling issue-creator skill from the same idd distribution."
@@ -171,7 +171,6 @@ the `✗ Missing bundled dependency` block from `references/error-messages.md` a
 - `references/preflight.md`
 - `references/security-boundary.md`
 - `references/workflow.md`
-- `references/phase-contracts.md`
 - `references/plan-parsing.md`
 - `references/plan-parser.md`
 - `references/labels.md`

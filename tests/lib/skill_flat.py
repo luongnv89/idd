@@ -31,7 +31,7 @@ SPLICES = {
              start=r"^### Spawning a subagent \(canonical pattern\)", end=r"^\*\*Required return shape"),
         dict(pointer=r"^Run sub-steps 0a–0g in order:", mode="line",
              file="references/steps/step-0-preflight.md",
-             start=r"^### 0a — Fetch issue", end=r"^## Step 0e — Workspace$"),
+             start=r"^### 0a — Fetch issue", end=None),
         dict(pointer=r"Design sketches, profiles, the plan comment and the three gates after selection: \*Step 2 — summary\* in `references/steps/step-2-plan\.md`\.",
              mode="inline", file="references/steps/step-2-plan.md",
              after=r"^### Step 2 — summary$", end=None, promote=True),

@@ -3,7 +3,7 @@ name: issue-resolver
 description: "Create an atomic PR closing a GitHub issue end-to-end via a 6-step pipeline. Use to resolve, fix, or implement issue #N. Don't use for analysis without fixing (/issue-analysis), reviewing a PR (/issue-pr-review), or bulk backlog work (/auto-pilot)."
 license: MIT
 metadata:
-  version: 0.27.0
+  version: 0.27.1
   author: "Luong NGUYEN <luongnv89@gmail.com>"
   effort: max
   compatibility: "Requires git and GitHub CLI (gh) with authentication and push access. Self-contained — uses shared agents from shared/agents/."
@@ -83,6 +83,7 @@ references/agents/ui-reviewer.md
 references/agents/fixer.md
 references/pipeline-steps.md
 references/steps/step-0-preflight.md
+references/steps/step-0e-workspace.md
 references/steps/step-0h-analysis-reuse.md
 references/steps/step-0i-caller-payload.md
 references/steps/step-0j-progress-record.md
@@ -90,6 +91,7 @@ references/steps/step-0j-resume.md
 references/steps/step-1-research.md
 references/steps/step-2-plan.md
 references/steps/step-3-implement.md
+references/steps/step-3-borrow-skills.md
 references/steps/step-4-qa.md
 references/steps/step-5-deliver.md
 references/split.md

@@ -129,7 +129,7 @@ GUARD_RE='^ *if \[ -n "\$verified_head" \] && \[ "\$head_now" = "\$verified_head
 for base in "$REPO_ROOT/src/skills" "$REPO_ROOT/skills"; do
   for rel in auto-pilot/references/phases/phase-5-merge.md \
              auto-pilot/references/phases/phase-3-4-review.md \
-             issue-pr-review/references/report-templates.md; do
+             issue-pr-review/references/auto-merge.md; do
     f="$base/$rel"
     if grep -A1 -E "$GUARD_RE" "$f" 2>/dev/null | grep -qE 'gh pr merge \{[^}]*\} --\{merge_method\} --delete-branch --match-head-commit "\$verified_head" --body-file "\$body_file"$'; then
       pass "M6b (${f#$REPO_ROOT/}): the merge runs inside the identity predicate"
@@ -155,7 +155,7 @@ guarded_block() {
 for base in "$REPO_ROOT/src/skills" "$REPO_ROOT/skills"; do
   for rel in auto-pilot/references/phases/phase-5-merge.md \
              auto-pilot/references/phases/phase-3-4-review.md \
-             issue-pr-review/references/report-templates.md; do
+             issue-pr-review/references/auto-merge.md; do
     f="$base/$rel"
     blk="$(guarded_block "$f")"
     label="M6c (${f#$REPO_ROOT/}): the guarded merge block binds its own identity"
@@ -175,7 +175,7 @@ done
 for base in "$REPO_ROOT/src/skills" "$REPO_ROOT/skills"; do
   for rel in auto-pilot/references/phases/phase-5-merge.md \
              auto-pilot/references/phases/phase-3-4-review.md \
-             issue-pr-review/references/report-templates.md; do
+             issue-pr-review/references/auto-merge.md; do
     f="$base/$rel"
     blk="$(guarded_block "$f")"
     check_block_has "$blk" '^body_file="\$\(mktemp\)"; gh pr view \{[^}]*\} --json body --jq \.body >"\$body_file" \|\| verified_head=""$' \
@@ -230,7 +230,7 @@ for pair in "src:$SRC_PR" "built:$BUILT_PR"; do
     "M9.4 ($tag): a stale identity blocks, never re-waits"
   anchor_check "$pkg" rv-merge-identity 'Patch-id equality never replaces fresh integration checks' \
     "M9.5 ($tag): pr-review states the patch-id prohibition"
-  check_has "$pkg/references/report-templates.md" 'BLOCKED \(stale merge authorization\)' \
+  check_has "$pkg/references/auto-merge.md" 'BLOCKED \(stale merge authorization\)' \
     "M9.6 ($tag): the report has a stale-merge-authorization outcome"
   check_has "$pkg/references/error-messages.md" '^### Stale merge authorization' \
     "M9.7 ($tag): pr-review's error catalog has the stale-identity block"
@@ -339,7 +339,7 @@ for pair in "src:$SRC_PR/SKILL.source.md" "built:$BUILT_PR/SKILL.md"; do
     "M11.3 ($tag): merge identity requires the live base tip the floor classified"
 done
 for base in "$REPO_ROOT/src/skills" "$REPO_ROOT/skills"; do
-  rt="$base/issue-pr-review/references/report-templates.md"
+  rt="$base/issue-pr-review/references/auto-merge.md"
   check_has "$rt" '^`git rev-parse --verify "refs/remotes/origin/\$\{base_ref\}"` after its fetch' \
     "M11.4 (${rt#$REPO_ROOT/}): {floor_base} is the tip the floor fetched and classified"
   check_has "$base/auto-pilot/references/prompts/reviewer.md" '^  `met` returned whole as `met@<sha40>:<sha40>`' \
@@ -385,7 +385,7 @@ expect() { if [ "$2" = "$1" ]; then pass "$3"; else fail "$3 (got $2)"; fi; }
 for base in "$REPO_ROOT/src/skills" "$REPO_ROOT/skills"; do
   for rel in auto-pilot/references/phases/phase-5-merge.md \
              auto-pilot/references/phases/phase-3-4-review.md \
-             issue-pr-review/references/report-templates.md; do
+             issue-pr-review/references/auto-merge.md; do
     f="$base/$rel"; tag="${f#$REPO_ROOT/}"
     blk="$(guarded_block "$f")"
     expect merged "$(run_block "$blk" "$H1" "$T1" "$H1" main 0 "$T1")" \

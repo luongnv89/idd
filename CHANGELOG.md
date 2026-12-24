@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Features
+- **build:** a Claude version of the skills (#817). `python3 scripts/claude-variant.py --out <dir>` copies the built `skills/` and applies the edits recorded in `src/variants/claude/changes.json`, each with its reason and guidance source. The general version is unchanged by it, and an edit whose text moved stops the build. See `docs/decisions/claude-variant.md`.
+
+### Refactoring
+- **skills:** load less text per run (#817). issue-resolver's worktree and skill-borrowing steps, issue-pr-review's merge commands, issue-creator's Normalize and Batch modes and issue-triage's manual ordering procedure each have their own reference file, opened only on that path. plan-to-issues states its phase contracts once, in `references/workflow.md`.
+
 ### Fixes
 - **ci:** run every check on a release-tag push (#814). On a tag push the checkout step of `dist-check.yml` writes the pushed tag as a lightweight one, so the `drift` job's `git fetch --depth=1 origin 'refs/tags/v*:refs/tags/v*'` was rejected (`would clobber existing tag`) and every later step was skipped: the tag runs of v0.28.0 to v0.35.0 were all red. The refspec is now forced (`+refs/tags/v*:refs/tags/v*`), so the annotated tag replaces it; runs on branches and pull requests fetch the same tags as before, and a run where no release tag resolves still fails. `tests/test-skill-bundle-budget-466.sh` runs the workflow's own command in replayed tag-push and branch checkouts, and checks that the unforced form is still rejected there. `tests/test-stats-573.sh` (T4) failed on any changed line of the workflow; it now fails when the workflow no longer runs a test it ran at the merge base.
 

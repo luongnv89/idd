@@ -118,7 +118,7 @@ with open(os.path.join(out, "floor-decisions.json"), "w", encoding="utf-8") as f
     json.dump(decisions, fh, indent=2, sort_keys=True)
     fh.write("\n")
 
-# Review contract (references/report-templates.md, *Auto-Merge*): the fixture
+# Review contract (references/auto-merge.md): the fixture
 # PR passed review, the floor is unmet, so the merge block reports it left open.
 floor = decisions["auto-all-unverified"]["merge_floor"]
 reason = floor.split(": ", 1)[1]

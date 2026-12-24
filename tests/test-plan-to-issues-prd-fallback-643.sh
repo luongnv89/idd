@@ -83,7 +83,6 @@ lacks "$IR" "then re-run /plan-to-issues tasks.md" "handoff never names a bare r
 has "$IR" "this skill never runs \`/tasks-generator\`" "the skill never runs /tasks-generator itself"
 
 echo "┄ AC5 restatements, dependencies, boundary, report, fence"
-has "$REF/phase-contracts.md" "requirements-document fallback" "phase-contracts names the step"
 has "$REF/workflow.md" "requirements-document fallback" "Phase 0 names the step"
 has "$REF/glossary.md" "requirements document" "glossary input names the document"
 if grep -qF 'requirements document was picked' "$PRE"; then pass "No input at all names the document"; else fail "No input at all names the document"; fi
