@@ -184,6 +184,17 @@ has "$PR_REVIEW" '- `practice_packs`: the packs `references/practice-packs.md` s
 has "$PR_REVIEW" 'bind the same set in the confirmation pass' "the confirmation pass reviews against the same packs"
 has "$PR_REVIEW" "*Depth gate*'s risk tier (its step 4) is \`sensitive\`" "issue-pr-review maps its risk tier to the security pack"
 
+echo "#819 — existing tests never excuse a weak new test"
+TESTS_PACK="$PRACTICES/practice-tests.md"
+has "$TESTS_PACK" 'run in-process code for real, faking only what a test cannot run' "T4 fakes only what a test cannot run"
+lacks "$TESTS_PACK" 'only where neighbors do' "T4 no longer follows the neighbors' mocks"
+has "$IMPL" 'the pattern wins, except over T2, T3, T4 and T10 in a new test' "the pattern does not win over the four test rules"
+has "$IMPL" 'match their naming, location and assertion library. Do not copy their weaknesses' "the implementer copies form, not weaknesses"
+has "$IMPL" 'runs in-process code for real, even where neighbors mock it or check only calls' "new tests run in-process code for real"
+has "$IMPL" 'Leave those neighbors unchanged and name the departure under *Coverage Notes*' "existing tests stay as they are and the departure is reported"
+lacks "$IMPL" 'assertion library, and mocking' "the implementer no longer matches the neighbors' mocking"
+has "$REVIEWER" 'existing tests never excuse a new test that breaks T2, T3, T4 or T10' "the reviewer reports a weak new test despite its neighbors"
+
 echo "AC4 — the skill catalog matches the upstream repo"
 for gone in clean-code code-optimizer slop-cleanup docs-generator release-manager website-cloner subagent-creator readme-to-landing-page; do
   lacks "$INDEX" "\`$gone\`" "catalog drops retired $gone"

@@ -3,7 +3,7 @@
 - **T1 Both sides of new branches.** Test the nearest input on each side of every branch the diff adds; assert the exact error type or message. *Check:* each new branch has a case per side.
 - **T2 Assertions always run.** Assert errors with the framework's raises construct, await async calls, and let no try, if or loop skip an assertion. *Check:* no assertion sits behind a branch.
 - **T3 Spec-derived expectations.** Take expected values from the issue or spec, never from the code's own formula or output (characterization tests excepted). *Check:* every expected literal traces to the spec.
-- **T4 Boundary fakes.** Fake network, database and external services at the repo's wrapper with real shapes and errors; mock in-process code only where neighbors do. *Check:* no new test reaches an external service.
+- **T4 Boundary fakes.** Fake network, database and external services at the repo's wrapper with real shapes and errors; run in-process code for real, faking only what a test cannot run. *Check:* no new test reaches an external service.
 - **T5 No focus, skip or retry markers.** Commit no `.only`, `fit`, unconditional skip, xfail or retry on any test. *Check:* grep added lines for these markers.
 - **T6 Snapshots are expectations.** Change a snapshot only for output the plan changes; never regenerate wholesale. *Check:* each snapshot hunk maps to a planned change.
 - **T7 Deterministic.** Control clock, timezone, locale and randomness; await events or advance fake timers instead of sleeping. *Check:* no added test line sleeps.
